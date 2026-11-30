@@ -1,5 +1,7 @@
 package com.revenuecat.purchases.rules
 
+import kotlin.coroutines.cancellation.CancellationException
+
 /** Namespace for the RevenueCat rules engine. */
 internal object RulesEngine {
     @Volatile
@@ -74,8 +76,16 @@ internal object RulesEngine {
     fun evaluate(
         predicate: String,
         variables: Map<String, Value>,
+    ): Result<Boolean> = evaluate(predicate, variables, eventCountSource = null)
+
+    fun evaluate(
+        predicate: String,
+        variables: Map<String, Value>,
+        eventCountSource: EventCountSource?,
     ): Result<Boolean> = try {
-        Result.success(Evaluator.evaluate(ValueJson.parse(predicate), variables))
+        Result.success(Evaluator.evaluate(ValueJson.parse(predicate), variables, eventCountSource))
+    } catch (error: CancellationException) {
+        throw error
     } catch (error: EvaluationException) {
         Result.failure(error)
     } catch (@Suppress("TooGenericExceptionCaught") error: Exception) {

@@ -32,8 +32,14 @@ internal object Evaluator {
     fun evaluate(
         predicate: Value,
         variables: Map<String, Value>,
+    ): Boolean = evaluate(predicate, variables, eventCountSource = null)
+
+    fun evaluate(
+        predicate: Value,
+        variables: Map<String, Value>,
+        eventCountSource: EventCountSource?,
     ): Boolean {
-        val scope = Scope(root = Value.ObjectValue(variables))
+        val scope = Scope(Value.ObjectValue(variables), eventCountSource)
         return evaluateValue(predicate, scope).isTruthy
     }
 

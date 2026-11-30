@@ -17,16 +17,20 @@ internal class Scope private constructor(
      * captured outside the loop.
      */
     val bindings: Map<String, Value>,
+    val eventCountSource: EventCountSource?,
 ) {
 
-    constructor(root: Value) : this(current = root, root = root, bindings = emptyMap())
+    constructor(root: Value) : this(root, eventCountSource = null)
 
-    fun scoped(current: Value): Scope = Scope(current = current, root = root, bindings = bindings)
+    constructor(root: Value, eventCountSource: EventCountSource?) :
+        this(current = root, root = root, bindings = emptyMap(), eventCountSource = eventCountSource)
+
+    fun scoped(current: Value): Scope = Scope(current, root, bindings, eventCountSource)
 
     /**
      * Adds names visible from here down. An inner `rc.let` reusing a name
      * shadows the outer one.
      */
     fun binding(names: Map<String, Value>): Scope =
-        Scope(current = current, root = root, bindings = bindings + names)
+        Scope(current, root, bindings + names, eventCountSource)
 }

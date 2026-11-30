@@ -18,6 +18,8 @@ internal object CustomOperators {
         args: Value,
         vars: Scope,
     ): Value = when (op) {
+        "rc.eventCount" -> EventCountOperator.opEventCount(args, vars)
+
         "rc.entries" -> EntriesOperators.opEntries(args, vars)
         "rc.fromEntries" -> EntriesOperators.opFromEntries(args, vars)
 
