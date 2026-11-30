@@ -44,7 +44,7 @@ import java.util.Locale
 class AudienceCompatibilityTest {
 
     @RunWith(ParameterizedRobolectricTestRunner::class)
-    @Config(manifest = Config.NONE)
+    @Config(manifest = Config.NONE, sdk = [35])
     class Conditions(
         private val profileId: String,
         private val caseDocuments: List<String>,
@@ -82,6 +82,13 @@ class AudienceCompatibilityTest {
             @JvmStatic
             @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
             fun parameters(): Collection<Array<Any>> = cases()
+                .filter { case ->
+                    val field = case.getValue("field").jsonPrimitive.content
+                    if (field != "platform" && field != "platformVersion") return@filter true
+                    val profile = profiles.getValue(case.getValue("profile").jsonPrimitive.content).jsonObject
+                    val device = profile.getValue("device").jsonObject
+                    device.getValue("platform").jsonPrimitive.content.equals("android", ignoreCase = true)
+                }
                 .groupBy { it.getValue("profile").jsonPrimitive.content }
                 .map { (profileId, cases) -> arrayOf(profileId, cases.map { it.toString() }) }
         }
@@ -105,12 +112,15 @@ class AudienceCompatibilityTest {
             for (condition in required) {
                 val field = condition.getValue("field").jsonPrimitive.content
                 val operator = condition.getValue("operator").jsonPrimitive.content
-                val expectedOutcomes = when (field to operator) {
-                    "customerId" to "isEmpty" -> setOf(false)
-                    "customerId" to "isNotEmpty" -> setOf(true)
-                    else -> setOf(true, false)
+                val (expectedStatus, expectedOutcomes) = when (field to operator) {
+                    "customerId" to "isEmpty" -> "unverified" to setOf(false)
+                    "customerId" to "isNotEmpty" -> "unverified" to setOf(true)
+                    "latestProduct" to "is",
+                    "latestProduct" to "isNot",
+                    "latestProduct" to "isAnyOf",
+                    "latestProduct" to "isNotAnyOf" -> "unsupported" to emptySet()
+                    else -> "covered" to setOf(true, false)
                 }
-                val expectedStatus = if (expectedOutcomes.size == 1) "unverified" else "covered"
                 assertions.assertThat(condition.getValue("status").jsonPrimitive.content)
                     .describedAs("$field/$operator coverage status").isEqualTo(expectedStatus)
                 assertions.assertThat(outcomes[field to operator].orEmpty())

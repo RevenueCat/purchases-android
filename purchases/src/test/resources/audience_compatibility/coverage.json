@@ -1,24 +1,29 @@
 {
   "schema_version": 1,
   "required_fields": [
+    "allPurchasedProductIds",
     "anyActiveStore",
     "appVersion",
     "country",
     "customerId",
     "firstPurchaseAt",
     "firstSeenAt",
+    "isRcPromo",
     "lastSeenAppConfigId",
     "latestAutoRenewIntent",
     "latestExpirationAt",
     "latestOffer",
     "latestOfferType",
     "latestOwnershipType",
+    "latestProduct",
     "latestPurchasedOffering",
     "latestStore",
     "locale",
     "mostRecentPurchaseAt",
     "mostRecentRenewalAt",
     "originalAppUserId",
+    "platform",
+    "platformVersion",
     "status",
     "storefront",
     "subscriptionOptOutAt",
@@ -28,24 +33,29 @@
     "trialStartAt"
   ],
   "condition_files": [
+    "conditions/all_purchased_product_ids.json",
     "conditions/any_active_store.json",
     "conditions/app_version.json",
     "conditions/country.json",
     "conditions/customer_id.json",
     "conditions/first_purchase_at.json",
     "conditions/first_seen_at.json",
+    "conditions/is_rc_promo.json",
     "conditions/last_seen_app_config_id.json",
     "conditions/latest_auto_renew_intent.json",
     "conditions/latest_expiration_at.json",
     "conditions/latest_offer.json",
     "conditions/latest_offer_type.json",
     "conditions/latest_ownership_type.json",
+    "conditions/latest_product.json",
     "conditions/latest_purchased_offering.json",
     "conditions/latest_store.json",
     "conditions/locale.json",
     "conditions/most_recent_purchase_at.json",
     "conditions/most_recent_renewal_at.json",
     "conditions/original_app_user_id.json",
+    "conditions/platform.json",
+    "conditions/platform_version.json",
     "conditions/status.json",
     "conditions/storefront.json",
     "conditions/subscription_opt_out_at.json",
@@ -238,49 +248,49 @@
     {
       "field": "platform",
       "operator": "is",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "platform",
       "operator": "isNot",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "platform",
       "operator": "isAnyOf",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "platform",
       "operator": "isNotAnyOf",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "platform",
       "operator": "isEmpty",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "platform",
       "operator": "isNotEmpty",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "platform",
       "operator": "contains",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "platform",
       "operator": "doesNotContain",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
@@ -466,109 +476,133 @@
     {
       "field": "sdkVersion",
       "operator": "equal",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "sdkVersion may refer to a hybrid SDK version on the backend, but the SDK sdk_version fact is the native SDK version"
+      ]
     },
     {
       "field": "sdkVersion",
       "operator": "notEqual",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "sdkVersion may refer to a hybrid SDK version on the backend, but the SDK sdk_version fact is the native SDK version"
+      ]
     },
     {
       "field": "sdkVersion",
       "operator": "greaterThan",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "sdkVersion may refer to a hybrid SDK version on the backend, but the SDK sdk_version fact is the native SDK version"
+      ]
     },
     {
       "field": "sdkVersion",
       "operator": "greaterThanOrEqual",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "sdkVersion may refer to a hybrid SDK version on the backend, but the SDK sdk_version fact is the native SDK version"
+      ]
     },
     {
       "field": "sdkVersion",
       "operator": "lessThan",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "sdkVersion may refer to a hybrid SDK version on the backend, but the SDK sdk_version fact is the native SDK version"
+      ]
     },
     {
       "field": "sdkVersion",
       "operator": "lessThanOrEqual",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "sdkVersion may refer to a hybrid SDK version on the backend, but the SDK sdk_version fact is the native SDK version"
+      ]
     },
     {
       "field": "sdkVersion",
       "operator": "contains",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "sdkVersion may refer to a hybrid SDK version on the backend, but the SDK sdk_version fact is the native SDK version"
+      ]
     },
     {
       "field": "sdkVersion",
       "operator": "doesNotContain",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "sdkVersion may refer to a hybrid SDK version on the backend, but the SDK sdk_version fact is the native SDK version"
+      ]
     },
     {
       "field": "sdkVersion",
       "operator": "isEmpty",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "sdkVersion may refer to a hybrid SDK version on the backend, but the SDK sdk_version fact is the native SDK version"
+      ]
     },
     {
       "field": "sdkVersion",
       "operator": "isNotEmpty",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "sdkVersion may refer to a hybrid SDK version on the backend, but the SDK sdk_version fact is the native SDK version"
+      ]
     },
     {
       "field": "sdkVersion",
       "operator": "is",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "sdkVersion may refer to a hybrid SDK version on the backend, but the SDK sdk_version fact is the native SDK version"
+      ]
     },
     {
       "field": "sdkVersion",
       "operator": "isNot",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "sdkVersion may refer to a hybrid SDK version on the backend, but the SDK sdk_version fact is the native SDK version"
+      ]
     },
     {
       "field": "platformVersion",
       "operator": "is",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "platformVersion",
       "operator": "isNot",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "platformVersion",
       "operator": "contains",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "platformVersion",
       "operator": "doesNotContain",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "platformVersion",
       "operator": "isEmpty",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "platformVersion",
       "operator": "isNotEmpty",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
@@ -1606,49 +1640,61 @@
     {
       "field": "latestProduct",
       "operator": "is",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "Path \"latest_product_id\" is not in the SDK facts contract",
+        "Path \"latest_product_id\" is not in the SDK facts contract"
+      ]
     },
     {
       "field": "latestProduct",
       "operator": "isNot",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "Path \"latest_product_id\" is not in the SDK facts contract",
+        "Path \"latest_product_id\" is not in the SDK facts contract"
+      ]
     },
     {
       "field": "latestProduct",
       "operator": "isAnyOf",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "Path \"latest_product_id\" is not in the SDK facts contract",
+        "Path \"latest_product_id\" is not in the SDK facts contract"
+      ]
     },
     {
       "field": "latestProduct",
       "operator": "isNotAnyOf",
-      "status": "unverified",
-      "errors": []
+      "status": "unsupported",
+      "errors": [
+        "Path \"latest_product_id\" is not in the SDK facts contract",
+        "Path \"latest_product_id\" is not in the SDK facts contract"
+      ]
     },
     {
       "field": "latestProduct",
       "operator": "isEmpty",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "latestProduct",
       "operator": "isNotEmpty",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "latestProduct",
       "operator": "contains",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "latestProduct",
       "operator": "doesNotContain",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
@@ -2392,13 +2438,13 @@
     {
       "field": "isRcPromo",
       "operator": "is",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "isRcPromo",
       "operator": "isNot",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
@@ -2650,43 +2696,43 @@
     {
       "field": "allPurchasedProductIds",
       "operator": "is",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "allPurchasedProductIds",
       "operator": "isNot",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "allPurchasedProductIds",
       "operator": "contains",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "allPurchasedProductIds",
       "operator": "doesNotContain",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "allPurchasedProductIds",
       "operator": "containsAnyOf",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "allPurchasedProductIds",
       "operator": "isEmpty",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "allPurchasedProductIds",
       "operator": "isNotEmpty",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
