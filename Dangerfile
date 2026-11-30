@@ -1,11 +1,16 @@
 danger.import_dangerfile(github: 'RevenueCat/Dangerfile')
 
+# Danger lists every changed file in the repository, so the rules below keep only this SDK's.
+def sdk_files(files)
+  files.select { |file| file.start_with?(sdk_folder_prefix) }
+end
+
 # Prevent importing pre-built material icons in :ui:revenuecatui.
 # The module avoids the material-icons runtime dependency by defining custom
 # inline icon vectors using materialIcon/materialPath. Using Icons.Filled.* etc.
 # causes NoClassDefFoundError at runtime in apps that don't bundle the artifact.
-revenuecatui_kt = (git.modified_files + git.added_files)
-  .select { |f| f.start_with?("ui/revenuecatui/") && f.end_with?(".kt") }
+revenuecatui_kt = sdk_files(git.modified_files + git.added_files)
+  .select { |f| f.delete_prefix(sdk_folder_prefix).start_with?("ui/revenuecatui/") && f.end_with?(".kt") }
 
 revenuecatui_kt.each do |file|
   diff = git.diff_for_file(file)
@@ -34,9 +39,9 @@ PROD_LINES_LIMIT = 300
 SKIP_SIZE_LABEL = "skip-pr-lines-changed-check"
 NON_SHIPPING_DIRS = %w[examples/ test-apps/ api-tester/ baselineprofile/ integration-tests/].freeze
 
-prod_code_files = (git.modified_files + git.added_files).uniq.select do |f|
+prod_code_files = sdk_files(git.modified_files + git.added_files).uniq.select do |f|
   next false unless f.end_with?(".kt") || f.end_with?(".java")
-  next false if f.start_with?(*NON_SHIPPING_DIRS)
+  next false if f.delete_prefix(sdk_folder_prefix).start_with?(*NON_SHIPPING_DIRS)
   next false if f.include?("/src/test/") || f.include?("/src/androidTest/") ||
                 f.include?("/src/testFixtures/")
   next false if f.include?("/build/") || f.include?("/generated/")
@@ -68,7 +73,7 @@ end
 BASELINE_FILENAME = "detekt-baseline.xml"
 SKIP_BASELINE_LABEL = "skip-baseline-growth-check"
 
-grown_baselines = (git.modified_files + git.added_files).uniq.select do |file|
+grown_baselines = sdk_files(git.modified_files + git.added_files).uniq.select do |file|
   next false unless File.basename(file) == BASELINE_FILENAME
   diff = git.diff_for_file(file)
   next true unless diff # unreadable diff: fail closed rather than wave the file through
@@ -103,8 +108,8 @@ begin
   require_relative "danger/api_diff_report"
 
   api_diff = ApiDiffReport.run(
-    changed_files: git.modified_files + git.added_files + git.deleted_files,
-    patch_for: ->(file) { git.diff_for_file(file)&.patch },
+    changed_files: sdk_files(git.modified_files + git.added_files + git.deleted_files).map { |file| file.delete_prefix(sdk_folder_prefix) },
+    patch_for: ->(file) { git.diff_for_file(sdk_folder_prefix + file)&.patch },
     announce: false,
   )
 

@@ -68,7 +68,7 @@ emerge {
             baseSha.set(null as String?)
         }
         gitHub {
-            repoName.set("purchases-android_internal")
+            repoName.set(System.getenv("CIRCLE_PROJECT_REPONAME") ?: "purchases-android_internal")
             repoOwner.set("RevenueCat")
         }
     }
