@@ -303,16 +303,17 @@ internal class ImageComponentState(
         density: Density,
     ): SizeConstraint = when (this) {
         is Fit -> {
-            when (other) {
-                is Fit -> Fixed(with(density) { thisImageDimensionPx.toInt().toDp().value.toUInt() })
-                is Fill -> this
+            when {
+                other is Fit -> Fixed(with(density) { thisImageDimensionPx.toInt().toDp().value.toUInt() })
 
-                is Fixed -> {
+                other is Fixed && otherImageDimensionPx > 0u -> {
                     // If the other dimension is Fixed, we'll have to scale this one by the same factor.
                     val otherImageDimensionDp = with(density) { otherImageDimensionPx.toInt().toDp() }
                     val scaleFactor = other.value.toFloat() / otherImageDimensionDp.value
                     Fixed(with(density) { (scaleFactor * thisImageDimensionPx.toInt()).toDp().value.toUInt() })
                 }
+
+                else -> this
             }
         }
 

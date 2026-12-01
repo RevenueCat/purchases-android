@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
+import com.revenuecat.purchases.ui.revenuecatui.extensions.conditional
 import dev.drewhamilton.poko.Poko
 
 @Poko
@@ -20,7 +21,9 @@ internal class AspectRatio(
 internal fun Modifier.aspectRatio(
     aspectRatio: AspectRatio,
 ): Modifier =
-    this then Modifier.aspectRatio(
-        ratio = aspectRatio.ratio,
-        matchHeightConstraintsFirst = aspectRatio.matchHeightConstraintsFirst,
-    )
+    conditional(aspectRatio.ratio.isFinite() && aspectRatio.ratio > 0f) {
+        aspectRatio(
+            ratio = aspectRatio.ratio,
+            matchHeightConstraintsFirst = aspectRatio.matchHeightConstraintsFirst,
+        )
+    }

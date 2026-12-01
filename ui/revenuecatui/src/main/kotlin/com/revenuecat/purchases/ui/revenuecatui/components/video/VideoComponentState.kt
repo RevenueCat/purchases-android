@@ -282,16 +282,17 @@ internal class VideoComponentState(
         density: Density,
     ): SizeConstraint = when (this) {
         is Fit -> {
-            when (other) {
-                is Fit -> Fixed(with(density) { thisDimensionPx.toInt().toDp().value.toUInt() })
-                is Fill -> this
+            when {
+                other is Fit -> Fixed(with(density) { thisDimensionPx.toInt().toDp().value.toUInt() })
 
-                is Fixed -> {
+                other is Fixed && otherDimensionPx > 0u -> {
                     // If the other dimension is Fixed, we'll have to scale this one by the same factor.
                     val otherDimensionDp = with(density) { otherDimensionPx.toInt().toDp() }
                     val scaleFactor = other.value.toFloat() / otherDimensionDp.value
                     Fixed(with(density) { (scaleFactor * thisDimensionPx.toInt()).toDp().value.toUInt() })
                 }
+
+                else -> this
             }
         }
 
