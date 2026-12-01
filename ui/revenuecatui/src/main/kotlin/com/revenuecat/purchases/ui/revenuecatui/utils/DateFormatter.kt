@@ -2,8 +2,10 @@ package com.revenuecat.purchases.ui.revenuecatui.utils
 
 import android.os.Build
 import androidx.annotation.RequiresApi
-import java.text.SimpleDateFormat
+import java.text.DateFormat
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Date
 import java.util.Locale
 
@@ -18,19 +20,19 @@ internal class DefaultDateFormatter : DateFormatter {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             formatUsingDateTimeFormatter(date, locale)
         } else {
-            formatUsingSimpleDateFormat(date, locale)
+            formatUsingDateFormat(date, locale)
         }
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
     private fun formatUsingDateTimeFormatter(date: Date, locale: Locale): String {
-        val localDate = date.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-        val formatter = DateTimeFormatter.ofPattern("dd MMM yyyy", locale)
+        val localDate = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
+        val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
         return localDate.format(formatter)
     }
 
-    private fun formatUsingSimpleDateFormat(date: Date, locale: Locale): String {
-        val formatter = SimpleDateFormat("dd MMM yyyy", locale)
+    private fun formatUsingDateFormat(date: Date, locale: Locale): String {
+        val formatter = DateFormat.getDateInstance(DateFormat.MEDIUM, locale)
         return formatter.format(date)
     }
 }
