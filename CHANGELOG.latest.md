@@ -1,4 +1,4 @@
 ## RevenueCatUI SDK
 ### Paywallsv2
 #### 🐞 Bugfixes
-* fix(paywalls): preserve purchase attribution when the view model changes via Cesar de la Vega (@vegaro)
+* fix(paywalls): format percent variables with the paywall currency locale via Cesar de la Vega (@vegaro)

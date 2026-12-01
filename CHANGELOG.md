@@ -1,3 +1,9 @@
+## 10.30.7
+## RevenueCatUI SDK
+### Paywallsv2
+#### 🐞 Bugfixes
+* fix(paywalls): format percent variables with the paywall currency locale via Cesar de la Vega (@vegaro)
+
 ## 10.30.6
 ## RevenueCatUI SDK
 ### Paywallsv2
