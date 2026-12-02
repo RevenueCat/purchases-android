@@ -16,6 +16,7 @@ import com.revenuecat.purchases.ui.revenuecatui.extensions.localizedUnitPeriod
 import com.revenuecat.purchases.ui.revenuecatui.helpers.ResourceProvider
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.text.DecimalFormat
 import java.text.NumberFormat
 import java.util.Currency
 import java.util.Locale
@@ -39,62 +40,42 @@ internal class VariableDataProvider(
         rcPackage: Package,
         locale: Locale,
         showZeroDecimalPlacePrices: Boolean,
+        storefrontCurrency: StorefrontCurrency? = null,
     ): String {
-        return rcPackage.product.price.localized(locale, showZeroDecimalPlacePrices)
+        return rcPackage.product.price.localized(locale, showZeroDecimalPlacePrices, storefrontCurrency)
     }
 
     fun localizedPricePerDay(
         rcPackage: Package,
         locale: Locale,
         showZeroDecimalPlacePrices: Boolean,
-    ): String? {
-        val pricePerDay = rcPackage.product.pricePerDay(locale) ?: return null
-        return if (showZeroDecimalPlacePrices && pricePerDay.endsIn00Cents()) {
-            pricePerDay.getTruncatedFormatted(locale)
-        } else {
-            pricePerDay.getFormatted(locale)
-        }
-    }
+        storefrontCurrency: StorefrontCurrency? = null,
+    ): String? =
+        rcPackage.product.pricePerDay(locale)?.localized(locale, showZeroDecimalPlacePrices, storefrontCurrency)
 
     fun localizedPricePerWeek(
         rcPackage: Package,
         locale: Locale,
         showZeroDecimalPlacePrices: Boolean,
-    ): String? {
-        val pricePerWeek = rcPackage.product.pricePerWeek(locale) ?: return null
-
-        return if (showZeroDecimalPlacePrices && pricePerWeek.endsIn00Cents()) {
-            pricePerWeek.getTruncatedFormatted(locale)
-        } else {
-            pricePerWeek.getFormatted(locale)
-        }
-    }
+        storefrontCurrency: StorefrontCurrency? = null,
+    ): String? =
+        rcPackage.product.pricePerWeek(locale)?.localized(locale, showZeroDecimalPlacePrices, storefrontCurrency)
 
     fun localizedPricePerMonth(
         rcPackage: Package,
         locale: Locale,
         showZeroDecimalPlacePrices: Boolean,
-    ): String? {
-        val pricePerMonth = rcPackage.product.pricePerMonth(locale) ?: return null
-        return if (showZeroDecimalPlacePrices && pricePerMonth.endsIn00Cents()) {
-            pricePerMonth.getTruncatedFormatted(locale)
-        } else {
-            pricePerMonth.getFormatted(locale)
-        }
-    }
+        storefrontCurrency: StorefrontCurrency? = null,
+    ): String? =
+        rcPackage.product.pricePerMonth(locale)?.localized(locale, showZeroDecimalPlacePrices, storefrontCurrency)
 
     fun localizedPricePerYear(
         rcPackage: Package,
         locale: Locale,
         showZeroDecimalPlacePrices: Boolean,
-    ): String? {
-        val pricePerYear = rcPackage.product.pricePerYear(locale) ?: return null
-        return if (showZeroDecimalPlacePrices && pricePerYear.endsIn00Cents()) {
-            pricePerYear.getTruncatedFormatted(locale)
-        } else {
-            pricePerYear.getFormatted(locale)
-        }
-    }
+        storefrontCurrency: StorefrontCurrency? = null,
+    ): String? =
+        rcPackage.product.pricePerYear(locale)?.localized(locale, showZeroDecimalPlacePrices, storefrontCurrency)
 
     fun localizedFirstIntroductoryOfferPrice(
         rcPackage: Package,
@@ -289,28 +270,77 @@ internal fun Price.endsIn00Cents(): Boolean {
  * Returns price formatted for the given locale using the price's currency code.
  * Uses BigDecimal arithmetic to avoid floating-point precision issues.
  */
-internal fun Price.getFormatted(locale: Locale = Locale.getDefault()): String {
+internal fun Price.getFormatted(
+    locale: Locale = Locale.getDefault(),
+    storefrontCurrency: StorefrontCurrency? = null,
+): String {
     val currency = Currency.getInstance(currencyCode)
     val fractionDigits = currency.defaultFractionDigits.coerceAtLeast(0)
-    val numberFormat = NumberFormat.getCurrencyInstance(locale).apply {
-        this.currency = currency
+    val numberFormat = currencyFormat(locale, currency, storefrontCurrency).apply {
         maximumFractionDigits = fractionDigits
         minimumFractionDigits = fractionDigits
     }
     val amount = BigDecimal.valueOf(amountMicros)
         .divide(BigDecimal.valueOf(MICRO_MULTIPLIER.toLong()), fractionDigits, RoundingMode.DOWN)
-    return numberFormat.format(amount)
+    return numberFormat.formatPrice(amount, storefrontCurrency)
 }
 
 /**
  * Returns price, rounded with the cents component truncated, formatted for the given locale.
  * For example $3.
  */
-internal fun Price.getTruncatedFormatted(locale: Locale = Locale.getDefault()): String {
-    val numberFormat = NumberFormat.getCurrencyInstance(locale).apply {
-        currency = Currency.getInstance(currencyCode)
+internal fun Price.getTruncatedFormatted(
+    locale: Locale = Locale.getDefault(),
+    storefrontCurrency: StorefrontCurrency? = null,
+): String {
+    val numberFormat = currencyFormat(locale, Currency.getInstance(currencyCode), storefrontCurrency).apply {
         maximumFractionDigits = 0
     }
     val amount = amountMicros / MICRO_MULTIPLIER
-    return numberFormat.format(amount)
+    return numberFormat.formatPrice(amount, storefrontCurrency)
+}
+
+private fun NumberFormat.formatPrice(amount: Number, storefrontCurrency: StorefrontCurrency?): String {
+    if (storefrontCurrency == null) return format(amount)
+
+    // Older Android versions don't report the currency's FieldPosition when formatting a BigDecimal.
+    val iterator = formatToCharacterIterator(amount)
+    val beginIndex = iterator.beginIndex
+    val formatted = StringBuilder(iterator.endIndex - beginIndex)
+    val currencyField = NumberFormat.Field.CURRENCY
+    var currencyStart = -1
+    var currencyEnd = -1
+    for (index in beginIndex until iterator.endIndex) {
+        formatted.append(iterator.setIndex(index))
+        if (currencyStart < 0 && iterator.getAttribute(currencyField) != null) {
+            currencyStart = index - beginIndex
+            currencyEnd = iterator.getRunLimit(currencyField) - beginIndex
+        }
+    }
+
+    when {
+        currencyStart > 0 &&
+            Character.isDigit(formatted.codePointBefore(currencyStart)) &&
+            Character.isLetter(formatted.codePointAt(currencyStart)) -> formatted.insert(currencyStart, '\u00a0')
+        currencyEnd in 1 until formatted.length &&
+            Character.isLetter(formatted.codePointBefore(currencyEnd)) &&
+            Character.isDigit(formatted.codePointAt(currencyEnd)) -> formatted.insert(currencyEnd, '\u00a0')
+    }
+    return formatted.toString()
+}
+
+private fun currencyFormat(
+    locale: Locale,
+    currency: Currency,
+    storefrontCurrency: StorefrontCurrency?,
+): NumberFormat = NumberFormat.getCurrencyInstance(locale).apply {
+    this.currency = currency
+    if (this is DecimalFormat && storefrontCurrency != null) {
+        val symbols = decimalFormatSymbols
+        val symbol = storefrontCurrency.symbolFor(currency, symbols.currencySymbol)
+        if (symbol != symbols.currencySymbol) {
+            symbols.currencySymbol = symbol
+            decimalFormatSymbols = symbols
+        }
+    }
 }

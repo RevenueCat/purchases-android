@@ -206,6 +206,10 @@ internal fun Package.offerTermSavings(
 ): DiscountSavings? =
     DiscountSavings.offerTerm(product, discountPhases(subscriptionOption, this), mostExpensivePricePerMonthMicros)
 
-internal fun DiscountSavings.localizedAmount(locale: Locale, showZeroDecimalPlacePrices: Boolean): String =
+internal fun DiscountSavings.localizedAmount(
+    locale: Locale,
+    showZeroDecimalPlacePrices: Boolean,
+    storefrontCurrency: StorefrontCurrency?,
+): String =
     Price(formatted = "", amountMicros = amountMicros, currencyCode = currencyCode)
-        .localized(locale, showZeroDecimalPlacePrices)
+        .localized(locale, showZeroDecimalPlacePrices, storefrontCurrency)

@@ -154,7 +154,8 @@ private fun rememberProcessedText(
     textState: TextComponentState,
     spoken: Boolean = false,
 ): String {
-    val processedText by remember(state, textState, spoken) {
+    val paywallLayoutDirection = LocalLayoutDirection.current
+    val processedText by remember(state, textState, spoken, paywallLayoutDirection) {
         derivedStateOf {
             val dateLocale = state.locale.toJavaLocale()
             val currencyLocale = state.currencyLocale.toJavaLocale()
@@ -196,6 +197,7 @@ private fun rememberProcessedText(
                 customVariables = state.customVariables,
                 defaultCustomVariables = state.defaultCustomVariables,
                 spoken = spoken,
+                paywallLayoutDirection = paywallLayoutDirection,
             )
         }
     }

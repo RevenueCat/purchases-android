@@ -1,5 +1,6 @@
 package com.revenuecat.purchases.ui.revenuecatui.data.processed
 
+import androidx.compose.ui.unit.LayoutDirection
 import com.revenuecat.purchases.Package
 import com.revenuecat.purchases.UiConfig
 import com.revenuecat.purchases.models.SubscriptionOption
@@ -132,26 +133,32 @@ internal object VariableProcessorV2 {
         customVariables: Map<String, CustomVariableValue> = emptyMap(),
         defaultCustomVariables: Map<String, CustomVariableValue> = emptyMap(),
         spoken: Boolean = false,
-    ): String = template.replaceVariablesWithValues { variable, functions ->
-        getVariableValue(
-            variableIdentifier = variable,
-            functionIdentifiers = functions,
-            localizedVariableKeys = localizedVariableKeys,
-            variableConfig = variableConfig,
-            variableDataProvider = variableDataProvider,
-            packageContext = packageContext,
-            rcPackage = rcPackage,
-            subscriptionOption = subscriptionOption,
-            currencyLocale = currencyLocale,
-            dateLocale = dateLocale,
-            date = date,
-            countdownTime = countdownTime,
-            countFrom = countFrom,
-            customVariables = customVariables,
-            defaultCustomVariables = defaultCustomVariables,
-            spoken = spoken,
-        )
-    }.let { rendered -> if (spoken) expandPeriodAbbreviations(rendered, localizedVariableKeys) else rendered }
+        paywallLayoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    ): String {
+        val currencyLabels = StorefrontCurrencyLabels(rcPackage?.product?.price, paywallLayoutDirection)
+        val rendered = template.replaceVariablesWithValues { variable, functions ->
+            getVariableValue(
+                variableIdentifier = variable,
+                functionIdentifiers = functions,
+                localizedVariableKeys = localizedVariableKeys,
+                variableConfig = variableConfig,
+                variableDataProvider = variableDataProvider,
+                packageContext = packageContext,
+                rcPackage = rcPackage,
+                subscriptionOption = subscriptionOption,
+                currencyLocale = currencyLocale,
+                currencyLabels = currencyLabels,
+                dateLocale = dateLocale,
+                date = date,
+                countdownTime = countdownTime,
+                countFrom = countFrom,
+                customVariables = customVariables,
+                defaultCustomVariables = defaultCustomVariables,
+                spoken = spoken,
+            )
+        }
+        return if (spoken) expandPeriodAbbreviations(rendered, localizedVariableKeys) else rendered
+    }
 
     /**
      * Both sides come from the paywall's localizations, so expansion stays in its language. Long forms are
@@ -265,6 +272,7 @@ internal object VariableProcessorV2 {
         rcPackage: Package?,
         subscriptionOption: SubscriptionOption?,
         currencyLocale: Locale,
+        currencyLabels: StorefrontCurrencyLabels,
         dateLocale: Locale,
         date: Date,
         countdownTime: CountdownTime?,
@@ -299,6 +307,7 @@ internal object VariableProcessorV2 {
                     rcPackage = rcPackage,
                     subscriptionOption = subscriptionOption,
                     currencyLocale = currencyLocale,
+                    currencyLabels = currencyLabels,
                     dateLocale = dateLocale,
                     date = date,
                     countdownTime = countdownTime,
@@ -491,6 +500,7 @@ internal object VariableProcessorV2 {
         rcPackage: Package?,
         subscriptionOption: SubscriptionOption?,
         currencyLocale: Locale,
+        currencyLabels: StorefrontCurrencyLabels,
         dateLocale: Locale,
         date: Date,
         countdownTime: CountdownTime?,
@@ -498,7 +508,9 @@ internal object VariableProcessorV2 {
     ): String? = when (this) {
         Variable.PRODUCT_CURRENCY_CODE -> rcPackage?.product?.price?.currencyCode
         Variable.PRODUCT_CURRENCY_SYMBOL -> rcPackage?.let {
-            Currency.getInstance(it.product.price.currencyCode).getSymbol(currencyLocale)
+            val currency = Currency.getInstance(it.product.price.currencyCode)
+            val symbol = currency.getSymbol(currencyLocale)
+            currencyLabels.base?.symbolFor(currency, symbol) ?: symbol
         }
 
         Variable.PRODUCT_PERIODLY -> rcPackage?.productPeriodly(localizedVariableKeys, currencyLocale)
@@ -508,6 +520,7 @@ internal object VariableProcessorV2 {
                 rcPackage = pkg,
                 locale = currencyLocale,
                 showZeroDecimalPlacePrices = packageContext?.showZeroDecimalPlacePrices ?: false,
+                storefrontCurrency = currencyLabels.base,
             )
         }
 
@@ -516,6 +529,7 @@ internal object VariableProcessorV2 {
                 rcPackage = pkg,
                 locale = currencyLocale,
                 showZeroDecimalPlacePrices = packageContext?.showZeroDecimalPlacePrices ?: false,
+                storefrontCurrency = currencyLabels.base,
             )?.let { price ->
                 val period = pkg.productPeriod(localizedVariableKeys, currencyLocale)
                 when {
@@ -531,6 +545,7 @@ internal object VariableProcessorV2 {
                 rcPackage = pkg,
                 locale = currencyLocale,
                 showZeroDecimalPlacePrices = packageContext?.showZeroDecimalPlacePrices ?: false,
+                storefrontCurrency = currencyLabels.base,
             )?.let { price ->
                 val period = pkg.productPeriodAbbreviated(localizedVariableKeys, currencyLocale)
                 when {
@@ -542,38 +557,58 @@ internal object VariableProcessorV2 {
         }
 
         Variable.PRODUCT_PRICE_PER_DAY -> rcPackage?.let { pkg ->
-            val showZeroDecimalPlacePrices = packageContext?.showZeroDecimalPlacePrices ?: false
+            val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
             when {
                 pkg.hasNoBillingPeriod ->
-                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZeroDecimalPlacePrices)
-                else -> variableDataProvider?.localizedPricePerDay(pkg, currencyLocale, showZeroDecimalPlacePrices)
+                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZero, currencyLabels.base)
+                else -> variableDataProvider?.localizedPricePerDay(
+                    pkg,
+                    currencyLocale,
+                    showZero,
+                    currencyLabels.base,
+                )
             }
         }
 
         Variable.PRODUCT_PRICE_PER_WEEK -> rcPackage?.let { pkg ->
-            val showZeroDecimalPlacePrices = packageContext?.showZeroDecimalPlacePrices ?: false
+            val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
             when {
                 pkg.hasNoBillingPeriod ->
-                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZeroDecimalPlacePrices)
-                else -> variableDataProvider?.localizedPricePerWeek(pkg, currencyLocale, showZeroDecimalPlacePrices)
+                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZero, currencyLabels.base)
+                else -> variableDataProvider?.localizedPricePerWeek(
+                    pkg,
+                    currencyLocale,
+                    showZero,
+                    currencyLabels.base,
+                )
             }
         }
 
         Variable.PRODUCT_PRICE_PER_MONTH -> rcPackage?.let { pkg ->
-            val showZeroDecimalPlacePrices = packageContext?.showZeroDecimalPlacePrices ?: false
+            val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
             when {
                 pkg.hasNoBillingPeriod ->
-                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZeroDecimalPlacePrices)
-                else -> variableDataProvider?.localizedPricePerMonth(pkg, currencyLocale, showZeroDecimalPlacePrices)
+                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZero, currencyLabels.base)
+                else -> variableDataProvider?.localizedPricePerMonth(
+                    pkg,
+                    currencyLocale,
+                    showZero,
+                    currencyLabels.base,
+                )
             }
         }
 
         Variable.PRODUCT_PRICE_PER_YEAR -> rcPackage?.let { pkg ->
-            val showZeroDecimalPlacePrices = packageContext?.showZeroDecimalPlacePrices ?: false
+            val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
             when {
                 pkg.hasNoBillingPeriod ->
-                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZeroDecimalPlacePrices)
-                else -> variableDataProvider?.localizedPricePerYear(pkg, currencyLocale, showZeroDecimalPlacePrices)
+                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZero, currencyLabels.base)
+                else -> variableDataProvider?.localizedPricePerYear(
+                    pkg,
+                    currencyLocale,
+                    showZero,
+                    currencyLabels.base,
+                )
             }
         }
 
@@ -593,43 +628,64 @@ internal object VariableProcessorV2 {
                 locale = currencyLocale,
                 localizedVariableKeys = localizedVariableKeys,
                 freeTrialRendering = FreeTrialRendering.WORD,
+                currencyLabels = currencyLabels,
             ) {
                 rcPackage?.let { pkg ->
                     val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
-                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZero)
+                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZero, currencyLabels.base)
                 }
             }
 
         Variable.PRODUCT_OFFER_PRICE_PER_DAY ->
             primaryDiscountPhase(subscriptionOption, rcPackage)
-                ?.productOfferPricePerDay(currencyLocale, localizedVariableKeys, FreeTrialRendering.WORD)
+                ?.productOfferPricePerDay(
+                    currencyLocale,
+                    localizedVariableKeys,
+                    FreeTrialRendering.WORD,
+                    currencyLabels,
+                )
                 ?: rcPackage?.let { pkg ->
                     val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
-                    variableDataProvider?.localizedPricePerDay(pkg, currencyLocale, showZero)
+                    variableDataProvider?.localizedPricePerDay(pkg, currencyLocale, showZero, currencyLabels.base)
                 }
 
         Variable.PRODUCT_OFFER_PRICE_PER_WEEK ->
             primaryDiscountPhase(subscriptionOption, rcPackage)
-                ?.productOfferPricePerWeek(currencyLocale, localizedVariableKeys, FreeTrialRendering.WORD)
+                ?.productOfferPricePerWeek(
+                    currencyLocale,
+                    localizedVariableKeys,
+                    FreeTrialRendering.WORD,
+                    currencyLabels,
+                )
                 ?: rcPackage?.let { pkg ->
                     val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
-                    variableDataProvider?.localizedPricePerWeek(pkg, currencyLocale, showZero)
+                    variableDataProvider?.localizedPricePerWeek(pkg, currencyLocale, showZero, currencyLabels.base)
                 }
 
         Variable.PRODUCT_OFFER_PRICE_PER_MONTH ->
             primaryDiscountPhase(subscriptionOption, rcPackage)
-                ?.productOfferPricePerMonth(currencyLocale, localizedVariableKeys, FreeTrialRendering.WORD)
+                ?.productOfferPricePerMonth(
+                    currencyLocale,
+                    localizedVariableKeys,
+                    FreeTrialRendering.WORD,
+                    currencyLabels,
+                )
                 ?: rcPackage?.let { pkg ->
                     val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
-                    variableDataProvider?.localizedPricePerMonth(pkg, currencyLocale, showZero)
+                    variableDataProvider?.localizedPricePerMonth(pkg, currencyLocale, showZero, currencyLabels.base)
                 }
 
         Variable.PRODUCT_OFFER_PRICE_PER_YEAR ->
             primaryDiscountPhase(subscriptionOption, rcPackage)
-                ?.productOfferPricePerYear(currencyLocale, localizedVariableKeys, FreeTrialRendering.WORD)
+                ?.productOfferPricePerYear(
+                    currencyLocale,
+                    localizedVariableKeys,
+                    FreeTrialRendering.WORD,
+                    currencyLabels,
+                )
                 ?: rcPackage?.let { pkg ->
                     val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
-                    variableDataProvider?.localizedPricePerYear(pkg, currencyLocale, showZero)
+                    variableDataProvider?.localizedPricePerYear(pkg, currencyLocale, showZero, currencyLabels.base)
                 }
 
         Variable.PRODUCT_OFFER_PRICE_WITH_ZERO ->
@@ -638,43 +694,64 @@ internal object VariableProcessorV2 {
                 locale = currencyLocale,
                 localizedVariableKeys = localizedVariableKeys,
                 freeTrialRendering = FreeTrialRendering.AMOUNT,
+                currencyLabels = currencyLabels,
             ) {
                 rcPackage?.let { pkg ->
                     val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
-                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZero)
+                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZero, currencyLabels.base)
                 }
             }
 
         Variable.PRODUCT_OFFER_PRICE_WITH_ZERO_PER_DAY ->
             primaryDiscountPhase(subscriptionOption, rcPackage)
-                ?.productOfferPricePerDay(currencyLocale, localizedVariableKeys, FreeTrialRendering.AMOUNT)
+                ?.productOfferPricePerDay(
+                    currencyLocale,
+                    localizedVariableKeys,
+                    FreeTrialRendering.AMOUNT,
+                    currencyLabels,
+                )
                 ?: rcPackage?.let { pkg ->
                     val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
-                    variableDataProvider?.localizedPricePerDay(pkg, currencyLocale, showZero)
+                    variableDataProvider?.localizedPricePerDay(pkg, currencyLocale, showZero, currencyLabels.base)
                 }
 
         Variable.PRODUCT_OFFER_PRICE_WITH_ZERO_PER_WEEK ->
             primaryDiscountPhase(subscriptionOption, rcPackage)
-                ?.productOfferPricePerWeek(currencyLocale, localizedVariableKeys, FreeTrialRendering.AMOUNT)
+                ?.productOfferPricePerWeek(
+                    currencyLocale,
+                    localizedVariableKeys,
+                    FreeTrialRendering.AMOUNT,
+                    currencyLabels,
+                )
                 ?: rcPackage?.let { pkg ->
                     val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
-                    variableDataProvider?.localizedPricePerWeek(pkg, currencyLocale, showZero)
+                    variableDataProvider?.localizedPricePerWeek(pkg, currencyLocale, showZero, currencyLabels.base)
                 }
 
         Variable.PRODUCT_OFFER_PRICE_WITH_ZERO_PER_MONTH ->
             primaryDiscountPhase(subscriptionOption, rcPackage)
-                ?.productOfferPricePerMonth(currencyLocale, localizedVariableKeys, FreeTrialRendering.AMOUNT)
+                ?.productOfferPricePerMonth(
+                    currencyLocale,
+                    localizedVariableKeys,
+                    FreeTrialRendering.AMOUNT,
+                    currencyLabels,
+                )
                 ?: rcPackage?.let { pkg ->
                     val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
-                    variableDataProvider?.localizedPricePerMonth(pkg, currencyLocale, showZero)
+                    variableDataProvider?.localizedPricePerMonth(pkg, currencyLocale, showZero, currencyLabels.base)
                 }
 
         Variable.PRODUCT_OFFER_PRICE_WITH_ZERO_PER_YEAR ->
             primaryDiscountPhase(subscriptionOption, rcPackage)
-                ?.productOfferPricePerYear(currencyLocale, localizedVariableKeys, FreeTrialRendering.AMOUNT)
+                ?.productOfferPricePerYear(
+                    currencyLocale,
+                    localizedVariableKeys,
+                    FreeTrialRendering.AMOUNT,
+                    currencyLabels,
+                )
                 ?: rcPackage?.let { pkg ->
                     val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
-                    variableDataProvider?.localizedPricePerYear(pkg, currencyLocale, showZero)
+                    variableDataProvider?.localizedPricePerYear(pkg, currencyLocale, showZero, currencyLabels.base)
                 }
 
         Variable.PRODUCT_OFFER_PERIOD ->
@@ -718,10 +795,11 @@ internal object VariableProcessorV2 {
                 locale = currencyLocale,
                 localizedVariableKeys = localizedVariableKeys,
                 freeTrialRendering = FreeTrialRendering.WORD,
+                currencyLabels = currencyLabels,
             ) {
                 rcPackage?.let { pkg ->
                     val showZero = packageContext?.showZeroDecimalPlacePrices ?: false
-                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZero)
+                    variableDataProvider?.localizedPrice(pkg, currencyLocale, showZero, currencyLabels.base)
                 }
             }
 
@@ -741,7 +819,7 @@ internal object VariableProcessorV2 {
 
         Variable.PRODUCT_ABSOLUTE_DISCOUNT ->
             rcPackage?.standardSavings(packageContext?.mostExpensivePricePerMonthMicros)
-                ?.localizedAmount(currencyLocale, packageContext)
+                ?.localizedAmount(currencyLocale, packageContext, currencyLabels.base)
 
         Variable.PRODUCT_OFFER_RELATIVE_DISCOUNT ->
             rcPackage?.offerSavings(subscriptionOption)
@@ -749,7 +827,7 @@ internal object VariableProcessorV2 {
 
         Variable.PRODUCT_OFFER_ABSOLUTE_DISCOUNT ->
             rcPackage?.offerSavings(subscriptionOption)
-                ?.localizedAmount(currencyLocale, packageContext)
+                ?.localizedAmount(currencyLocale, packageContext, currencyLabels.base)
 
         Variable.PRODUCT_RELATIVE_DISCOUNT_WITH_OFFER ->
             rcPackage?.offerTermSavings(subscriptionOption, packageContext?.mostExpensivePricePerMonthMicros)
@@ -757,7 +835,7 @@ internal object VariableProcessorV2 {
 
         Variable.PRODUCT_ABSOLUTE_DISCOUNT_WITH_OFFER ->
             rcPackage?.offerTermSavings(subscriptionOption, packageContext?.mostExpensivePricePerMonthMicros)
-                ?.localizedAmount(currencyLocale, packageContext)
+                ?.localizedAmount(currencyLocale, packageContext, currencyLabels.base)
 
         Variable.PRODUCT_RELATIVE_DISCOUNT_WITH_OFFER_FULL_PERIOD ->
             rcPackage?.fullPeriodSavings(subscriptionOption, packageContext?.mostExpensivePricePerMonthMicros)
@@ -765,7 +843,7 @@ internal object VariableProcessorV2 {
 
         Variable.PRODUCT_ABSOLUTE_DISCOUNT_WITH_OFFER_FULL_PERIOD ->
             rcPackage?.fullPeriodSavings(subscriptionOption, packageContext?.mostExpensivePricePerMonthMicros)
-                ?.localizedAmount(currencyLocale, packageContext)
+                ?.localizedAmount(currencyLocale, packageContext, currencyLabels.base)
 
         Variable.PRODUCT_STORE_PRODUCT_NAME -> rcPackage?.product?.name
 
@@ -852,6 +930,13 @@ internal object VariableProcessorV2 {
     private fun Map<VariableLocalizationKey, String>.percent(fraction: Double, locale: Locale): String? =
         getStringOrLogError(VariableLocalizationKey.PERCENT)?.format(locale, (fraction * PERCENT_SCALE).roundToInt())
 
-    private fun DiscountSavings.localizedAmount(locale: Locale, packageContext: PackageContext?): String =
-        localizedAmount(locale, showZeroDecimalPlacePrices = packageContext?.showZeroDecimalPlacePrices ?: false)
+    private fun DiscountSavings.localizedAmount(
+        locale: Locale,
+        packageContext: PackageContext?,
+        storefrontCurrency: StorefrontCurrency?,
+    ): String = localizedAmount(
+        locale = locale,
+        showZeroDecimalPlacePrices = packageContext?.showZeroDecimalPlacePrices ?: false,
+        storefrontCurrency = storefrontCurrency,
+    )
 }

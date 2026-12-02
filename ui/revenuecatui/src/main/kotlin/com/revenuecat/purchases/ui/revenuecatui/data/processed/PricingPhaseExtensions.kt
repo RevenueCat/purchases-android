@@ -29,14 +29,17 @@ internal fun discountPhases(subscriptionOption: SubscriptionOption?, rcPackage: 
     return option?.pricingPhases?.dropLast(1).orEmpty()
 }
 
+@Suppress("LongParameterList")
 internal fun resolveOfferPrice(
     discountPhase: PricingPhase?,
     locale: Locale,
     localizedVariableKeys: Map<VariableLocalizationKey, String>,
     freeTrialRendering: FreeTrialRendering,
+    currencyLabels: StorefrontCurrencyLabels,
     productFallback: () -> String?,
 ): String? =
-    discountPhase?.productOfferPrice(locale, localizedVariableKeys, freeTrialRendering) ?: productFallback()
+    discountPhase?.productOfferPrice(locale, localizedVariableKeys, freeTrialRendering, currencyLabels)
+        ?: productFallback()
 
 internal fun resolveOfferPeriod(
     discountPhase: PricingPhase?,
@@ -57,19 +60,27 @@ internal fun PricingPhase.productOfferPrice(
     locale: Locale,
     localizedVariableKeys: Map<VariableLocalizationKey, String>,
     freeTrialRendering: FreeTrialRendering,
+    currencyLabels: StorefrontCurrencyLabels,
 ): String? =
     if (freeTrialRendering == FreeTrialRendering.WORD && price.amountMicros == 0L) {
         localizedVariableKeys.getStringOrLogError(VariableLocalizationKey.FREE_PRICE)
     } else {
-        price.getFormatted(locale)
+        price.getFormatted(locale, currencyLabels.forOffer(price))
     }
 
 internal fun PricingPhase.productOfferPricePerDay(
     locale: Locale,
     localizedVariableKeys: Map<VariableLocalizationKey, String>,
     freeTrialRendering: FreeTrialRendering,
+    currencyLabels: StorefrontCurrencyLabels,
 ): String? =
-    productOfferPricePerPeriod(locale, localizedVariableKeys, Period.Unit.DAY, freeTrialRendering) {
+    productOfferPricePerPeriod(
+        locale,
+        localizedVariableKeys,
+        Period.Unit.DAY,
+        freeTrialRendering,
+        currencyLabels,
+    ) {
         pricePerDay(locale)
     }
 
@@ -77,8 +88,15 @@ internal fun PricingPhase.productOfferPricePerWeek(
     locale: Locale,
     localizedVariableKeys: Map<VariableLocalizationKey, String>,
     freeTrialRendering: FreeTrialRendering,
+    currencyLabels: StorefrontCurrencyLabels,
 ): String? =
-    productOfferPricePerPeriod(locale, localizedVariableKeys, Period.Unit.WEEK, freeTrialRendering) {
+    productOfferPricePerPeriod(
+        locale,
+        localizedVariableKeys,
+        Period.Unit.WEEK,
+        freeTrialRendering,
+        currencyLabels,
+    ) {
         pricePerWeek(locale)
     }
 
@@ -86,8 +104,15 @@ internal fun PricingPhase.productOfferPricePerMonth(
     locale: Locale,
     localizedVariableKeys: Map<VariableLocalizationKey, String>,
     freeTrialRendering: FreeTrialRendering,
+    currencyLabels: StorefrontCurrencyLabels,
 ): String? =
-    productOfferPricePerPeriod(locale, localizedVariableKeys, Period.Unit.MONTH, freeTrialRendering) {
+    productOfferPricePerPeriod(
+        locale,
+        localizedVariableKeys,
+        Period.Unit.MONTH,
+        freeTrialRendering,
+        currencyLabels,
+    ) {
         pricePerMonth(locale)
     }
 
@@ -95,16 +120,25 @@ internal fun PricingPhase.productOfferPricePerYear(
     locale: Locale,
     localizedVariableKeys: Map<VariableLocalizationKey, String>,
     freeTrialRendering: FreeTrialRendering,
+    currencyLabels: StorefrontCurrencyLabels,
 ): String? =
-    productOfferPricePerPeriod(locale, localizedVariableKeys, Period.Unit.YEAR, freeTrialRendering) {
+    productOfferPricePerPeriod(
+        locale,
+        localizedVariableKeys,
+        Period.Unit.YEAR,
+        freeTrialRendering,
+        currencyLabels,
+    ) {
         pricePerYear(locale)
     }
 
+@Suppress("LongParameterList")
 internal fun PricingPhase.productOfferPricePerPeriod(
     locale: Locale,
     localizedVariableKeys: Map<VariableLocalizationKey, String>,
     unit: Period.Unit,
     freeTrialRendering: FreeTrialRendering,
+    currencyLabels: StorefrontCurrencyLabels,
     calculatePrice: PricingPhase.() -> Price,
 ): String? =
     takeIf { it.canDisplay(unit) }
@@ -113,7 +147,7 @@ internal fun PricingPhase.productOfferPricePerPeriod(
             if (freeTrialRendering == FreeTrialRendering.WORD && offerPrice.amountMicros == 0L) {
                 localizedVariableKeys.getStringOrLogError(VariableLocalizationKey.FREE_PRICE)
             } else {
-                offerPrice.getFormatted(locale)
+                offerPrice.getFormatted(locale, currencyLabels.forOffer(price))
             }
         }
 
