@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.models.Checksum
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -248,7 +249,7 @@ class DefaultFileCacheTest {
     }
 
     @Test
-    fun `saveData with checksum validation - invalid checksum - fails silently and cleans up`() {
+    fun `saveData with checksum validation - invalid checksum - throws and cleans up`() {
         val testData = "Test content".toByteArray()
         val wrongChecksum = Checksum(
             Checksum.Algorithm.SHA256,
@@ -258,7 +259,8 @@ class DefaultFileCacheTest {
         val url = URL("https://example.com/test.txt")
         val uri = cache.generateLocalFilesystemURI(url, wrongChecksum)!!
 
-        cache.saveData(inputStream, uri, wrongChecksum)
+        assertThatThrownBy { cache.saveData(inputStream, uri, wrongChecksum) }
+            .isInstanceOf(Checksum.ChecksumValidationException::class.java)
 
         // Verify temp file was cleaned up
         val tempFiles = cacheDir.listFiles { _, name -> name.startsWith("rc_download_") }

@@ -11,6 +11,7 @@ import com.revenuecat.purchases.common.warnLog
 import com.revenuecat.purchases.paywalls.fonts.DownloadableFontInfo
 import com.revenuecat.purchases.paywalls.fonts.toDownloadableFontInfo
 import com.revenuecat.purchases.utils.DefaultUrlConnectionFactory
+import com.revenuecat.purchases.utils.LocalFileWriteException
 import com.revenuecat.purchases.utils.UrlConnectionFactory
 import com.revenuecat.purchases.utils.downloadToFile
 import kotlinx.coroutines.CoroutineScope
@@ -19,12 +20,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
+import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
 import com.revenuecat.purchases.utils.Result as RCResult
 
 @OptIn(InternalRevenueCatAPI::class)
 internal class FontLoader(
     private val context: Context,
+    /** Ordered download URLs for a font URL, from the cached `sources` config. */
+    private val assetURLResolver: (URL) -> List<URL>,
     private val providedCacheDir: File? = null,
     private val ioScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val urlConnectionFactory: UrlConnectionFactory = DefaultUrlConnectionFactory(),
@@ -202,13 +206,19 @@ internal class FontLoader(
 
         val tempFile = File.createTempFile("rc_paywall_font_download_", ".$extension", cacheDir)
         try {
-            urlConnectionFactory.downloadToFile(url, tempFile, description = "paywall font")
-
-            val actualMd5 = tempFile.readBytes().md5Hex()
-            if (!actualMd5.equals(expectedMd5, ignoreCase = true)) {
-                tempFile.delete()
-                errorLog { "Downloaded font file is corrupt for $url. expected=$expectedMd5, actual=$actualMd5" }
-                return Result.failure(IOException("Downloaded font file is corrupt for $url"))
+            val fontURL = URL(url)
+            performWithFailover(
+                original = fontURL,
+                candidates = assetURLResolver(fontURL),
+                isRetryable = { it !is LocalFileWriteException },
+            ) { downloadURL ->
+                urlConnectionFactory.downloadToFile(downloadURL.toString(), tempFile, description = "paywall font")
+                val actualMd5 = tempFile.readBytes().md5Hex()
+                if (!actualMd5.equals(expectedMd5, ignoreCase = true)) {
+                    throw IOException(
+                        "Downloaded font file is corrupt for $downloadURL. expected=$expectedMd5, actual=$actualMd5",
+                    )
+                }
             }
 
             if (!tempFile.renameTo(cachedFile)) {

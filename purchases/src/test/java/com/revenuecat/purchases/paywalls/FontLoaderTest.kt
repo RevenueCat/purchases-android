@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -72,6 +73,82 @@ class FontLoaderTest {
         // Verify the URL connection was created only once
         assertEquals(urlConnectionFactory.createdConnections.size, 1)
         assertEquals(urlConnectionFactory.createdConnections.first(), FONT_URL)
+    }
+
+    @Test
+    fun `failed font download retries the next CDN`() = runTest {
+        val backupUrl = "https://fonts.8-lives-cat.io/font.ttf"
+        createFontLoader(
+            testUrlConnections = mapOf(
+                FONT_URL to TestUrlConnection(
+                    responseCode = HttpURLConnection.HTTP_UNAVAILABLE,
+                    inputStream = ByteArrayInputStream(ByteArray(0)),
+                ),
+                backupUrl to TestUrlConnection(
+                    responseCode = HttpURLConnection.HTTP_OK,
+                    inputStream = ByteArrayInputStream(FONT_FILE_CONTENT.toByteArray()),
+                ),
+            ),
+            assetURLResolver = { listOf(it, URL(backupUrl)) },
+        )
+
+        assertNull(fontLoader.getCachedFontFamilyOrStartDownload(fontInfo))
+        testScope.advanceUntilIdle()
+
+        verifyDownloadedFontFamily(fontLoader.getCachedFontFamilyOrStartDownload(fontInfo))
+        assertEquals(listOf(FONT_URL, backupUrl), urlConnectionFactory.createdConnections)
+    }
+
+    @Test
+    fun `font download that fails writing the local file doesn't retry the next CDN`() = runTest {
+        val backupUrl = "https://fonts.8-lives-cat.io/font.ttf"
+        urlConnectionFactory = TestUrlConnectionFactory(
+            connectionProvider = {
+                // Replace the temp file with a directory, so opening it for writing fails like a full disk would.
+                mockCacheDir.listFiles { file -> file.name.startsWith("rc_paywall_font_download_") }
+                    ?.forEach { tempFile -> tempFile.delete() && tempFile.mkdir() }
+                TestUrlConnection(
+                    responseCode = HttpURLConnection.HTTP_OK,
+                    inputStream = ByteArrayInputStream(FONT_FILE_CONTENT.toByteArray()),
+                )
+            },
+        )
+        fontLoader = FontLoader(
+            context = mockContext,
+            assetURLResolver = { listOf(it, URL(backupUrl)) },
+            providedCacheDir = mockCacheDir,
+            ioScope = testScope,
+            urlConnectionFactory = urlConnectionFactory,
+        )
+
+        assertNull(fontLoader.getCachedFontFamilyOrStartDownload(fontInfo))
+        testScope.advanceUntilIdle()
+
+        assertEquals(listOf(FONT_URL), urlConnectionFactory.createdConnections)
+    }
+
+    @Test
+    fun `corrupt font download retries the next CDN`() = runTest {
+        val backupUrl = "https://fonts.8-lives-cat.io/font.ttf"
+        createFontLoader(
+            testUrlConnections = mapOf(
+                FONT_URL to TestUrlConnection(
+                    responseCode = HttpURLConnection.HTTP_OK,
+                    inputStream = ByteArrayInputStream("corrupt".toByteArray()),
+                ),
+                backupUrl to TestUrlConnection(
+                    responseCode = HttpURLConnection.HTTP_OK,
+                    inputStream = ByteArrayInputStream(FONT_FILE_CONTENT.toByteArray()),
+                ),
+            ),
+            assetURLResolver = { listOf(it, URL(backupUrl)) },
+        )
+
+        assertNull(fontLoader.getCachedFontFamilyOrStartDownload(fontInfo))
+        testScope.advanceUntilIdle()
+
+        verifyDownloadedFontFamily(fontLoader.getCachedFontFamilyOrStartDownload(fontInfo))
+        assertEquals(listOf(FONT_URL, backupUrl), urlConnectionFactory.createdConnections)
     }
 
     @Test
@@ -226,6 +303,7 @@ class FontLoaderTest {
         )
         fontLoader = FontLoader(
             context = mockContext,
+            assetURLResolver = { listOf(it) },
             providedCacheDir = mockCacheDir,
             ioScope = testScope,
             urlConnectionFactory = urlConnectionFactory,
@@ -268,6 +346,7 @@ class FontLoaderTest {
         )
         fontLoader = FontLoader(
             context = contextWithNullCacheDir,
+            assetURLResolver = { listOf(it) },
             providedCacheDir = null,
             ioScope = testScope,
             urlConnectionFactory = urlConnectionFactory,
@@ -333,7 +412,8 @@ class FontLoaderTest {
                 responseCode = HttpURLConnection.HTTP_OK,
                 inputStream = ByteArrayInputStream(FONT_FILE_CONTENT.toByteArray())
             )
-        )
+        ),
+        assetURLResolver: (URL) -> List<URL> = { listOf(it) },
     ) {
         urlConnectionFactory = TestUrlConnectionFactory(
             mockedConnections = testUrlConnections,
@@ -341,6 +421,7 @@ class FontLoaderTest {
 
         fontLoader = FontLoader(
             context = mockContext,
+            assetURLResolver = assetURLResolver,
             providedCacheDir = mockCacheDir,
             ioScope = testScope,
             urlConnectionFactory = urlConnectionFactory,

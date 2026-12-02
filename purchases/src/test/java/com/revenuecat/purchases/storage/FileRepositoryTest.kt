@@ -467,4 +467,127 @@ class FileRepositoryTest : CoroutineTest() {
         assertThat(result2).isEqualTo(uri2)
         assertThat(result1).isNotEqualTo(result2)
     }
+
+    // CDN fallback tests
+
+    private val primaryUrl = URL("https://assets.pawwalls.com/image.heic")
+    private val backupUrl = URL("https://assets.8-lives-cat.io/image.heic")
+
+    private fun okConnection(data: ByteArray = ByteArray(0)) = TestUrlConnection(
+        responseCode = HttpURLConnection.HTTP_OK,
+        inputStream = ByteArrayInputStream(data),
+    )
+
+    private fun failingConnection() = TestUrlConnection(
+        responseCode = HttpURLConnection.HTTP_UNAVAILABLE,
+        inputStream = ByteArrayInputStream(ByteArray(0)),
+    )
+
+    private fun cdnRepository(
+        factory: TestUrlConnectionFactory,
+        cache: LocalFileCache,
+        logHandler: LogHandler = mockk(relaxed = true),
+        candidates: List<URL> = listOf(primaryUrl, backupUrl),
+    ) = DefaultFileRepository(
+        store = KeyedDeferredValueStore(),
+        fileCacheManager = cache,
+        logHandler = logHandler,
+        urlConnectionFactory = factory,
+        assetURLResolver = { candidates },
+    )
+
+    @Test
+    fun `network failure retries the next CDN and keeps the canonical cache file`() = runTest {
+        val factory = TestUrlConnectionFactory(
+            mapOf(primaryUrl.toString() to failingConnection(), backupUrl.toString() to okConnection()),
+        )
+        val mockCache = mockk<LocalFileCache>()
+        val logHandler = mockk<LogHandler>(relaxed = true)
+        every { mockCache.generateLocalFilesystemURI(primaryUrl, null) } returns cacheUri
+        every { mockCache.cachedContentExists(cacheUri) } returns false
+        every { mockCache.saveData(any<InputStream>(), cacheUri, null) } just Runs
+
+        val result = cdnRepository(factory, mockCache, logHandler).generateOrGetCachedFileURL(primaryUrl)
+
+        assertThat(result).isEqualTo(cacheUri)
+        assertThat(factory.createdConnections).containsExactly(primaryUrl.toString(), backupUrl.toString())
+        verify(exactly = 0) { mockCache.generateLocalFilesystemURI(backupUrl, any()) }
+        verify(exactly = 0) { logHandler.e(any(), any(), any()) }
+    }
+
+    @Test
+    fun `connection dropping mid-download retries the next CDN`() = runTest {
+        val droppingStream = object : InputStream() {
+            override fun read(): Int = throw IOException("connection reset")
+        }
+        val factory = TestUrlConnectionFactory(
+            mapOf(
+                primaryUrl.toString() to TestUrlConnection(HttpURLConnection.HTTP_OK, droppingStream),
+                backupUrl.toString() to okConnection(),
+            ),
+        )
+        val mockCache = mockk<LocalFileCache>()
+        every { mockCache.generateLocalFilesystemURI(primaryUrl, null) } returns cacheUri
+        every { mockCache.cachedContentExists(cacheUri) } returns false
+        every { mockCache.saveData(any<InputStream>(), cacheUri, null) } answers {
+            firstArg<InputStream>().read()
+            Unit
+        }
+
+        val result = cdnRepository(factory, mockCache).generateOrGetCachedFileURL(primaryUrl)
+
+        assertThat(result).isEqualTo(cacheUri)
+        assertThat(factory.createdConnections).containsExactly(primaryUrl.toString(), backupUrl.toString())
+    }
+
+    @Test
+    fun `checksum failure retries the next CDN`() = runTest {
+        val checksum = Checksum(Checksum.Algorithm.SHA256, "abc")
+        val factory = TestUrlConnectionFactory(
+            mapOf(primaryUrl.toString() to okConnection(), backupUrl.toString() to okConnection()),
+        )
+        val mockCache = mockk<LocalFileCache>()
+        every { mockCache.generateLocalFilesystemURI(primaryUrl, checksum) } returns cacheUri
+        every { mockCache.cachedContentExists(cacheUri) } returns false
+        every {
+            mockCache.saveData(any<InputStream>(), cacheUri, checksum)
+        } throws Checksum.ChecksumValidationException() andThen Unit
+
+        cdnRepository(factory, mockCache).generateOrGetCachedFileURL(primaryUrl, checksum)
+
+        assertThat(factory.createdConnections).containsExactly(primaryUrl.toString(), backupUrl.toString())
+    }
+
+    @Test
+    fun `local write failure does not try the next CDN`() = runTest {
+        val factory = TestUrlConnectionFactory(
+            mapOf(primaryUrl.toString() to okConnection(), backupUrl.toString() to okConnection()),
+        )
+        val mockCache = mockk<LocalFileCache>()
+        every { mockCache.generateLocalFilesystemURI(primaryUrl, null) } returns cacheUri
+        every { mockCache.cachedContentExists(cacheUri) } returns false
+        every { mockCache.saveData(any<InputStream>(), cacheUri, null) } throws IOException("disk full")
+
+        assertThrows(DefaultFileRepository.Error.FailedToSaveCachedFile::class) {
+            cdnRepository(factory, mockCache).generateOrGetCachedFileURL(primaryUrl)
+        }
+        assertThat(factory.createdConnections).containsExactly(primaryUrl.toString())
+    }
+
+    @Test
+    fun `when every CDN fails, throws and logs one error`() = runTest {
+        val factory = TestUrlConnectionFactory(
+            mapOf(primaryUrl.toString() to failingConnection(), backupUrl.toString() to failingConnection()),
+        )
+        val mockCache = mockk<LocalFileCache>()
+        val logHandler = mockk<LogHandler>(relaxed = true)
+        every { mockCache.generateLocalFilesystemURI(primaryUrl, null) } returns cacheUri
+        every { mockCache.cachedContentExists(cacheUri) } returns false
+
+        assertThrows(DefaultFileRepository.Error.FailedToFetchFileFromRemoteSource::class) {
+            cdnRepository(factory, mockCache, logHandler).generateOrGetCachedFileURL(primaryUrl)
+        }
+        assertThat(factory.createdConnections).containsExactly(primaryUrl.toString(), backupUrl.toString())
+        verify(exactly = 1) { logHandler.e(any(), match { it.contains(backupUrl.toString()) }, any()) }
+    }
 }

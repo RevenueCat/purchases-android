@@ -9,6 +9,8 @@ import com.revenuecat.purchases.common.md5Hex
 import com.revenuecat.purchases.common.verboseLog
 import com.revenuecat.purchases.models.Checksum
 import com.revenuecat.purchases.models.toHexString
+import com.revenuecat.purchases.paywalls.paywallAssetRetryMessage
+import com.revenuecat.purchases.paywalls.performWithFailover
 import com.revenuecat.purchases.utils.DEFAULT_CONNECTION_TIMEOUT_MS
 import com.revenuecat.purchases.utils.DefaultUrlConnectionFactory
 import com.revenuecat.purchases.utils.UrlConnection
@@ -20,6 +22,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -55,6 +58,12 @@ public interface FileRepository {
      * @return The local file's URI where the data can be found after caching is complete.
      * */
     public fun getFile(url: URL, checksum: Checksum? = null): URI?
+
+    /**
+     * The URLs to download [url] from, in order: the configured CDNs, with [url] itself last. Just [url] when no
+     * other CDN is configured for it.
+     */
+    public fun downloadURLs(url: URL): List<URL> = listOf(url)
 }
 
 /**
@@ -75,7 +84,13 @@ internal class DefaultFileRepository(
     private val ioScope: CoroutineScope = CoroutineScope(Dispatchers.IO + NonCancellable),
     private val logHandler: LogHandler = currentLogHandler,
     private val urlConnectionFactory: UrlConnectionFactory = DefaultUrlConnectionFactory(),
+    /** Ordered download URLs for a URL, from the cached `sources` config. */
+    private val assetURLResolver: (URL) -> List<URL> = { listOf(it) },
 ) : FileRepository {
+
+    private companion object {
+        const val LOG_TAG = "FileRepository"
+    }
 
     internal data class CacheKey(
         val url: URL,
@@ -84,9 +99,11 @@ internal class DefaultFileRepository(
 
     constructor(
         context: Context,
+        assetURLResolver: (URL) -> List<URL>,
         subDir: String = DefaultFileCache.DEFAULT_SUBDIR,
     ) : this(
         fileCacheManager = DefaultFileCache(context, subDir),
+        assetURLResolver = assetURLResolver,
     )
 
     override fun prefetch(urls: List<Pair<URL, Checksum?>>) {
@@ -117,8 +134,7 @@ internal class DefaultFileRepository(
                     return@async cachedUri
                 }
 
-                val connectionWithStream = downloadFile(url = url)
-                saveCachedFile(cachedUri, connectionWithStream, checksum)
+                downloadAndSave(url, cachedUri, checksum)
                 return@async cachedUri
             }
         }.await()
@@ -129,6 +145,34 @@ internal class DefaultFileRepository(
             if (fileCacheManager.cachedContentExists(it)) it else null
         }
 
+    override fun downloadURLs(url: URL): List<URL> = assetURLResolver(url)
+
+    private fun downloadAndSave(url: URL, cachedUri: URI, checksum: Checksum?) {
+        try {
+            performWithFailover(
+                original = url,
+                candidates = assetURLResolver(url),
+                // A local write failure will not be repaired by downloading from another CDN.
+                isRetryable = { it is Error.FailedToFetchFileFromRemoteSource || it is Error.ChecksumValidationFailed },
+                onRetry = { failed, next, error ->
+                    logHandler.w(
+                        LOG_TAG,
+                        paywallAssetRetryMessage(failed, next, error),
+                    )
+                },
+            ) { downloadURL ->
+                saveCachedFile(cachedUri, downloadFile(url = downloadURL), checksum)
+            }
+        } catch (e: Error.FailedToFetchFileFromRemoteSource) {
+            // Logged here rather than per attempt, so a failure that a fallback CDN recovers stays a warning.
+            logHandler.e(LOG_TAG, e.message.orEmpty(), e)
+            throw e
+        } catch (e: Error.ChecksumValidationFailed) {
+            logHandler.e(LOG_TAG, e.message.orEmpty(), e)
+            throw e
+        }
+    }
+
     private fun downloadFile(url: URL): UrlConnection = try {
         verboseLog { "Downloading remote file from $url" }
 
@@ -138,33 +182,62 @@ internal class DefaultFileRepository(
             DEFAULT_CONNECTION_TIMEOUT_MS,
         )
 
-        if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+        val responseCode = try {
+            connection.responseCode
+        } catch (e: IOException) {
             connection.disconnect()
-            throw IOException("HTTP ${connection.responseCode} when downloading file at: $url")
+            throw e
+        }
+        if (responseCode != HttpURLConnection.HTTP_OK) {
+            connection.disconnect()
+            throw IOException("HTTP $responseCode when downloading file at: $url")
         }
 
         connection
     } catch (e: IOException) {
         val message = "Failed to fetch file from remote source: $url. Error: ${e.localizedMessage}"
-        logHandler.e("FileRepository", message, e)
         throw Error.FailedToFetchFileFromRemoteSource(message)
     }
 
+    @Suppress("ThrowsCount") // Each failure maps to its own error so the caller knows whether to retry.
     private fun saveCachedFile(uri: URI, connectionWithStream: UrlConnection, checksum: Checksum?) {
         try {
-            connectionWithStream.inputStream.use { stream ->
-                fileCacheManager.saveData(stream, uri, checksum)
+            val stream = try {
+                connectionWithStream.inputStream
+            } catch (e: IOException) {
+                throw RemoteReadException(e)
+            }
+            RemoteInputStream(stream).use { remoteStream ->
+                fileCacheManager.saveData(remoteStream, uri, checksum)
             }
         } catch (e: Checksum.ChecksumValidationException) {
             val message = "Checksum validation failed for $uri: ${e.message}"
-            logHandler.e("FileRepository", message, e)
             throw Error.ChecksumValidationFailed(message)
+        } catch (e: RemoteReadException) {
+            // The connection dropped mid-download, which another CDN may not do.
+            val message = "Failed to read file from remote source for $uri. Error: ${e.localizedMessage}"
+            throw Error.FailedToFetchFileFromRemoteSource(message)
         } catch (e: IOException) {
             val message = "Failed to save cached file: $uri. Error: ${e.localizedMessage}"
             logHandler.e("FileRepository", message, e)
             throw Error.FailedToSaveCachedFile(message)
         } finally {
             connectionWithStream.disconnect()
+        }
+    }
+
+    /** Marks a read failure on the download stream, so it isn't mistaken for a failure to write the cache file. */
+    private class RemoteReadException(cause: IOException) : IOException(cause.localizedMessage, cause)
+
+    private class RemoteInputStream(stream: InputStream) : FilterInputStream(stream) {
+        override fun read(): Int = remote { super.read() }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int = remote { super.read(b, off, len) }
+
+        private inline fun remote(read: () -> Int): Int = try {
+            read()
+        } catch (e: IOException) {
+            throw RemoteReadException(e)
         }
     }
 
@@ -242,7 +315,9 @@ internal class DefaultFileCache(
         try {
             // Stream to temp file, optionally calculating checksum if available
             if (checksum != null) {
-                if (streamToFileAndCompareChecksum(inputStream, tempFile, checksum).isFalse) return
+                if (streamToFileAndCompareChecksum(inputStream, tempFile, checksum).isFalse) {
+                    throw Checksum.ChecksumValidationException()
+                }
             } else {
                 streamToFile(inputStream, tempFile)
             }

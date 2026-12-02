@@ -368,6 +368,7 @@ package com.revenuecat.purchases {
     method public void getProducts(java.util.List<java.lang.String> productIds, optional com.revenuecat.purchases.ProductType? type, com.revenuecat.purchases.interfaces.GetStoreProductsCallback callback);
     method @InaccessibleFromKotlin public static java.net.URL? getProxyURL();
     method @InaccessibleFromKotlin public static com.revenuecat.purchases.Purchases getSharedInstance();
+    method @InaccessibleFromKotlin public static com.revenuecat.purchases.Purchases? getSharedInstanceOrNull();
     method @InaccessibleFromKotlin @kotlin.jvm.Synchronized public String? getStorefrontCountryCode();
     method public void getStorefrontCountryCode(com.revenuecat.purchases.interfaces.GetStorefrontCallback callback);
     method @InaccessibleFromKotlin @kotlin.jvm.Synchronized public com.revenuecat.purchases.interfaces.UpdatedCustomerInfoListener? getUpdatedCustomerInfoListener();

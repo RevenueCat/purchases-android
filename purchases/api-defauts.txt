@@ -417,6 +417,7 @@ package com.revenuecat.purchases {
     method @InaccessibleFromKotlin public static java.net.URL? getProxyURL();
     method @InaccessibleFromKotlin @kotlin.jvm.Synchronized public com.revenuecat.purchases.PurchasesAreCompletedBy getPurchasesAreCompletedBy();
     method @InaccessibleFromKotlin public static com.revenuecat.purchases.Purchases getSharedInstance();
+    method @InaccessibleFromKotlin public static com.revenuecat.purchases.Purchases? getSharedInstanceOrNull();
     method @InaccessibleFromKotlin public com.revenuecat.purchases.Store getStore();
     method @InaccessibleFromKotlin @kotlin.jvm.Synchronized public String? getStorefrontCountryCode();
     method public void getStorefrontCountryCode(com.revenuecat.purchases.interfaces.GetStorefrontCallback callback);

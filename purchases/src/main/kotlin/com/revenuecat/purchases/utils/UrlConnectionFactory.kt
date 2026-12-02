@@ -7,6 +7,7 @@ import com.revenuecat.purchases.models.Checksum
 import com.revenuecat.purchases.models.toHexString
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -78,13 +79,32 @@ internal fun UrlConnectionFactory.downloadToFile(
             )
         }
         connection.inputStream.use { input ->
-            FileOutputStream(outputFile).use { output ->
+            LocalFileOutputStream(localWrite { FileOutputStream(outputFile) }).use { output ->
                 input.copyTo(output)
             }
         }
     } finally {
         connection?.disconnect()
     }
+}
+
+/** A download failed writing its local file, for example with the disk full, so another source wouldn't help. */
+internal class LocalFileWriteException(cause: IOException) : IOException(cause.message, cause)
+
+private inline fun <T> localWrite(write: () -> T): T = try {
+    write()
+} catch (e: IOException) {
+    throw LocalFileWriteException(e)
+}
+
+private class LocalFileOutputStream(stream: OutputStream) : FilterOutputStream(stream) {
+    override fun write(b: Int) = localWrite { out.write(b) }
+
+    override fun write(b: ByteArray, off: Int, len: Int) = localWrite { out.write(b, off, len) }
+
+    override fun flush() = localWrite { out.flush() }
+
+    override fun close() = localWrite { out.close() }
 }
 
 @OptIn(InternalRevenueCatAPI::class)

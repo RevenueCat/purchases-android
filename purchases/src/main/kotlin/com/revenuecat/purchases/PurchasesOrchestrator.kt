@@ -200,7 +200,8 @@ internal class PurchasesOrchestrator(
     val processLifecycleOwnerProvider: () -> LifecycleOwner = { ProcessLifecycleOwner.get() },
     private val blockstoreHelper: BlockstoreHelper = BlockstoreHelper(application, identityManager),
     private val backupManager: BackupManager = BackupManager(application),
-    val fileRepository: FileRepository = DefaultFileRepository(application),
+    // PurchasesFactory passes the repository with the configured CDN resolver; this default has none.
+    val fileRepository: FileRepository = DefaultFileRepository(application, assetURLResolver = { listOf(it) }),
     private val remoteConfigManager: RemoteConfigManager,
     private val configuredAdRewardsProvider: ConfiguredAdRewardsProvider,
     private val uiConfigProvider: UiConfigProvider,

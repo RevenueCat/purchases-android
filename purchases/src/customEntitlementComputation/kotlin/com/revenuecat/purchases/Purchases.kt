@@ -327,6 +327,15 @@ public class Purchases internal constructor(
             get() = this.backingFieldSharedInstance != null
 
         /**
+         * The shared instance, or null if [configure] hasn't been called. Unlike checking [isConfigured] and then
+         * reading [sharedInstance], it can't throw if the instance is cleared in between.
+         */
+        @InternalRevenueCatAPI
+        @JvmStatic
+        public val sharedInstanceOrNull: Purchases?
+            get() = this.backingFieldSharedInstance
+
+        /**
          * Configures an instance of the Purchases SDK with a specified API key. The instance will
          * be set as a singleton. You should access the singleton instance using [Purchases.sharedInstance]
          * @param context: the Application context object of your Application.

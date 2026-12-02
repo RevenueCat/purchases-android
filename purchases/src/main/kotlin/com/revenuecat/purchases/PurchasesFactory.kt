@@ -57,6 +57,7 @@ import com.revenuecat.purchases.common.remoteconfig.RemoteConfigBlobFetcher
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigBlobStore
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigDiskCache
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigManager
+import com.revenuecat.purchases.common.remoteconfig.RemoteConfigTopic
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigTopicStore
 import com.revenuecat.purchases.common.safeResume
 import com.revenuecat.purchases.common.safeResumeWithException
@@ -73,6 +74,7 @@ import com.revenuecat.purchases.common.workflows.WorkflowsConfigProvider
 import com.revenuecat.purchases.identity.IdentityManager
 import com.revenuecat.purchases.paywalls.FontLoader
 import com.revenuecat.purchases.paywalls.OfferingFontPreDownloader
+import com.revenuecat.purchases.paywalls.PaywallAssetURLResolver
 import com.revenuecat.purchases.paywalls.PaywallAssetWarming
 import com.revenuecat.purchases.paywalls.PaywallPresentedCache
 import com.revenuecat.purchases.paywalls.events.PaywallStoredEvent
@@ -293,7 +295,10 @@ internal class PurchasesFactory(
                 backendHelper,
                 remoteConfigDispatcher,
             )
-            val fileRepository = DefaultFileRepository(application)
+            val paywallAssetURLResolver: (URL) -> List<URL> = { url ->
+                PaywallAssetURLResolver.resolve(url) { remoteConfigTopicStore.topic(RemoteConfigTopic.Sources) }
+            }
+            val fileRepository = DefaultFileRepository(application, paywallAssetURLResolver)
             val paywallAssetWarming = PaywallAssetWarming(application)
 
             val purchasesStateProvider = PurchasesStateCache(PurchasesState())
@@ -375,6 +380,7 @@ internal class PurchasesFactory(
 
             val fontLoader = FontLoader(
                 context = contextForStorage,
+                assetURLResolver = paywallAssetURLResolver,
             )
             val offeringFontPreDownloader = OfferingFontPreDownloader(
                 context = contextForStorage,
