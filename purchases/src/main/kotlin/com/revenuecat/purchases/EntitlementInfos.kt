@@ -30,7 +30,7 @@ public class EntitlementInfos(
     public val active: Map<String, EntitlementInfo> = all.filter { it.value.isActive }
 
     /**
-     * Retrieves an specific entitlementInfo by its entitlement identifier. It's equivalent to
+     * Retrieves a specific entitlementInfo by its entitlement identifier. It's equivalent to
      * accessing the `all` map by entitlement identifier.
      */
     public operator fun get(s: String): EntitlementInfo? = all[s]

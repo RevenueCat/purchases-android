@@ -23,21 +23,21 @@ internal constructor(
     public constructor(current: Offering?, all: Map<String, Offering>) : this(current, all, null, null)
 
     /**
-     * Retrieves an specific offering by its identifier.
+     * Retrieves a specific offering by its identifier.
      * @param identifier Offering identifier
      */
     @Suppress("MemberVisibilityCanBePrivate")
     public fun getOffering(identifier: String): Offering? = all[identifier]
 
     /**
-     * Retrieves an specific offering by its identifier. It's equivalent to
+     * Retrieves a specific offering by its identifier. It's equivalent to
      * calling [getOffering(identifier)]
      * @param identifier Offering identifier
      */
     public operator fun get(identifier: String): Offering? = getOffering(identifier)
 
     /**
-     * Retrieves an specific offering by a placement identifier.
+     * Retrieves a specific offering by a placement identifier.
      * For more info see https://www.revenuecat.com/docs/tools/targeting
      * @param placementId Placement identifier
      */

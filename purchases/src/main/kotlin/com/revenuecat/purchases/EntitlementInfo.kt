@@ -305,7 +305,7 @@ public enum class PeriodType {
     NORMAL,
 
     /**
-     * If the entitlement is under a introductory price period.
+     * If the entitlement is under an introductory price period.
      */
     @SerialName("intro")
     INTRO,
