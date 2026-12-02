@@ -67,7 +67,7 @@ internal class WebViewGestureOwnershipProbeTest {
         verify {
             WebViewCompat.addDocumentStartJavaScript(
                 webView,
-                match { it.contains("s.touchAction === 'none'") && !it.contains("!== 'auto'") },
+                match { it.contains("s.touchAction === 'none') return 'udlr'") && !it.contains("!== 'auto'") },
                 any(),
             )
         }
@@ -86,6 +86,55 @@ internal class WebViewGestureOwnershipProbeTest {
                         it.contains("document.documentElement") &&
                         it.contains("document.body")
                 },
+                any(),
+            )
+        }
+    }
+
+    @Test
+    fun `probe script keeps the drag with overscroll-behavior contain`() {
+        webView.installGestureOwnershipProbe("https://bundle.example.com") {}
+
+        verify {
+            WebViewCompat.addDocumentStartJavaScript(
+                webView,
+                match {
+                    it.contains("keepsDrag(s.overscrollBehaviorY)") && it.contains("keepsDrag(s.overscrollBehaviorX)")
+                },
+                any(),
+            )
+        }
+    }
+
+    // Scrollers that start at the right or bottom (right-to-left, reversed flex, vertical text) have
+    // negative scroll offsets, so their range starts below 0.
+    @Test
+    fun `probe script handles scrollers that start at the bottom or right`() {
+        webView.installGestureOwnershipProbe("https://bundle.example.com") {}
+
+        verify {
+            WebViewCompat.addDocumentStartJavaScript(
+                webView,
+                match {
+                    it.contains("s.writingMode") &&
+                        it.contains("s.direction === 'rtl'") &&
+                        it.contains("s.flexDirection.slice(-8) === '-reverse'") &&
+                        it.contains("s.flexWrap === 'wrap-reverse'")
+                },
+                any(),
+            )
+        }
+    }
+
+    // `event.target` stops at a shadow DOM host; the composed path includes the scroller inside.
+    @Test
+    fun `probe script looks inside shadow DOM`() {
+        webView.installGestureOwnershipProbe("https://bundle.example.com") {}
+
+        verify {
+            WebViewCompat.addDocumentStartJavaScript(
+                webView,
+                match { it.contains("scrollableDirections(event.composedPath())") },
                 any(),
             )
         }

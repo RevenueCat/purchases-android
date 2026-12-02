@@ -5,16 +5,64 @@ package com.revenuecat.purchases.ui.revenuecatui.components.webview
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Looper
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.webkit.WebView
 import kotlin.math.abs
 
 /**
- * Whether the web_view should claim the drag (else the paywall scroll keeps it). An "own" verdict — an
- * inner scroller or `touch-action` map that native can't see — wins; otherwise native root
- * scrollability decides. [canScrollVertically]/[canScrollHorizontally] mirror View: `direction > 0`
- * = down/end.
+ * Directions the touched web content can still scroll by itself, as reported by the gesture probe.
+ * [down] means it can show more content below, which is what a finger dragging up needs.
+ */
+internal data class WebContentDirections(
+    val up: Boolean = false,
+    val down: Boolean = false,
+    val left: Boolean = false,
+    val right: Boolean = false,
+) {
+    val isAll: Boolean get() = up && down && left && right
+
+    companion object {
+        val NONE = WebContentDirections()
+
+        /** Converts a probe verdict (letters `u`, `d`, `l`, `r`, or `""`) to directions. */
+        fun fromVerdict(verdict: String?) = WebContentDirections(
+            up = verdict?.contains('u') == true,
+            down = verdict?.contains('d') == true,
+            left = verdict?.contains('l') == true,
+            right = verdict?.contains('r') == true,
+        )
+    }
+}
+
+/** One verdict from the gesture probe: the [directions] and when the touch happened ([time], in ms since 1970). */
+internal data class ProbeVerdict(val directions: WebContentDirections, val time: Long) {
+    companion object {
+        /** Reads a probe message (`"<letters> <time>"`). Returns `null` for anything malformed. */
+        fun fromMessage(message: String?): ProbeVerdict? {
+            val parts = message?.split(' ')?.takeIf { it.size == 2 } ?: return null
+            return parts[1].toLongOrNull()?.let { ProbeVerdict(WebContentDirections.fromVerdict(parts[0]), it) }
+        }
+    }
+}
+
+// How much earlier than our touch-down the probe's clock may read and still be the same touch.
+private const val VERDICT_CLOCK_TOLERANCE_MS = 50L
+
+/**
+ * Whether a verdict belongs to the gesture that started at [gestureStartTime] (ms since 1970). A verdict
+ * from an earlier touch ran before this one started, so it can't claim it.
+ */
+internal fun isVerdictForGesture(verdictTime: Long, gestureStartTime: Long): Boolean =
+    verdictTime > gestureStartTime - VERDICT_CLOCK_TOLERANCE_MS
+
+/**
+ * Whether the web_view should claim the drag. If not, the paywall scroll gets it.
+ * - Content that pans in every direction (`touch-action: none`) claims immediately.
+ * - Otherwise, once the drag passes the claim threshold, the web view claims it if the content can still
+ *   scroll in the drag's direction, or if the web view itself can scroll that way.
+ * [canScrollVertically]/[canScrollHorizontally] mirror View: `direction > 0` = down/end.
  *
  * The native-scrollability decision fires at half of [touchSlop], not the full slop: Compose's
  * scrollable consumes the drag on the MOVE that crosses the full slop, and interop views only receive
@@ -27,17 +75,21 @@ internal fun shouldWebViewOwnGesture(
     totalDx: Float,
     totalDy: Float,
     touchSlop: Int,
-    webContentWantsGesture: Boolean?,
+    webContentDirections: WebContentDirections?,
     canScrollHorizontally: (direction: Int) -> Boolean,
     canScrollVertically: (direction: Int) -> Boolean,
 ): Boolean {
-    if (webContentWantsGesture == true) return true
+    val content = webContentDirections ?: WebContentDirections.NONE
+    if (content.isAll) return true
     val claimThreshold = (touchSlop / 2).coerceAtLeast(1)
     if (abs(totalDx) < claimThreshold && abs(totalDy) < claimThreshold) return false
+    // A finger moving up or left scrolls the content toward its end (down or right).
     return if (abs(totalDy) >= abs(totalDx)) {
-        canScrollVertically(if (totalDy < 0) 1 else -1)
+        val towardEnd = totalDy < 0
+        (if (towardEnd) content.down else content.up) || canScrollVertically(if (towardEnd) 1 else -1)
     } else {
-        canScrollHorizontally(if (totalDx < 0) 1 else -1)
+        val towardEnd = totalDx < 0
+        (if (towardEnd) content.right else content.left) || canScrollHorizontally(if (towardEnd) 1 else -1)
     }
 }
 
@@ -77,7 +129,8 @@ internal class PaywallWebView(context: Context) : WebView(context) {
     private var trackedPointerId = MotionEvent.INVALID_POINTER_ID
     private var lastTotalDx = 0f
     private var lastTotalDy = 0f
-    private var webContentWantsGesture: Boolean? = null
+    private var webContentDirections: WebContentDirections? = null
+    private var gestureStartTime = 0L
     private var claimedForWebView = false
 
     // A verdict can arrive (asynchronously) after the finger is up; only act on it during a gesture.
@@ -90,9 +143,11 @@ internal class PaywallWebView(context: Context) : WebView(context) {
                 downX = event.x
                 downY = event.y
                 trackedPointerId = event.getPointerId(0)
+                // The probe stamps its verdict with the wall clock; MotionEvent times are since boot.
+                gestureStartTime = System.currentTimeMillis() - (SystemClock.uptimeMillis() - event.downTime)
                 lastTotalDx = 0f
                 lastTotalDy = 0f
-                webContentWantsGesture = null
+                webContentDirections = null
                 claimedForWebView = false
                 gestureActive = true
             }
@@ -109,18 +164,19 @@ internal class PaywallWebView(context: Context) : WebView(context) {
     }
 
     /**
-     * Records the content's verdict and claims immediately if it owns the gesture. The
+     * Records the content's verdict and claims immediately if it owns the gesture. A late verdict from an
+     * earlier touch is ignored. The
      * [WebMessageListener][androidx.webkit.WebViewCompat] callback may run off the UI thread, so hop to
      * it (inline when already there, to keep the claim within touch-slop).
      */
     @JvmSynthetic
-    fun onContentGestureVerdict(wantsGesture: Boolean) {
+    fun onContentGestureVerdict(verdict: ProbeVerdict) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            post { onContentGestureVerdict(wantsGesture) }
+            post { onContentGestureVerdict(verdict) }
             return
         }
-        if (!gestureActive) return
-        webContentWantsGesture = wantsGesture
+        if (!gestureActive || !isVerdictForGesture(verdict.time, gestureStartTime)) return
+        webContentDirections = verdict.directions
         claimForWebViewIfNeeded()
     }
 
@@ -130,7 +186,7 @@ internal class PaywallWebView(context: Context) : WebView(context) {
             totalDx = lastTotalDx,
             totalDy = lastTotalDy,
             touchSlop = touchSlop,
-            webContentWantsGesture = webContentWantsGesture,
+            webContentDirections = webContentDirections,
             canScrollHorizontally = canScrollHorizontallyReference,
             canScrollVertically = canScrollVerticallyReference,
         )
