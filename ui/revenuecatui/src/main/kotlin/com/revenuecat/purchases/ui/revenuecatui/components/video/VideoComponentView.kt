@@ -59,7 +59,8 @@ internal fun VideoComponentView(
         val composeShape by remember(videoState.shape) { derivedStateOf { videoState.shape ?: RectangleShape } }
 
         var isVisible by remember { mutableStateOf(false) }
-        var videoReady by remember(isVisible) { mutableStateOf(false) }
+        // Reset when the video changes, so the fallback image covers it while a new source loads.
+        var videoReady by remember(isVisible, videoState.videoUrls) { mutableStateOf(false) }
         val view = LocalView.current
 
         // Fallback style - always available so it shows while scrolling
@@ -139,10 +140,18 @@ internal fun Rect.isVisibleInViewport(viewportWidth: Int, viewportHeight: Int): 
 internal fun rememberVideoContentState(
     videoUrls: VideoUrls,
     repository: FileRepository,
-): URI {
-    val videoUrl = remember(videoUrls) {
-        resolveVideoUrl(videoUrls, repository)
+): URI? {
+    val immediateUrl = remember(videoUrls) {
+        cachedVideoUrl(videoUrls, repository)
+            // Without other CDNs there's nothing to pick, so stream the URL right away.
+            ?: videoUrls.url.takeIf { repository.downloadURLs(it).size <= 1 }?.toURI()
     }
+    // Null while a CDN is picked for a video that isn't cached yet; the fallback image shows meanwhile.
+    var streamingUrl by remember(videoUrls) { mutableStateOf<URI?>(null) }
+    LaunchedEffect(videoUrls) {
+        if (immediateUrl == null) streamingUrl = repository.streamingURL(videoUrls.url).toURI()
+    }
+    val videoUrl = immediateUrl ?: streamingUrl
 
     // Cache both resolutions in parallel in the background
     LaunchedEffect(videoUrls.url) {
@@ -155,24 +164,18 @@ internal fun rememberVideoContentState(
     return videoUrl
 }
 
-@Suppress("ReturnCount")
+/**
+ * The cached high-res video, else the cached low-res one, else null when nothing is cached and the video has to be
+ * streamed from a CDN.
+ */
 @JvmSynthetic
-internal fun resolveVideoUrl(
+internal fun cachedVideoUrl(
     videoUrls: VideoUrls,
     repository: FileRepository,
-): URI {
-    // 1. High-res cached → use immediately
-    repository.getFile(videoUrls.url, videoUrls.checksum)?.let { return it }
-
-    // 2. Low-res cached → use as fallback
-    videoUrls.urlLowRes
+): URI? = repository.getFile(videoUrls.url, videoUrls.checksum)
+    ?: videoUrls.urlLowRes
         ?.takeIf { it != videoUrls.url }
         ?.let { repository.getFile(it, videoUrls.checksumLowRes) }
-        ?.let { return it }
-
-    // 3. Nothing cached → stream remote URL
-    return videoUrls.url.toURI()
-}
 
 @JvmSynthetic
 internal suspend fun cacheVideo(

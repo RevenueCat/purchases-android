@@ -10,17 +10,21 @@ public class KeyedDeferredValueStore<H, T>(
     public val deferred: MutableMap<H, Deferred<T>> = mutableMapOf()
 
     public fun getOrPut(key: H, task: () -> Deferred<T>): Deferred<T> = synchronized(lock) {
-        deferred.get(key) ?: forgettingFailure(key, task).also { deferred.put(key, it) }
+        // Stored before the failure handler is added: a task that has already failed runs the handler right away,
+        // and it must find the task to remove it.
+        deferred.get(key) ?: task().also {
+            deferred.put(key, it)
+            forgetOnFailure(key, it)
+        }
     }
 
-    private fun forgettingFailure(key: H, task: () -> Deferred<T>): Deferred<T> =
-        task().apply {
-            invokeOnCompletion { exception ->
-                exception?.run {
-                    synchronized(lock) {
-                        deferred.remove(key)
-                    }
+    private fun forgetOnFailure(key: H, task: Deferred<T>) {
+        task.invokeOnCompletion { exception ->
+            exception?.run {
+                synchronized(lock) {
+                    deferred.remove(key)
                 }
             }
         }
+    }
 }

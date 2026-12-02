@@ -464,13 +464,15 @@ private fun Video(
             modifier = Modifier.fillMaxSize(),
             update = { view ->
                 videoView.value = view
-                view.setOnReadyCallback(onReady)
                 // update runs on every recomposition and setVideoURI re-prepares the player, so
                 // applying it unconditionally would restart playback constantly.
                 if (appliedUri.value != videoUri) {
                     appliedUri.value = videoUri
                     view.setVideoURI(videoUri.toUri())
                 }
+                // Set after setVideoURI: it resets the first-frame flag, so a reused view doesn't report a new
+                // source ready early.
+                view.setOnReadyCallback(onReady)
             },
             onRelease = { view ->
                 // Capture playback state BEFORE releasing

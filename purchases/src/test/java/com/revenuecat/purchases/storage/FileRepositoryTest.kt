@@ -472,6 +472,7 @@ class FileRepositoryTest : CoroutineTest() {
 
     private val primaryUrl = URL("https://assets.pawwalls.com/image.heic")
     private val backupUrl = URL("https://assets.8-lives-cat.io/image.heic")
+    private val lastUrl = URL("https://rc-paywall-assets.global.ssl.fastly.net/image.heic")
 
     private fun okConnection(data: ByteArray = ByteArray(0)) = TestUrlConnection(
         responseCode = HttpURLConnection.HTTP_OK,
@@ -589,5 +590,104 @@ class FileRepositoryTest : CoroutineTest() {
         }
         assertThat(factory.createdConnections).containsExactly(primaryUrl.toString(), backupUrl.toString())
         verify(exactly = 1) { logHandler.e(any(), match { it.contains(backupUrl.toString()) }, any()) }
+    }
+
+    @Test
+    fun `streamingURL without other CDNs makes no request`() = runTest {
+        val factory = TestUrlConnectionFactory()
+
+        val result = cdnRepository(factory, mockk(), candidates = listOf(primaryUrl)).streamingURL(primaryUrl)
+
+        assertThat(result).isEqualTo(primaryUrl)
+        assertThat(factory.createdConnections).isEmpty()
+    }
+
+    @Test
+    fun `streamingURL uses the first CDN that answers`() = runTest {
+        val factory = TestUrlConnectionFactory(mapOf(primaryUrl.toString() to okConnection()))
+
+        val result = cdnRepository(factory, mockk()).streamingURL(primaryUrl)
+
+        assertThat(result).isEqualTo(primaryUrl)
+        assertThat(factory.createdConnections).containsExactly(primaryUrl.toString())
+        assertThat(factory.requestMethods).containsExactly("HEAD")
+    }
+
+    @Test
+    fun `streamingURL skips a CDN that answers with an error status`() = runTest {
+        val factory = TestUrlConnectionFactory(
+            mapOf(
+                primaryUrl.toString() to TestUrlConnection(
+                    HttpURLConnection.HTTP_NOT_FOUND,
+                    ByteArrayInputStream(ByteArray(0)),
+                ),
+            ),
+        )
+
+        val result = cdnRepository(factory, mockk()).streamingURL(primaryUrl)
+
+        assertThat(result).isEqualTo(backupUrl)
+    }
+
+    @Test
+    fun `streamingURL skips a CDN that answers with no content`() = runTest {
+        val factory = TestUrlConnectionFactory(
+            mapOf(
+                primaryUrl.toString() to TestUrlConnection(
+                    HttpURLConnection.HTTP_NO_CONTENT,
+                    ByteArrayInputStream(ByteArray(0)),
+                ),
+            ),
+        )
+
+        val result = cdnRepository(factory, mockk()).streamingURL(primaryUrl)
+
+        assertThat(result).isEqualTo(backupUrl)
+    }
+
+    @Test
+    fun `streamingURL checks each video once`() = runTest {
+        val factory = TestUrlConnectionFactory(mapOf(primaryUrl.toString() to okConnection()))
+        val repository = cdnRepository(factory, mockk())
+
+        val results = listOf(
+            async { repository.streamingURL(primaryUrl) },
+            async { repository.streamingURL(primaryUrl) },
+        ).awaitAll() + repository.streamingURL(primaryUrl)
+
+        assertThat(results).containsOnly(primaryUrl)
+        assertThat(factory.createdConnections).containsExactly(primaryUrl.toString())
+    }
+
+    @Test
+    fun `streamingURL skips CDNs that fail and streams the last one without checking`() = runTest {
+        val factory = TestUrlConnectionFactory(
+            connectionProvider = { url ->
+                if (url == primaryUrl.toString()) throw IOException("refused") else failingConnection()
+            },
+        )
+
+        val result = cdnRepository(factory, mockk(), candidates = listOf(primaryUrl, backupUrl, lastUrl))
+            .streamingURL(primaryUrl)
+
+        assertThat(result).isEqualTo(lastUrl)
+        assertThat(factory.createdConnections).containsExactly(primaryUrl.toString(), backupUrl.toString())
+    }
+
+    @Test
+    fun `streamingURL checks again after no CDN answered`() = runTest {
+        var offline = true
+        val factory = TestUrlConnectionFactory(
+            connectionProvider = { if (offline) throw IOException("offline") else okConnection() },
+        )
+        val repository = cdnRepository(factory, mockk())
+
+        val whileOffline = repository.streamingURL(primaryUrl)
+        offline = false
+        val whenBackOnline = repository.streamingURL(primaryUrl)
+
+        assertThat(whileOffline).isEqualTo(backupUrl)
+        assertThat(whenBackOnline).isEqualTo(primaryUrl)
+        assertThat(factory.createdConnections).containsExactly(primaryUrl.toString(), primaryUrl.toString())
     }
 }

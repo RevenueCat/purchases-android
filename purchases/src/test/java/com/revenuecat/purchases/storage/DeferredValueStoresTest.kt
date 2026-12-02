@@ -1,6 +1,7 @@
 package com.revenuecat.purchases.storage
 
 import com.revenuecat.purchases.utils.CoroutineTest
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
@@ -54,6 +55,13 @@ class DeferredValueStoresTest : CoroutineTest() {
     @Test
     fun `getOrPut auto clears failed tasks`() = runTest {
         assertThrows(TestException::class) { subject.getOrPut("X") { throw TestException() }.await() }
+        assertThat(subject.deferred["X"]).isNull()
+    }
+
+    @Test
+    fun `getOrPut clears a task that already failed when it was stored`() {
+        val failed = CompletableDeferred<Int>().apply { completeExceptionally(TestException()) }
+        subject.getOrPut("X") { failed }
         assertThat(subject.deferred["X"]).isNull()
     }
 }

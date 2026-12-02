@@ -188,11 +188,28 @@ class PaywallAssetURLResolverTest {
     }
 
     @Test
-    fun `icons use their own list`() {
-        val topic = sources("https://icons.pawwalls.com" to listOf("https://icons.8-lives-cat.io"))
+    fun `configured order wins when the config lists the canonical host first`() {
+        val topic = sources(
+            "https://assets.pawwalls.com" to listOf("https://assets.pawwalls.com", "https://assets.8-lives-cat.io"),
+        )
+
+        assertThat(resolve("https://assets.pawwalls.com/image.heic", topic)).containsExactly(
+            "https://assets.pawwalls.com/image.heic",
+            "https://assets.8-lives-cat.io/image.heic",
+        )
+    }
+
+    @Test
+    fun `icons and videos use their own lists`() {
+        val topic = sources(
+            "https://icons.pawwalls.com" to listOf("https://icons.8-lives-cat.io"),
+            "https://video.pawwalls.com" to listOf("https://rc-paywall-video.global.ssl.fastly.net"),
+        )
 
         assertThat(resolve("https://icons.pawwalls.com/icons/check.png", topic).first())
             .isEqualTo("https://icons.8-lives-cat.io/icons/check.png")
+        assertThat(resolve("https://video.pawwalls.com/v_processed_highres.mp4", topic).first())
+            .isEqualTo("https://rc-paywall-video.global.ssl.fastly.net/v_processed_highres.mp4")
     }
 
     @Test

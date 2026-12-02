@@ -64,6 +64,12 @@ public interface FileRepository {
      * other CDN is configured for it.
      */
     public fun downloadURLs(url: URL): List<URL> = listOf(url)
+
+    /**
+     * The URL to stream [url] from: the first configured CDN that answers, checked without downloading the file.
+     * Returns [url] without any request when no other CDN is configured for it.
+     */
+    public suspend fun streamingURL(url: URL): URL = url
 }
 
 /**
@@ -88,8 +94,13 @@ internal class DefaultFileRepository(
     private val assetURLResolver: (URL) -> List<URL> = { listOf(it) },
 ) : FileRepository {
 
+    private val streamingURLs = KeyedDeferredValueStore<URL, URL>()
+
     private companion object {
         const val LOG_TAG = "FileRepository"
+
+        // Short, so a CDN that doesn't answer delays the first frame as little as possible.
+        const val STREAMING_CHECK_TIMEOUT_MS = 3000
     }
 
     internal data class CacheKey(
@@ -146,6 +157,47 @@ internal class DefaultFileRepository(
         }
 
     override fun downloadURLs(url: URL): List<URL> = assetURLResolver(url)
+
+    override suspend fun streamingURL(url: URL): URL {
+        val candidates = assetURLResolver(url)
+        if (candidates.size <= 1) return candidates.firstOrNull() ?: url
+        // Shared per video, so several views of it, or a view scrolling back in, don't each check every CDN. Only a
+        // source that answered is remembered: the store forgets a failed check.
+        return try {
+            streamingURLs.getOrPut(url) {
+                ioScope.async {
+                    candidates.dropLast(1).firstOrNull { isAvailable(it) } ?: throw NoSourceAnswered()
+                }
+            }.await()
+        } catch (_: NoSourceAnswered) {
+            // The last source is streamed without a check, since there's nothing left to fall back to. Nothing
+            // answered, maybe because the device was offline, so the next call checks every source again.
+            candidates.last()
+        }
+    }
+
+    private class NoSourceAnswered : IOException("No paywall asset source answered")
+
+    private fun isAvailable(url: URL): Boolean {
+        val available = try {
+            val connection = urlConnectionFactory.createConnection(
+                url.toString(),
+                STREAMING_CHECK_TIMEOUT_MS,
+                STREAMING_CHECK_TIMEOUT_MS,
+                requestMethod = "HEAD",
+            )
+            try {
+                // A HEAD for a file the CDN can serve answers 200; other 2xx codes like 204 mean it has no file.
+                connection.responseCode == HttpURLConnection.HTTP_OK
+            } finally {
+                connection.disconnect()
+            }
+        } catch (_: IOException) {
+            false
+        }
+        if (!available) logHandler.w(LOG_TAG, "Paywall asset source '$url' did not answer, trying the next one")
+        return available
+    }
 
     private fun downloadAndSave(url: URL, cachedUri: URI, checksum: Checksum?) {
         try {

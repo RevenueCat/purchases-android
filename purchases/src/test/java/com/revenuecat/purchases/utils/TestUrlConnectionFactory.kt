@@ -25,6 +25,9 @@ internal class TestUrlConnectionFactory(
     private val _createdConnections = mutableListOf<String>()
     val createdConnections: List<String>
         get() = _createdConnections.toList()
+    private val _requestMethods = mutableListOf<String>()
+    val requestMethods: List<String>
+        get() = _requestMethods.toList()
 
     override fun createConnection(
         url: String,
@@ -33,6 +36,7 @@ internal class TestUrlConnectionFactory(
         requestMethod: String,
     ): UrlConnection {
         _createdConnections.add(url)
+        _requestMethods.add(requestMethod)
         return connectionProvider?.invoke(url)
             ?: mockedConnections[url]
             ?: throw IllegalArgumentException("No mocked connection for URL: $url")
@@ -40,5 +44,6 @@ internal class TestUrlConnectionFactory(
 
     fun clear() {
         _createdConnections.clear()
+        _requestMethods.clear()
     }
 }

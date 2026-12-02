@@ -20,7 +20,7 @@ class VideoUrlResolverTest {
             cachedFiles = mapOf(highUrl to highUri),
         )
 
-        val resolved = resolveVideoUrl(
+        val resolved = cachedVideoUrl(
             videoUrls = videoUrls(highUrl = highUrl, lowUrl = lowUrl),
             repository = repository,
         )
@@ -37,7 +37,7 @@ class VideoUrlResolverTest {
             cachedFiles = mapOf(lowUrl to lowUri),
         )
 
-        val resolved = resolveVideoUrl(
+        val resolved = cachedVideoUrl(
             videoUrls = videoUrls(highUrl = highUrl, lowUrl = lowUrl),
             repository = repository,
         )
@@ -46,30 +46,30 @@ class VideoUrlResolverTest {
     }
 
     @Test
-    fun `returns remote URL as URI when nothing is cached`() {
+    fun `returns null when nothing is cached`() {
         val highUrl = URL("https://example.com/high.mp4")
         val lowUrl = URL("https://example.com/low.mp4")
         val repository = FakeFileRepository()
 
-        val resolved = resolveVideoUrl(
+        val resolved = cachedVideoUrl(
             videoUrls = videoUrls(highUrl = highUrl, lowUrl = lowUrl),
             repository = repository,
         )
 
-        assertThat(resolved).isEqualTo(highUrl.toURI())
+        assertThat(resolved).isNull()
     }
 
     @Test
-    fun `returns remote URL when high-res not cached and no low-res URL`() {
+    fun `returns null when high-res not cached and no low-res URL`() {
         val highUrl = URL("https://example.com/high.mp4")
         val repository = FakeFileRepository()
 
-        val resolved = resolveVideoUrl(
+        val resolved = cachedVideoUrl(
             videoUrls = videoUrls(highUrl = highUrl, lowUrl = null),
             repository = repository,
         )
 
-        assertThat(resolved).isEqualTo(highUrl.toURI())
+        assertThat(resolved).isNull()
     }
 
     @Test
@@ -77,12 +77,12 @@ class VideoUrlResolverTest {
         val url = URL("https://example.com/video.mp4")
         val repository = FakeFileRepository()
 
-        val resolved = resolveVideoUrl(
+        val resolved = cachedVideoUrl(
             videoUrls = videoUrls(highUrl = url, lowUrl = url),
             repository = repository,
         )
 
-        assertThat(resolved).isEqualTo(url.toURI())
+        assertThat(resolved).isNull()
         // getFile should only be called once (for high-res), not for low-res since URLs are equal
         assertThat(repository.getFileRequests).containsExactly(url)
     }

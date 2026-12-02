@@ -43,5 +43,52 @@ class RememberVideoContentStateTest {
         composeTestRule.runOnIdle { assertThat(resolvedUri).isEqualTo(darkUri) }
     }
 
+    @Test
+    fun `streams an uncached video from the CDN the repository picks`() {
+        val remoteUrl = URL("https://video.pawwalls.com/video.mp4")
+        val backupUrl = URL("https://video.8-lives-cat.io/video.mp4")
+        val uncachedRepository = FakeFileRepository(streamingUrls = mapOf(remoteUrl to backupUrl))
+        var resolvedUri: URI? = null
+
+        composeTestRule.setContent {
+            resolvedUri = rememberVideoContentState(videoUrls(remoteUrl), uncachedRepository)
+        }
+
+        composeTestRule.runOnIdle {
+            assertThat(resolvedUri).isEqualTo(backupUrl.toURI())
+            assertThat(uncachedRepository.streamingRequests).containsExactly(remoteUrl)
+        }
+    }
+
+    @Test
+    fun `streams an uncached video right away when no other CDN is configured`() {
+        val remoteUrl = URL("https://video.pawwalls.com/video.mp4")
+        val uncachedRepository = FakeFileRepository()
+        var resolvedUri: URI? = null
+
+        composeTestRule.setContent {
+            resolvedUri = rememberVideoContentState(videoUrls(remoteUrl), uncachedRepository)
+        }
+
+        composeTestRule.runOnIdle {
+            assertThat(resolvedUri).isEqualTo(remoteUrl.toURI())
+            assertThat(uncachedRepository.streamingRequests).isEmpty()
+        }
+    }
+
+    @Test
+    fun `does not pick a CDN for a cached video`() {
+        var resolvedUri: URI? = null
+
+        composeTestRule.setContent {
+            resolvedUri = rememberVideoContentState(videoUrls(lightUrl), repository)
+        }
+
+        composeTestRule.runOnIdle {
+            assertThat(resolvedUri).isEqualTo(lightUri)
+            assertThat(repository.streamingRequests).isEmpty()
+        }
+    }
+
     private fun videoUrls(url: URL) = VideoUrls(width = 100u, height = 100u, url = url)
 }
