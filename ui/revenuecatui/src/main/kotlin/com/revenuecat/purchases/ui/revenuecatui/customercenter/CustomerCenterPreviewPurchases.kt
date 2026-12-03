@@ -55,11 +55,13 @@ internal class CustomerCenterPreviewPurchases(private val provider: CustomerCent
     override suspend fun resolveBranches(
         step: WorkflowStep,
         customVariables: Map<String, RulesDimensionValue>,
+        entryCheckpointIdentifier: String?,
     ): Map<WorkflowActionID, WorkflowStepID> = emptyMap()
 
     override suspend fun resolveBranch(
         branch: WorkflowTriggerAction.Branch,
         customVariables: Map<String, RulesDimensionValue>,
+        entryCheckpointIdentifier: String?,
     ): WorkflowStepID = branch.fallbackStepId
 
     private fun unsupportedWorkflow(): Nothing = error("Preview paywalls must be hosted by the preview action handler")

@@ -43,6 +43,13 @@ internal sealed class OfferingSelection {
             None -> null
         }
 
+    val entryCheckpointIdentifier: String?
+        get() = when (this) {
+            is OfferingType -> offeringType.presentedOfferingContext?.checkpointIdentifier
+            is IdAndPresentedOfferingContext -> presentedOfferingContext?.checkpointIdentifier
+            None -> null
+        }
+
     val offeringIdentifier: String?
         get() = when (this) {
             is OfferingType -> offeringType.identifier
@@ -127,6 +134,7 @@ public class PaywallOptions internal constructor(
 
         return when {
             this.offeringSelection != other.offeringSelection -> false
+            offeringSelection.entryCheckpointIdentifier != other.offeringSelection.entryCheckpointIdentifier -> false
             this.shouldDisplayDismissButton != other.shouldDisplayDismissButton -> false
             this.fontProvider != other.fontProvider -> false
             this.listener != other.listener -> false

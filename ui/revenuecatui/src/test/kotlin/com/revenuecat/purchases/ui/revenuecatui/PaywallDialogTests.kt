@@ -1,5 +1,9 @@
 package com.revenuecat.purchases.ui.revenuecatui
 
+import android.widget.LinearLayout
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsOff
@@ -9,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.Package
 import com.revenuecat.purchases.DangerousSettings
@@ -37,6 +42,9 @@ import com.revenuecat.purchases.common.workflows.WorkflowResolution
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
 import com.revenuecat.purchases.ui.revenuecatui.helpers.UiConfig
 import com.revenuecat.purchases.ui.revenuecatui.helpers.nonEmptyMapOf
+import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
+import com.revenuecat.purchases.ui.revenuecatui.data.PaywallViewModel
+import com.revenuecat.purchases.withPresentedCheckpointIdentifier
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.every
@@ -106,6 +114,45 @@ class PaywallDialogTests {
         composeTestRule.waitForIdle()
 
         assertThat(dismissCount).isEqualTo(1)
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `two paywalls under the same owner keep their entry checkpoints`() {
+        val offering = fakeOffering()
+        fun options(checkpoint: String) = PaywallOptions.Builder(dismissRequest = {})
+            .setOffering(offering.withPresentedCheckpointIdentifier(checkpoint, traceId = null))
+            .build()
+        val settings = options("settings")
+        val profile = options("profile")
+        val secondOptions = mutableStateOf(settings)
+        lateinit var first: PaywallViewModel
+        lateinit var second: PaywallViewModel
+
+        composeTestRule.setContent {
+            AndroidView(factory = { context ->
+                LinearLayout(context).apply {
+                    fun mount(options: () -> PaywallOptions, observe: (PaywallViewModel) -> Unit) {
+                        addView(ComposeView(context).apply {
+                            setContent { observe(getPaywallViewModel(options())) }
+                        })
+                    }
+                    mount({ settings }) { first = it }
+                    mount({ secondOptions.value }) { second = it }
+                }
+            })
+        }
+        fun checkpoint(model: PaywallViewModel) =
+            (model.state.value as? PaywallState.Loaded)?.offering?.presentedOfferingContext?.checkpointIdentifier
+        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil { checkpoint(first) == "settings" && checkpoint(second) == "settings" }
+
+        assertThat(settings).isNotEqualTo(profile)
+        composeTestRule.runOnIdle { secondOptions.value = profile }
+        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil { checkpoint(second) == "profile" }
+        assertThat(first).isNotSameAs(second)
+        assertThat(checkpoint(first)).isEqualTo("settings")
     }
 
     private fun fakeOffering(): Offering {

@@ -75,6 +75,7 @@ import com.revenuecat.purchases.ui.revenuecatui.templates.Template5
 import com.revenuecat.purchases.ui.revenuecatui.templates.Template7
 import com.revenuecat.purchases.ui.revenuecatui.utils.URLOpener
 import com.revenuecat.purchases.ui.revenuecatui.utils.URLOpeningMethod
+import java.util.Objects
 
 @Composable
 private fun PaywallFontScaling(
@@ -406,7 +407,7 @@ internal fun getPaywallViewModel(
 ): PaywallViewModel {
     val applicationContext = LocalContext.current.applicationContext
     val viewModel = viewModel<PaywallViewModelImpl>(
-        key = options.hashCode().toString(),
+        key = paywallViewModelKey(options),
         factory = PaywallViewModelFactory(
             applicationContext.toResourceProvider(),
             options,
@@ -419,6 +420,10 @@ internal fun getPaywallViewModel(
     viewModel.updateOptions(options)
     return viewModel
 }
+
+// Paywalls opened from different checkpoints must not share a model, even when the offering is the same.
+internal fun paywallViewModelKey(options: PaywallOptions): String =
+    Objects.hash(options, options.offeringSelection.entryCheckpointIdentifier).toString()
 
 @ReadOnlyComposable
 @Composable

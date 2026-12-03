@@ -539,7 +539,16 @@ public class Purchases internal constructor(
     public suspend fun resolveBranches(
         step: WorkflowStep,
         customVariables: Map<String, RulesDimensionValue> = emptyMap(),
-    ): Map<WorkflowActionID, WorkflowStepID> = purchasesOrchestrator.resolveBranches(step, customVariables)
+    ): Map<WorkflowActionID, WorkflowStepID> = resolveBranches(step, customVariables, entryCheckpointIdentifier = null)
+
+    @InternalRevenueCatAPI
+    @JvmSynthetic
+    public suspend fun resolveBranches(
+        step: WorkflowStep,
+        customVariables: Map<String, RulesDimensionValue>,
+        entryCheckpointIdentifier: String?,
+    ): Map<WorkflowActionID, WorkflowStepID> =
+        purchasesOrchestrator.resolveBranches(step, customVariables, entryCheckpointIdentifier)
 
     /** Routes one branch to the step its audiences pick, or to the branch's fallback. */
     @JvmSynthetic
@@ -547,7 +556,15 @@ public class Purchases internal constructor(
     public suspend fun resolveBranch(
         branch: WorkflowTriggerAction.Branch,
         customVariables: Map<String, RulesDimensionValue> = emptyMap(),
-    ): WorkflowStepID = purchasesOrchestrator.resolveBranch(branch, customVariables)
+    ): WorkflowStepID = resolveBranch(branch, customVariables, entryCheckpointIdentifier = null)
+
+    @InternalRevenueCatAPI
+    @JvmSynthetic
+    public suspend fun resolveBranch(
+        branch: WorkflowTriggerAction.Branch,
+        customVariables: Map<String, RulesDimensionValue>,
+        entryCheckpointIdentifier: String?,
+    ): WorkflowStepID = purchasesOrchestrator.resolveBranch(branch, customVariables, entryCheckpointIdentifier)
 
     @InternalRevenueCatAPI
     @JvmSynthetic

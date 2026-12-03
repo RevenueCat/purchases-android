@@ -34,7 +34,8 @@ public class PresentedOfferingContext private constructor(
      */
     public val targetingContext: TargetingContext?,
     @get:JvmSynthetic
-    internal val checkpointIdentifier: String?,
+    @property:InternalRevenueCatAPI
+    public val checkpointIdentifier: String?,
     @get:JvmSynthetic
     @property:InternalRevenueCatAPI
     public val traceId: String?,

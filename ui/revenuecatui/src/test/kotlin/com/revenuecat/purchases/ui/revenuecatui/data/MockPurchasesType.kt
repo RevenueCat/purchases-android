@@ -74,6 +74,7 @@ internal class MockPurchasesType(
     override suspend fun resolveBranches(
         step: WorkflowStep,
         customVariables: Map<String, RulesDimensionValue>,
+        entryCheckpointIdentifier: String?,
     ): Map<WorkflowActionID, WorkflowStepID> = emptyMap()
 
     override suspend fun awaitGetUiConfig(): UiConfig {
@@ -87,5 +88,6 @@ internal class MockPurchasesType(
     override suspend fun resolveBranch(
         branch: WorkflowTriggerAction.Branch,
         customVariables: Map<String, RulesDimensionValue>,
+        entryCheckpointIdentifier: String?,
     ): WorkflowStepID = branch.fallbackStepId
 }

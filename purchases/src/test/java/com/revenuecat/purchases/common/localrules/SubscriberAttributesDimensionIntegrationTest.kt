@@ -86,7 +86,7 @@ class SubscriberAttributesDimensionIntegrationTest {
         cache.cacheAppUserID("user_a")
         attributes.setAttributes(mapOf("goal" to "lose_weight", "seats" to "3"), "user_a")
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         val goal = values.recordFor("goal")
         assertThat(goal[KEY_VALUE]).isEqualTo(Value.StringValue("lose_weight"))
@@ -107,7 +107,7 @@ class SubscriberAttributesDimensionIntegrationTest {
         cache.cacheAppUserID("user_a")
         attributes.setAttribute(SubscriberAttributeKey.Email, "jane@example.com", "user_a")
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(
             RulesEngine.evaluate(
@@ -123,11 +123,11 @@ class SubscriberAttributesDimensionIntegrationTest {
         attributes.setAttributes(mapOf("goal" to "gain_muscle"), "user_b")
 
         cache.cacheAppUserID("user_a")
-        assertThat(resolver.snapshot().getOrThrow().values.recordFor("goal")[KEY_VALUE])
+        assertThat(resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values.recordFor("goal")[KEY_VALUE])
             .isEqualTo(Value.StringValue("lose_weight"))
 
         cache.cacheAppUserID("user_b")
-        assertThat(resolver.snapshot().getOrThrow().values.recordFor("goal")[KEY_VALUE])
+        assertThat(resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values.recordFor("goal")[KEY_VALUE])
             .isEqualTo(Value.StringValue("gain_muscle"))
     }
 
@@ -136,7 +136,7 @@ class SubscriberAttributesDimensionIntegrationTest {
         attributes.setAttributes(mapOf("goal" to "lose_weight"), "user_a")
         cache.cacheAppUserID("user_b")
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(values).doesNotContainKey("subscriber_attributes")
     }
@@ -148,7 +148,7 @@ class SubscriberAttributesDimensionIntegrationTest {
 
         attributes.setAttributes(mapOf("goal" to null), "user_a")
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
         assertThat((values["subscriber_attributes"] as Value.ObjectValue).entries).containsOnlyKeys("tier")
         // The deletion is still on disk waiting to be posted; it is the scope that leaves it out, not the cache.
         assertThat(attributesCache.getAllStoredSubscriberAttributes("user_a")).containsKey("goal")
@@ -159,7 +159,7 @@ class SubscriberAttributesDimensionIntegrationTest {
         cache.cacheAppUserID("user_a")
         attributes.setAttributes(mapOf("user.tier" to "gold", "tier" to "gold"), "user_a")
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat((values["subscriber_attributes"] as Value.ObjectValue).entries).containsOnlyKeys("tier")
     }

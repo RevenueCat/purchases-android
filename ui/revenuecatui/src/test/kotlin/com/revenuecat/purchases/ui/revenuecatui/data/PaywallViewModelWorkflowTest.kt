@@ -249,7 +249,7 @@ class PaywallViewModelWorkflowTest {
     @Test
     fun `a colour rebuild does not resolve a step's branches again`() {
         var resolves = 0
-        coEvery { purchases.resolveBranches(any(), any()) } answers {
+        coEvery { purchases.resolveBranches(any(), any(), any()) } answers {
             resolves++
             mapOf("action-next" to "step-2")
         }
@@ -278,7 +278,7 @@ class PaywallViewModelWorkflowTest {
     @Test
     fun `an audience-routed first step shows a skeleton until the branch resolves`() {
         val gate = CompletableDeferred<WorkflowStepID>()
-        coEvery { purchases.resolveBranch(any(), any()) } coAnswers { gate.await() }
+        coEvery { purchases.resolveBranch(any(), any(), any()) } coAnswers { gate.await() }
         val wfl = workflow.copy(
             steps = mapOf("step-1" to step1, "step-2" to step2.copy(paramValues = offeringParams(exitOfferingId))),
             initialTrigger = WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = "step-1"),
@@ -349,7 +349,7 @@ class PaywallViewModelWorkflowTest {
 
         assertThat(vm.workflowState.value?.isSkeleton).isFalse
         assertThat(vm.workflowState.value?.currentStepId).isEqualTo("step-1")
-        coVerify(exactly = 0) { purchases.resolveBranch(any(), any()) }
+        coVerify(exactly = 0) { purchases.resolveBranch(any(), any(), any()) }
     }
 
     @Test
@@ -357,7 +357,7 @@ class PaywallViewModelWorkflowTest {
         val captured = mutableListOf<FeatureEvent>()
         every { purchases.track(any()) } answers { captured.add(firstArg()) }
         val gate = CompletableDeferred<WorkflowStepID>()
-        coEvery { purchases.resolveBranch(any(), any()) } coAnswers { gate.await() }
+        coEvery { purchases.resolveBranch(any(), any(), any()) } coAnswers { gate.await() }
         val wfl = workflow.copy(
             initialTrigger = WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = "step-1"),
         )
@@ -382,7 +382,7 @@ class PaywallViewModelWorkflowTest {
     fun `a colour rebuild during the wait keeps the skeleton`() {
         val gate = CompletableDeferred<WorkflowStepID>()
         var resolves = 0
-        coEvery { purchases.resolveBranch(any(), any()) } coAnswers { resolves++; gate.await() }
+        coEvery { purchases.resolveBranch(any(), any(), any()) } coAnswers { resolves++; gate.await() }
         val wfl = workflow.copy(
             initialTrigger = WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = "step-1"),
         )
@@ -410,7 +410,7 @@ class PaywallViewModelWorkflowTest {
         val captured = mutableListOf<FeatureEvent>()
         every { purchases.track(any()) } answers { captured.add(firstArg()) }
         val gate = CompletableDeferred<WorkflowStepID>()
-        coEvery { purchases.resolveBranch(any(), any()) } coAnswers { gate.await() }
+        coEvery { purchases.resolveBranch(any(), any(), any()) } coAnswers { gate.await() }
         val wfl = workflow.copy(
             initialTrigger = WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = "step-1"),
         )
@@ -429,10 +429,72 @@ class PaywallViewModelWorkflowTest {
     }
 
     @Test
+    fun `checkpoint presentation supplies the identifier to the initial branch and branches after navigation`() = runTest {
+        val initialBranch = WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = step2.id)
+        val nextBranch = WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = step1.id)
+        val firstStep = step1.copy(triggerActions = mapOf("action-next" to nextBranch))
+        val branchedWorkflow = workflow.copy(
+            initialTrigger = initialBranch,
+            steps = mapOf(step1.id to firstStep, step2.id to step2),
+        )
+        coEvery { purchases.resolveBranch(initialBranch, any(), "settings") } returns step1.id
+        coEvery { purchases.resolveBranches(firstStep, any(), "settings") } returns mapOf("action-next" to step2.id)
+
+        val vm = createInjectedWorkflowVm(null, branchedWorkflow, entryCheckpointIdentifier = "settings")
+        assertThat(vm.workflowState.value?.currentStepId).isEqualTo(step1.id)
+        vm.handleWorkflowAction("btn-next", WorkflowTriggerType.ON_PRESS)
+        assertThat(vm.workflowState.value?.currentStepId).isEqualTo(step2.id)
+        assertThat(vm.handleBackNavigation()).isTrue()
+        advanceUntilIdle()
+        vm.handleWorkflowAction("btn-next", WorkflowTriggerType.ON_PRESS)
+        assertThat(vm.workflowState.value?.currentStepId).isEqualTo(step2.id)
+    }
+
+    @Test
+    fun `presenting the same offering from another checkpoint updates the branch`() = runTest {
+        val branch = WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = step1.id)
+        coEvery { purchases.resolveWorkflow(offeringId) } returns WorkflowResolution.Found(workflow.id)
+        coEvery { purchases.awaitGetWorkflow(workflow.id) } returns workflow.copy(initialTrigger = branch)
+        coEvery { purchases.awaitGetUiConfig() } returns uiConfig
+        coEvery { purchases.awaitOfferings() } returns testOfferings
+        coEvery { purchases.resolveBranch(branch, any(), any()) } returns step1.id
+        coEvery { purchases.resolveBranch(branch, any(), "settings") } returns step2.id
+        val vm = createVm()
+        advanceUntilIdle()
+
+        fun optionsFor(checkpoint: String): PaywallOptions {
+            val offering = testOffering.withPresentedCheckpointIdentifier(checkpoint, traceId = null)
+            return PaywallOptions.Builder(dismissRequest = {}).setOffering(offering).build()
+        }
+        val settings = optionsFor("settings")
+        val profile = optionsFor("profile")
+
+        vm.updateOptions(settings)
+        advanceUntilIdle()
+        assertThat(vm.workflowState.value?.currentStepId).isEqualTo(step2.id)
+
+        vm.updateOptions(profile)
+        advanceUntilIdle()
+        assertThat(vm.workflowState.value?.currentStepId).isEqualTo(step1.id)
+        coVerify { purchases.resolveBranch(branch, any(), "profile") }
+
+        vm.updateOptions(settings)
+        advanceUntilIdle()
+        assertThat(vm.workflowState.value?.currentStepId).isEqualTo(step2.id)
+        coVerify(exactly = 2) { purchases.resolveBranch(branch, any(), "settings") }
+
+        val direct = PaywallOptions.Builder(dismissRequest = {}).setOffering(testOffering).build()
+        vm.updateOptions(direct)
+        advanceUntilIdle()
+        coVerify { purchases.resolveBranch(branch, any(), null) }
+        assertThat(vm.workflowState.value?.currentStepId).isEqualTo(step1.id)
+    }
+
+    @Test
     fun `the step a branch picks reports itself as the first step`() {
         val captured = mutableListOf<FeatureEvent>()
         every { purchases.track(any()) } answers { captured.add(firstArg()) }
-        coEvery { purchases.resolveBranch(any(), any()) } returns "step-2"
+        coEvery { purchases.resolveBranch(any(), any(), any()) } returns "step-2"
         val wfl = workflow.copy(
             initialTrigger = WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = "step-1"),
         )
@@ -455,7 +517,7 @@ class PaywallViewModelWorkflowTest {
             initialStepId = "step-2",
             initialTrigger = WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = "step-2"),
         )
-        coEvery { purchases.resolveBranch(any(), any()) } returns "step-1"
+        coEvery { purchases.resolveBranch(any(), any(), any()) } returns "step-1"
 
         val vm = createVm()
         vm.startWorkflowPresentationFromResult(wfl, offerings, null, uiConfig)
@@ -473,7 +535,7 @@ class PaywallViewModelWorkflowTest {
             screens = mapOf(screenId2 to makeScreen(screenId2)),
             initialTrigger = WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = "step-1"),
         )
-        coEvery { purchases.resolveBranch(any(), any()) } returns "step-2"
+        coEvery { purchases.resolveBranch(any(), any(), any()) } returns "step-2"
 
         val vm = createVm()
         vm.startWorkflowPresentationFromResult(wfl, testOfferings, null, uiConfig)
@@ -834,12 +896,16 @@ class PaywallViewModelWorkflowTest {
         traceId: String?,
         injectedWorkflow: PublishedWorkflow = workflow,
         workflowBlobRef: String? = null,
+        entryCheckpointIdentifier: String? = null,
     ): PaywallViewModelImpl {
         val vm = PaywallViewModelImpl(
             resourceProvider = MockResourceProvider(),
             purchases = purchases,
             options = PaywallOptions.Builder(dismissRequest = {})
-                .injectedWorkflow(injectedWorkflow, testOfferings, uiConfig, traceId, workflowBlobRef)
+                .injectedWorkflow(
+                    injectedWorkflow, testOfferings, uiConfig, traceId, workflowBlobRef,
+                    entryCheckpointIdentifier,
+                )
                 .build(),
             colorScheme = TestData.Constants.currentColorScheme,
             isDarkMode = false,
@@ -1757,7 +1823,7 @@ class PaywallViewModelWorkflowTest {
     fun `closing an audience-selected initial gate blocks passage while its read is pending`() {
         val branch = CompletableDeferred<WorkflowStepID>()
         val read = CompletableDeferred<CustomerInfo>()
-        coEvery { purchases.resolveBranch(any(), any()) } coAnswers { branch.await() }
+        coEvery { purchases.resolveBranch(any(), any(), any()) } coAnswers { branch.await() }
         coEvery { purchases.awaitCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED) } coAnswers { read.await() }
         val outcomes = mutableListOf<CheckpointGateOutcome>()
         val vm = createVm(gateContext = CheckpointGateContext(outcomes::add))
@@ -1780,7 +1846,7 @@ class PaywallViewModelWorkflowTest {
     @Test
     fun `closing before the initial branch resolves preserves its unresolved outcome`() {
         val branch = CompletableDeferred<WorkflowStepID>()
-        coEvery { purchases.resolveBranch(any(), any()) } coAnswers { branch.await() }
+        coEvery { purchases.resolveBranch(any(), any(), any()) } coAnswers { branch.await() }
         val outcomes = mutableListOf<CheckpointGateOutcome>()
         val vm = createVm(gateContext = CheckpointGateContext(outcomes::add))
         vm.startWorkflowPresentationFromResult(
@@ -1854,7 +1920,7 @@ class PaywallViewModelWorkflowTest {
             initialTrigger = WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = step1.id),
             steps = mapOf(step1.id to step1, step2.id to step2.withHardGate()),
         )
-        coEvery { purchases.resolveBranch(any(), any()) } coAnswers { branch.await() }
+        coEvery { purchases.resolveBranch(any(), any(), any()) } coAnswers { branch.await() }
         coEvery { purchases.awaitCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED) } returns customer
         val corePurchases = mockk<Purchases> {
             every { currentActivity } returns mockk(relaxed = true)
@@ -1926,7 +1992,7 @@ class PaywallViewModelWorkflowTest {
         val read = CompletableDeferred<CustomerInfo>()
         val branch = CompletableDeferred<Map<String, String>>()
         coEvery { purchases.awaitCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED) } coAnswers { read.await() }
-        coEvery { purchases.resolveBranches(any(), any()) } coAnswers { branch.await() }
+        coEvery { purchases.resolveBranches(any(), any(), any()) } coAnswers { branch.await() }
         coEvery { purchases.awaitRestore() } returns gatedCustomerInfo("vip")
         val branchStep = step1.copy(triggerActions = mapOf(
             "action-next" to WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = "step-2"),
@@ -3758,9 +3824,9 @@ class PaywallViewModelWorkflowTest {
         advanceUntilIdle()
 
         val loadedOffering = (vm.state.value as PaywallState.Loaded.Components).offering
-        assertThat(loadedOffering.presentedOfferingContext?.checkpointIdentifierForTest())
+        assertThat(loadedOffering.presentedOfferingContext?.checkpointIdentifier)
             .isEqualTo(checkpointIdentifier)
-        assertThat(sourceOfferings.all.values.map { it.presentedOfferingContext?.checkpointIdentifierForTest() })
+        assertThat(sourceOfferings.all.values.map { it.presentedOfferingContext?.checkpointIdentifier })
             .containsOnlyNulls()
     }
 
@@ -3784,12 +3850,6 @@ class PaywallViewModelWorkflowTest {
         assertThat(error.code).isEqualTo(PurchasesErrorCode.ConfigurationError)
         assertThat(error.underlyingErrorMessage).contains("Offering 'unknown_offering' not found for step 'step-2'")
         assertThat(captured.filterIsInstance<WorkflowEvent>()).isEmpty()
-    }
-
-    private fun PresentedOfferingContext.checkpointIdentifierForTest(): String? {
-        val field = PresentedOfferingContext::class.java.getDeclaredField("checkpointIdentifier")
-        field.isAccessible = true
-        return field.get(this) as String?
     }
 
     @Test

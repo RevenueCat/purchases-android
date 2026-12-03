@@ -118,7 +118,7 @@ class SubscriberAttributesDimensionProviderTest {
         assertThat(provider().dimensions(evaluationDate)).isEmpty()
         assertThat(provider(attribute("user.tier", "gold")).dimensions(evaluationDate)).isEmpty()
 
-        val values = resolver(provider()).snapshot().getOrThrow().values
+        val values = resolver(provider()).snapshot(entryCheckpointIdentifier = null).getOrThrow().values
         assertThat(values).doesNotContainKey(KEY_SUBSCRIBER_ATTRIBUTES)
     }
 
@@ -134,7 +134,7 @@ class SubscriberAttributesDimensionProviderTest {
             val snapshot = resolver(
                 deviceProvider("platform" to "android"),
                 SubscriberAttributesDimensionProvider { throw failure },
-            ).snapshot()
+            ).snapshot(entryCheckpointIdentifier = null)
 
             assertThat(snapshot.isSuccess).describedAs("%s", failure).isTrue()
             assertThat(snapshot.getOrThrow().values)
@@ -166,7 +166,7 @@ class SubscriberAttributesDimensionProviderTest {
                 attribute("goal", "lose_weight"),
                 attribute("tier", "gold", setTime = recentSetDate),
             ),
-        ).snapshot().getOrThrow().values
+        ).snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         val matching = listOf(
             """{"==": [{"var": "subscriber_attributes.${'$'}email.value"}, "jane@example.com"]}""",

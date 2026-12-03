@@ -248,6 +248,7 @@ internal class PaywallViewModelImpl(
     private var currentWorkflowUiConfig: UiConfig = emptyUiConfig()
     private var currentWorkflowOfferings: WorkflowOfferings? = null
     private var currentWorkflowPresentedOfferingContext: PresentedOfferingContext? = null
+    private var workflowEntryCheckpointIdentifier: String? = null
     private var currentWorkflowStepTracksPaywallEvents = true
     private var workflowVisitId = 0
     private val workflowStepStateCache = mutableMapOf<String, PaywallState.Loaded.Components>()
@@ -347,7 +348,9 @@ internal class PaywallViewModelImpl(
     }
 
     fun updateOptions(options: PaywallOptions) {
-        val needsUpdateState = this.options.hashCode() != options.hashCode()
+        val previousEntryCheckpoint = this.options.offeringSelection.entryCheckpointIdentifier
+        val needsUpdateState = this.options.hashCode() != options.hashCode() ||
+            previousEntryCheckpoint != options.offeringSelection.entryCheckpointIdentifier
         // Some properties not considered for equality (hashCode) may have changed
         // (e.g. the listener may change in some re-renderers)
         this.options = options
@@ -460,6 +463,7 @@ internal class PaywallViewModelImpl(
         currentWorkflowBlobRef = null
         currentWorkflowOfferings = null
         currentWorkflowPresentedOfferingContext = null
+        workflowEntryCheckpointIdentifier = null
         currentWorkflowStepTracksPaywallEvents = true
         workflowStepStateCache.clear()
         currentWorkflowStateStore = null
@@ -1169,6 +1173,9 @@ internal class PaywallViewModelImpl(
         currentWorkflowUiConfig = uiConfig
         currentWorkflowOfferings = workflowOfferings
         currentWorkflowPresentedOfferingContext = presentedOfferingContext
+        workflowEntryCheckpointIdentifier = options.injectedWorkflowCheckpointIdentifier
+            .takeIf { workflow == options.injectedWorkflow }
+            ?: presentedOfferingContext?.checkpointIdentifier
         workflowNavigator = WorkflowNavigator(workflow)
         resolvedInitialStepId = null
         val dismissExitOffer = workflow.dismissExitOffer
@@ -1329,6 +1336,7 @@ internal class PaywallViewModelImpl(
                 val stepId = purchases.resolveBranch(
                     branch,
                     options.customVariables.mapValues { (_, value) -> value.asRulesDimensionValue },
+                    workflowEntryCheckpointIdentifier,
                 )
                 ensureActive()
                 if (navigator !== workflowNavigator) return@launch
@@ -1379,6 +1387,7 @@ internal class PaywallViewModelImpl(
             val resolved = purchases.resolveBranches(
                 step,
                 options.customVariables.mapValues { (_, value) -> value.asRulesDimensionValue },
+                workflowEntryCheckpointIdentifier,
             )
             // Cancellation is cooperative, so a cancelled job still reaches this line.
             ensureActive()

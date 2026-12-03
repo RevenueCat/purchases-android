@@ -155,7 +155,7 @@ class SubscriberDimensionsProviderTest {
                 receiptStore = SubscriberDimensionsReceiptStore(failingCache),
                 currentAppUserId = { USER },
             ),
-        ).snapshot()
+        ).snapshot(entryCheckpointIdentifier = null)
 
         assertThat(snapshot.isSuccess).isTrue()
         assertThat(snapshot.getOrThrow().values).containsOnlyKeys("evaluated_at", "platform", "plan")
@@ -167,7 +167,8 @@ class SubscriberDimensionsProviderTest {
         // to not claim a name the SDK already exposes.
         storeReceipt(asOf = 100, "platform" to "spoofed", "plan" to "annual")
 
-        val error = resolver(deviceProvider("platform" to "android"), provider()).snapshot().exceptionOrNull()
+        val error = resolver(deviceProvider("platform" to "android"), provider())
+            .snapshot(entryCheckpointIdentifier = null).exceptionOrNull()
 
         assertThat(error).isEqualTo(RulesDimensionResolutionException.ConflictingDimension("platform"))
     }
@@ -187,7 +188,7 @@ class SubscriberDimensionsProviderTest {
                 )
                 .put("as_of", 100),
         )
-        val values = resolver(provider()).snapshot().getOrThrow().values
+        val values = resolver(provider()).snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         val matching = listOf(
             """{"==": [{"var": "plan"}, "annual"]}""",

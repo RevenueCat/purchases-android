@@ -59,13 +59,13 @@ class AudienceCompatibilityTest {
                 every { DateHelper.now } returns clock.now
                 val evaluator = evaluator(profile, clock)
                 val assertions = SoftAssertions()
+                val entryCheckpointIdentifier = profile.getNullableString("entry_checkpoint_identifier")
                 for (document in caseDocuments) {
                     val case = JSONObject(document)
                     val id = case.getString("id")
-                    val rule = object : LocalRule {
-                        override val predicate = case.getString("predicate")
-                    }
-                    evaluator.match(listOf(rule)).fold(
+                    evaluator.match(listOf(case), entryCheckpointIdentifier = entryCheckpointIdentifier) {
+                        Result.success(it.getString("predicate"))
+                    }.fold(
                         onSuccess = { match ->
                             assertions.assertThat(match != null).describedAs(id).isEqualTo(case.getBoolean("expected"))
                         },

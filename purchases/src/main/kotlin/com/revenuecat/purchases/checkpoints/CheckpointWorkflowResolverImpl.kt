@@ -155,6 +155,7 @@ internal class CheckpointWorkflowResolverImpl(
         return localRulesEvaluator.match(
             rules = rules,
             customVariables = CustomVariableKeyValidator.validateAndFilter(customVariables),
+            entryCheckpointIdentifier = null,
             logPrefix = "[Checkpoint '$identifier'] ",
         ) { rule ->
             audiences[rule.audienceId]

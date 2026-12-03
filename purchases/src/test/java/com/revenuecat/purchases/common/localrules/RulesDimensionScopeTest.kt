@@ -55,7 +55,7 @@ class RulesDimensionScopeTest {
 
     @Test
     fun `the whole evaluation scope`() = runTest {
-        val scope = resolver().snapshot(CUSTOM_VARIABLES).getOrThrow().values
+        val scope = resolver().snapshot(CUSTOM_VARIABLES, entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(scope.render()).isEqualTo(
             """
@@ -181,7 +181,7 @@ class RulesDimensionScopeTest {
 
     @Test
     fun `every root of the scope is readable by a predicate`() = runTest {
-        val scope = resolver().snapshot(CUSTOM_VARIABLES).getOrThrow().values
+        val scope = resolver().snapshot(CUSTOM_VARIABLES, entryCheckpointIdentifier = null).getOrThrow().values
 
         val predicates = listOf(
             """{"==": [{"var": "platform"}, "android"]}""",

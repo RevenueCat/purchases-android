@@ -59,7 +59,7 @@ class StoreDimensionProviderTest {
                     StoreDimensionProvider { throw failure },
                 ),
                 currentAppUserId = { "user" },
-            ).snapshot()
+            ).snapshot(entryCheckpointIdentifier = null)
 
             assertThat(snapshot.isSuccess).describedAs("%s", failure).isTrue()
             assertThat(snapshot.getOrThrow().values)
@@ -97,7 +97,7 @@ class StoreDimensionProviderTest {
     @Test
     fun `the storefront is reachable by name from a predicate`() = runTest {
         val values = RulesDimensionResolver(providers = listOf(provider("US")), currentAppUserId = { "user" })
-            .snapshot().getOrThrow().values
+            .snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         val matches = RulesEngine.evaluate("""{"==": [{"var": "storefront"}, "USA"]}""", values)
 

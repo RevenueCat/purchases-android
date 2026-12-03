@@ -853,13 +853,16 @@ internal class PurchasesOrchestrator(
     suspend fun resolveBranches(
         step: WorkflowStep,
         customVariables: Map<String, RulesDimensionValue>,
-    ): Map<WorkflowActionID, WorkflowStepID> = branchResolver.resolveBranches(step, customVariables)
+        entryCheckpointIdentifier: String?,
+    ): Map<WorkflowActionID, WorkflowStepID> =
+        branchResolver.resolveBranches(step, customVariables, entryCheckpointIdentifier)
 
     @OptIn(InternalRevenueCatAPI::class)
     suspend fun resolveBranch(
         branch: WorkflowTriggerAction.Branch,
         customVariables: Map<String, RulesDimensionValue>,
-    ): WorkflowStepID = branchResolver.resolve(branch, customVariables)
+        entryCheckpointIdentifier: String?,
+    ): WorkflowStepID = branchResolver.resolve(branch, customVariables, entryCheckpointIdentifier)
 
     suspend fun workflowBlobRef(workflowId: String): String? =
         workflowManager.workflowBlobRef(workflowId)

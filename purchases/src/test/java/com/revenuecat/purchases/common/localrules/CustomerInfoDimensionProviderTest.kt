@@ -295,7 +295,7 @@ class CustomerInfoDimensionProviderTest {
         )
 
         for (failure in failures) {
-            val snapshot = resolver(provider { throw failure }).snapshot()
+            val snapshot = resolver(provider { throw failure }).snapshot(entryCheckpointIdentifier = null)
 
             assertThat(snapshot.isSuccess).describedAs("%s", failure).isTrue()
             // The app user ID is known without asking the backend, so a rule on it survives the failure.
@@ -334,7 +334,8 @@ class CustomerInfoDimensionProviderTest {
             },
         )
 
-        val error = resolver(provider, currentAppUserId = { currentUser }).snapshot().exceptionOrNull()
+        val error = resolver(provider, currentAppUserId = { currentUser })
+            .snapshot(entryCheckpointIdentifier = null).exceptionOrNull()
 
         assertThat(error).isInstanceOf(RulesDimensionResolutionException.AppUserChanged::class.java)
     }
@@ -352,7 +353,8 @@ class CustomerInfoDimensionProviderTest {
             },
         )
 
-        val error = resolver(provider, currentAppUserId = { currentUser }).snapshot().exceptionOrNull()
+        val error = resolver(provider, currentAppUserId = { currentUser })
+            .snapshot(entryCheckpointIdentifier = null).exceptionOrNull()
 
         assertThat(error).isInstanceOf(RulesDimensionResolutionException.AppUserChanged::class.java)
     }
@@ -402,7 +404,8 @@ class CustomerInfoDimensionProviderTest {
 
     @Test
     fun `the records are searchable by a predicate`() = runTest {
-        val values = resolver(provider(customerInfo(SUBSCRIBED_RESPONSE))).snapshot().getOrThrow().values
+        val values = resolver(provider(customerInfo(SUBSCRIBED_RESPONSE)))
+            .snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         val matching = listOf(
             """{"==": [{"var": "app_user_id"}, "$APP_USER_ID"]}""",

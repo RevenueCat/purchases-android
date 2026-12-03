@@ -2,6 +2,7 @@ package com.revenuecat.purchases.ui.revenuecatui.views
 
 import android.content.Context
 import android.util.AttributeSet
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -99,7 +100,10 @@ public class PaywallView : CompatComposeView {
     private var initialFontProvider: FontProvider? = null
     private var dismissHandler: (() -> Unit)? = null
     private var exitOfferHandler: ((Offering) -> Unit)? = null
-    private var currentViewModel: PaywallViewModel? = null
+
+    @VisibleForTesting
+    internal var currentViewModel: PaywallViewModel? = null
+
     private var listener: PaywallListener? = null
     private var purchaseLogic: PaywallPurchaseLogic? = null
     private var shouldDisplayDismissButton: Boolean? = null

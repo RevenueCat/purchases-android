@@ -175,7 +175,7 @@ class LocalRulesEvaluatorTest {
         val resolved = mutableListOf<String>()
         val rules = listOf("first", "second", "unused")
 
-        val result = evaluator().match(rules) { rule ->
+        val result = evaluator().match(rules, entryCheckpointIdentifier = null) { rule ->
             resolved += rule
             Result.success(if (rule == "second") matchingPredicate else nonMatchingPredicate)
         }
@@ -189,7 +189,7 @@ class LocalRulesEvaluatorTest {
         val resolved = mutableListOf<String>()
         val failure = IllegalStateException("audience unavailable")
 
-        val result = evaluator().match(listOf("missing", "unused")) { rule ->
+        val result = evaluator().match(listOf("missing", "unused"), entryCheckpointIdentifier = null) { rule ->
             resolved += rule
             if (rule == "missing") Result.failure(failure) else Result.success(matchingPredicate)
         }
@@ -234,7 +234,7 @@ class LocalRulesEvaluatorTest {
 
     @Test
     fun `dimensions are collected once per call regardless of rule count`() = runTest {
-        evaluator().match(listOf("first", "second", "third")) { rule ->
+        evaluator().match(listOf("first", "second", "third"), entryCheckpointIdentifier = null) { rule ->
             Result.success(if (rule == "third") matchingPredicate else nonMatchingPredicate)
         }
 

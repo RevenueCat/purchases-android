@@ -24,6 +24,7 @@ import com.revenuecat.purchases.ui.revenuecatui.PaywallOptions
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallViewModelImpl
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
+import com.revenuecat.purchases.ui.revenuecatui.paywallViewModelKey
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.every
@@ -114,8 +115,7 @@ class PaywallActivityTest {
             .setOfferingSelection(offeringSelection)
             .setShouldDisplayDismissButton(DEFAULT_DISPLAY_DISMISS_BUTTON)
             .build()
-            .hashCode()
-            .toString()
+            .let(::paywallViewModelKey)
 
         val scenario = launchActivity<PaywallActivity>(intent)
         InstrumentationRegistry.getInstrumentation().waitForIdleSync()
@@ -142,8 +142,7 @@ class PaywallActivityTest {
             .setOfferingSelection(offeringSelection)
             .setShouldDisplayDismissButton(DEFAULT_DISPLAY_DISMISS_BUTTON)
             .build()
-            .hashCode()
-            .toString()
+            .let(::paywallViewModelKey)
         lateinit var viewModel: PaywallViewModelImpl
 
         val scenario = launchActivity<PaywallActivity>(intent)
@@ -178,8 +177,7 @@ class PaywallActivityTest {
             .setOfferingSelection(offeringSelection)
             .setShouldDisplayDismissButton(DEFAULT_DISPLAY_DISMISS_BUTTON)
             .build()
-            .hashCode()
-            .toString()
+            .let(::paywallViewModelKey)
         lateinit var retainedViewModel: PaywallViewModelImpl
         lateinit var renderedState: PaywallState
 

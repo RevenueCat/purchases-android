@@ -58,13 +58,18 @@ internal class LocalRulesEvaluator(
     suspend fun <Rule : LocalRule> match(
         rules: List<Rule>,
         customVariables: Map<String, RulesDimensionValue> = emptyMap(),
-    ): Result<Rule?> = match(rules, customVariables) { rule -> Result.success(rule.predicate) }
+    ): Result<Rule?> = match(
+        rules,
+        customVariables,
+        entryCheckpointIdentifier = null,
+    ) { rule -> Result.success(rule.predicate) }
 
     @Suppress("ReturnCount")
     suspend fun <Rule> match(
         rules: List<Rule>,
         customVariables: Map<String, RulesDimensionValue> = emptyMap(),
         logPrefix: String = "",
+        entryCheckpointIdentifier: String?,
         predicateFor: suspend (Rule) -> Result<String>,
     ): Result<Rule?> {
         if (rules.isEmpty()) {
@@ -72,7 +77,7 @@ internal class LocalRulesEvaluator(
             return Result.success(null)
         }
 
-        val snapshot = dimensionResolver.snapshot(customVariables).fold(
+        val snapshot = dimensionResolver.snapshot(customVariables, entryCheckpointIdentifier).fold(
             onSuccess = { snapshot -> snapshot },
             onFailure = { error ->
                 warnLog { "${logPrefix}Failed to resolve dimensions: ${error.message}" }

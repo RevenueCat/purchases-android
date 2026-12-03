@@ -30,7 +30,7 @@ class RulesDimensionResolverTest {
             provider("app_version" to string("1.2.3")),
         )
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(values).isEqualTo(mapOf(evaluatedAt, "app_version" to Value.StringValue("1.2.3")))
     }
@@ -40,7 +40,7 @@ class RulesDimensionResolverTest {
         val resolver = resolver(
             provider("platform" to string("android")),
         )
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         val matches = RulesEngine.evaluate("""{"==": [{"var": "platform"}, "android"]}""", values)
 
@@ -54,7 +54,7 @@ class RulesDimensionResolverTest {
             provider("locale" to string("en-US")),
         )
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(values).isEqualTo(
             mapOf(
@@ -72,7 +72,7 @@ class RulesDimensionResolverTest {
             provider("platform" to string("amazon")),
         )
 
-        val error = resolver.snapshot().exceptionOrNull()
+        val error = resolver.snapshot(entryCheckpointIdentifier = null).exceptionOrNull()
 
         assertThat(error).isEqualTo(RulesDimensionResolutionException.ConflictingDimension("platform"))
     }
@@ -88,7 +88,7 @@ class RulesDimensionResolverTest {
             },
         )
 
-        val error = resolver.snapshot().exceptionOrNull()
+        val error = resolver.snapshot(entryCheckpointIdentifier = null).exceptionOrNull()
 
         assertThat(error)
             .isEqualTo(RulesDimensionResolutionException.ProviderFailed("device", "nope"))
@@ -109,7 +109,7 @@ class RulesDimensionResolverTest {
             currentAppUserId = { currentUser },
         )
 
-        val error = resolver.snapshot().exceptionOrNull()
+        val error = resolver.snapshot(entryCheckpointIdentifier = null).exceptionOrNull()
 
         assertThat(error).isInstanceOf(RulesDimensionResolutionException.AppUserChanged::class.java)
         assertThat(error).hasMessage("the app user changed while dimensions were being collected")
@@ -136,7 +136,7 @@ class RulesDimensionResolverTest {
             currentAppUserId = { currentUser },
         )
 
-        assertThat(resolver.snapshot().isSuccess).isTrue()
+        assertThat(resolver.snapshot(entryCheckpointIdentifier = null).isSuccess).isTrue()
     }
 
     @Test
@@ -150,7 +150,7 @@ class RulesDimensionResolverTest {
         )
 
         val thrown = try {
-            resolver.snapshot()
+            resolver.snapshot(entryCheckpointIdentifier = null)
             null
         } catch (e: CancellationException) {
             e
@@ -173,7 +173,7 @@ class RulesDimensionResolverTest {
         }
         val resolver = resolver(recordingProvider(), recordingProvider())
 
-        val snapshot = resolver.snapshot().getOrThrow()
+        val snapshot = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow()
 
         assertThat(dates).containsExactly(evaluationDate, evaluationDate)
         assertThat(snapshot.evaluationDate).isEqualTo(evaluationDate)
@@ -181,14 +181,14 @@ class RulesDimensionResolverTest {
 
     @Test
     fun `every snapshot carries the evaluation instant`() = runTest {
-        val values = resolver().snapshot().getOrThrow().values
+        val values = resolver().snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(values).isEqualTo(mapOf(evaluatedAt))
     }
 
     @Test
     fun `the evaluation instant is ordered by a predicate`() = runTest {
-        val values = resolver().snapshot().getOrThrow().values
+        val values = resolver().snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(
             RulesEngine.evaluate("""{">": [{"var": "evaluated_at"}, 1699999999999]}""", values).getOrThrow(),
@@ -204,7 +204,7 @@ class RulesDimensionResolverTest {
             provider("evaluated_at" to RulesDimensionValue.DateValue(evaluationDate)),
         )
 
-        val error = resolver.snapshot().exceptionOrNull()
+        val error = resolver.snapshot(entryCheckpointIdentifier = null).exceptionOrNull()
 
         assertThat(error).isEqualTo(RulesDimensionResolutionException.ConflictingDimension("evaluated_at"))
     }
@@ -236,7 +236,7 @@ class RulesDimensionResolverTest {
             ),
         )
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(values).isEqualTo(
             mapOf(
@@ -264,7 +264,7 @@ class RulesDimensionResolverTest {
                 "expires_at" to RulesDimensionValue.DateValue(Date(1_700_000_000_000)),
             ),
         )
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(
             RulesEngine.evaluate("""{">": [{"var": "expires_at"}, 1699999999999]}""", values).getOrThrow(),
@@ -292,7 +292,7 @@ class RulesDimensionResolverTest {
                 ),
             ),
         )
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         val active = """{"some": [{"var": "purchases"},
             {"and": [{"==": [{"var": "product_id"}, "pro"]}, {"var": "is_active"}]}]}"""
@@ -315,7 +315,7 @@ class RulesDimensionResolverTest {
                 "purchases" to RulesDimensionValue.ObjectListValue(emptyList()),
             ),
         )
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         // "Has bought nothing" has to be a definite answer, which only a present, empty array gives.
         assertThat(values["purchases"]).isEqualTo(Value.ArrayValue(emptyList()))
@@ -337,7 +337,7 @@ class RulesDimensionResolverTest {
                 ),
             ),
         )
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         val byName = """{"==": [{"var": "goal.value"}, "lose_weight"]}"""
         assertThat(RulesEngine.evaluate(byName, values).getOrThrow()).isTrue()
@@ -353,7 +353,8 @@ class RulesDimensionResolverTest {
     fun `custom variables are nested under the custom root`() = runTest {
         val resolver = resolver(provider("platform" to string("android")))
 
-        val values = resolver.snapshot(mapOf("source" to string("settings"))).getOrThrow().values
+        val values = resolver
+            .snapshot(mapOf("source" to string("settings")), entryCheckpointIdentifier = null).getOrThrow().values
 
         val matches = RulesEngine.evaluate("""{"==": [{"var": "custom.source"}, "settings"]}""", values)
         assertThat(matches.getOrThrow()).isTrue()
@@ -363,7 +364,7 @@ class RulesDimensionResolverTest {
     fun `no custom variables leaves the root absent rather than empty`() = runTest {
         val resolver = resolver(provider("platform" to string("android")))
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(values).containsOnlyKeys("evaluated_at", "platform")
         // An empty object would be truthy, so an absent root is what makes this a non-match.
@@ -378,7 +379,7 @@ class RulesDimensionResolverTest {
         val resolver = resolver()
 
         val values = resolver
-            .snapshot(mapOf("user.tier" to string("gold"), "tier" to string("gold")))
+            .snapshot(mapOf("user.tier" to string("gold"), "tier" to string("gold")), entryCheckpointIdentifier = null)
             .getOrThrow()
             .values
 
@@ -391,7 +392,7 @@ class RulesDimensionResolverTest {
             provider("custom" to RulesDimensionValue.ObjectValue(mapOf("source" to string("x")))),
         )
 
-        val error = resolver.snapshot().exceptionOrNull()
+        val error = resolver.snapshot(entryCheckpointIdentifier = null).exceptionOrNull()
 
         assertThat(error).isEqualTo(RulesDimensionResolutionException.ConflictingDimension("custom"))
     }
@@ -403,7 +404,7 @@ class RulesDimensionResolverTest {
             provider(),
         )
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(values).containsOnlyKeys("evaluated_at", "platform")
     }
@@ -421,7 +422,7 @@ class RulesDimensionResolverTest {
             ),
         )
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(values).containsOnlyKeys("evaluated_at", "tier")
     }
@@ -446,7 +447,7 @@ class RulesDimensionResolverTest {
             ),
         )
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(values["profile"]).isEqualTo(
             Value.ObjectValue(
@@ -474,7 +475,7 @@ class RulesDimensionResolverTest {
             ),
         )
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(values["results"]).isEqualTo(
             Value.ArrayValue(
@@ -504,7 +505,10 @@ class RulesDimensionResolverTest {
         )
 
         val values = resolver
-            .snapshot(mapOf("settings" to RulesDimensionValue.ObjectValue(emptyMap())))
+            .snapshot(
+                mapOf("settings" to RulesDimensionValue.ObjectValue(emptyMap())),
+                entryCheckpointIdentifier = null,
+            )
             .getOrThrow()
             .values
 
@@ -528,7 +532,7 @@ class RulesDimensionResolverTest {
             ),
         )
 
-        val values = resolver.snapshot().getOrThrow().values
+        val values = resolver.snapshot(entryCheckpointIdentifier = null).getOrThrow().values
 
         assertThat(values["results"]).isEqualTo(
             Value.ArrayValue(listOf(Value.ObjectValue(mapOf("id" to Value.StringValue("b"))))),
@@ -537,7 +541,8 @@ class RulesDimensionResolverTest {
 
     @Test
     fun `no providers yields a scope with only the evaluation instant`() = runTest {
-        assertThat(resolver().snapshot().getOrThrow().values).isEqualTo(mapOf(evaluatedAt))
+        assertThat(resolver().snapshot(entryCheckpointIdentifier = null).getOrThrow().values)
+            .isEqualTo(mapOf(evaluatedAt))
     }
 
     private fun resolver(

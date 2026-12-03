@@ -32,6 +32,8 @@ import com.revenuecat.purchases.awaitSetAppstackAttributionParams
 import com.revenuecat.purchases.awaitStorefrontLocale
 import com.revenuecat.purchases.awaitSyncAttributesAndOfferingsIfNeeded
 import com.revenuecat.purchases.awaitSyncPurchases
+import com.revenuecat.purchases.common.workflows.WorkflowStep
+import com.revenuecat.purchases.common.workflows.WorkflowTriggerAction
 import com.revenuecat.purchases.customercenter.CustomerCenterConfigData
 import com.revenuecat.purchases.customercenter.CustomerCenterListener
 import com.revenuecat.purchases.customercenter.CustomerCenterManagementOption
@@ -312,6 +314,14 @@ private class PurchasesAPI {
 
         val mapNullableKeyNullableInt: Map<String?, Int?> = emptyMap()
         purchases.setAppsFlyerConversionData(mapNullableKeyNullableInt)
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    suspend fun checkFlowBranches(purchases: Purchases, step: WorkflowStep, branch: WorkflowTriggerAction.Branch) {
+        purchases.resolveBranch(branch)
+        purchases.resolveBranch(branch, emptyMap(), entryCheckpointIdentifier = "settings")
+        purchases.resolveBranches(step)
+        purchases.resolveBranches(step, emptyMap(), entryCheckpointIdentifier = "settings")
     }
 
     @OptIn(InternalRevenueCatAPI::class)

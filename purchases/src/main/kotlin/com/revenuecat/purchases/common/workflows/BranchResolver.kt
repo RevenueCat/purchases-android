@@ -27,14 +27,18 @@ internal interface BranchResolver {
     suspend fun resolve(
         branch: WorkflowTriggerAction.Branch,
         customVariables: Map<String, RulesDimensionValue> = emptyMap(),
+        entryCheckpointIdentifier: String?,
     ): WorkflowStepID
 
     suspend fun resolveBranches(
         step: WorkflowStep,
         customVariables: Map<String, RulesDimensionValue> = emptyMap(),
+        entryCheckpointIdentifier: String?,
     ): Map<WorkflowActionID, WorkflowStepID> = step.triggerActions
         .mapNotNull { (actionId, action) ->
-            (action as? WorkflowTriggerAction.Branch)?.let { actionId to resolve(it, customVariables) }
+            (action as? WorkflowTriggerAction.Branch)?.let { branch ->
+                actionId to resolve(branch, customVariables, entryCheckpointIdentifier)
+            }
         }
         .toMap()
 }
@@ -49,6 +53,7 @@ internal class BranchResolverImpl(
     override suspend fun resolve(
         branch: WorkflowTriggerAction.Branch,
         customVariables: Map<String, RulesDimensionValue>,
+        entryCheckpointIdentifier: String?,
     ): WorkflowStepID {
         if (branch.routes.isEmpty()) return branch.fallbackStepId
 
@@ -63,6 +68,7 @@ internal class BranchResolverImpl(
         val matched = localRulesEvaluator.match(
             rules = branch.routes,
             customVariables = CustomVariableKeyValidator.validateAndFilter(customVariables),
+            entryCheckpointIdentifier = entryCheckpointIdentifier,
             logPrefix = "[Workflow branch] ",
         ) { route ->
             val audience = audiences[route.audienceId]

@@ -94,11 +94,13 @@ internal interface PurchasesType {
     suspend fun resolveBranches(
         step: WorkflowStep,
         customVariables: Map<String, RulesDimensionValue>,
+        entryCheckpointIdentifier: String?,
     ): Map<WorkflowActionID, WorkflowStepID>
 
     suspend fun resolveBranch(
         branch: WorkflowTriggerAction.Branch,
         customVariables: Map<String, RulesDimensionValue>,
+        entryCheckpointIdentifier: String?,
     ): WorkflowStepID
 }
 
@@ -191,12 +193,15 @@ internal class PurchasesImpl(private val purchases: Purchases = Purchases.shared
     override suspend fun resolveBranches(
         step: WorkflowStep,
         customVariables: Map<String, RulesDimensionValue>,
-    ): Map<WorkflowActionID, WorkflowStepID> = purchases.resolveBranches(step, customVariables)
+        entryCheckpointIdentifier: String?,
+    ): Map<WorkflowActionID, WorkflowStepID> =
+        purchases.resolveBranches(step, customVariables, entryCheckpointIdentifier)
 
     override suspend fun resolveBranch(
         branch: WorkflowTriggerAction.Branch,
         customVariables: Map<String, RulesDimensionValue>,
-    ): WorkflowStepID = purchases.resolveBranch(branch, customVariables)
+        entryCheckpointIdentifier: String?,
+    ): WorkflowStepID = purchases.resolveBranch(branch, customVariables, entryCheckpointIdentifier)
 
     @OptIn(InternalRevenueCatAPI::class)
     override suspend fun awaitWorkflowBlobRef(workflowId: String): String? =

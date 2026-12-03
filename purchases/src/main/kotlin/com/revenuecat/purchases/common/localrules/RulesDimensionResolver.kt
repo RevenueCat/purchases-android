@@ -58,15 +58,21 @@ internal class RulesDimensionResolver(
      * [customVariables] are the caller's own values for this one evaluation, exposed under `custom`. That root
      * is reserved whether or not this evaluation supplies values for it, so a provider colliding with it is
      * deterministic rather than dependent on call arguments.
+     *
+     * [entryCheckpointIdentifier] identifies the checkpoint that opened the flow. Each branch uses that same value.
+     * A direct launch passes null, so the snapshot omits `entry_checkpoint_identifier`.
      */
     @Suppress("ReturnCount")
     suspend fun snapshot(
         customVariables: Map<String, RulesDimensionValue> = emptyMap(),
+        entryCheckpointIdentifier: String?,
     ): Result<RulesDimensionSnapshot> {
         val appUserId = currentAppUserId()
         val date = dateProvider.now
         // Seeded before any provider runs, so a provider claiming this root is an ordinary collision.
         val values = mutableMapOf<String, Value>(KEY_EVALUATED_AT to Value.IntValue(date.time))
+
+        entryCheckpointIdentifier?.let { values[KEY_ENTRY_CHECKPOINT_IDENTIFIER] = Value.StringValue(it) }
 
         for (provider in providers) {
             val dimensions = try {
@@ -109,7 +115,8 @@ private fun MutableMap<String, Value>.addRootDimensions(
     dimensions: Map<String, RulesDimensionValue>,
 ): RulesDimensionResolutionException.ConflictingDimension? {
     for ((name, value) in dimensions.filterReachable(root = null)) {
-        if (containsKey(name) || name == KEY_CUSTOM) {
+        // Providers cannot supply an absent reserved key, such as the entry checkpoint on a direct launch.
+        if (containsKey(name) || name == KEY_CUSTOM || name == KEY_ENTRY_CHECKPOINT_IDENTIFIER) {
             return RulesDimensionResolutionException.ConflictingDimension(name)
         }
         this[name] = value.asRulesEngineValue
@@ -185,6 +192,7 @@ internal const val DIMENSION_PATH_SEPARATOR = '.'
 
 private const val KEY_EVALUATED_AT = "evaluated_at"
 private const val KEY_CUSTOM = "custom"
+private const val KEY_ENTRY_CHECKPOINT_IDENTIFIER = "entry_checkpoint_identifier"
 
 private val RulesDimensionValue.asRulesEngineValue: Value
     get() = when (this) {
