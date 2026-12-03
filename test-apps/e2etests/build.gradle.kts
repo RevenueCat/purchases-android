@@ -68,6 +68,10 @@ dependencies {
     implementation(project(":ui:debugview"))
     implementation(project(":ui:revenuecatui"))
 
+    // Not used directly. Bundling org.json:json makes R8 treat it as app code in the minified build,
+    // which guards the SDK's org.json consumer rule against the framework's copy shadowing it at runtime.
+    releaseImplementation(libs.json)
+
     implementation(libs.androidx.core)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.activity.compose)
