@@ -243,6 +243,7 @@ private class PurchasesCommonAPI {
             .purchasesAreCompletedBy(PurchasesAreCompletedBy.REVENUECAT)
             .purchasesAreCompletedBy(PurchasesAreCompletedBy.MY_APP)
             .showInAppMessagesAutomatically(true)
+            .adTrackingEnabled(false)
             .service(executorService)
             .diagnosticsEnabled(true)
             .entitlementVerificationMode(EntitlementVerificationMode.INFORMATIONAL)

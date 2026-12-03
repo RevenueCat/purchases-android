@@ -1,6 +1,7 @@
 package com.revenuecat.purchases.ads.events
 
 import com.revenuecat.purchases.InternalRevenueCatAPI
+import com.revenuecat.purchases.PurchasesConfiguration
 import com.revenuecat.purchases.ads.events.types.AdDisplayedData
 import com.revenuecat.purchases.ads.events.types.AdFailedToLoadData
 import com.revenuecat.purchases.ads.events.types.AdFormat
@@ -26,16 +27,20 @@ import com.revenuecat.purchases.common.events.EventsManager
 @Suppress("TooManyFunctions")
 public class AdTracker internal constructor(
     private val eventsManager: EventsManager,
+    initialAdTrackingEnabled: Boolean,
 ) {
+
+    internal constructor(eventsManager: EventsManager) : this(eventsManager, initialAdTrackingEnabled = true)
 
     /**
      * Whether new ad events are recorded. Defaults to `true`.
      *
      * Events accepted before disabling may still be stored, retried, and uploaded.
      * Changes apply to this SDK instance and are kept in memory across login and logout.
+     * Set the initial value with [PurchasesConfiguration.Builder.adTrackingEnabled].
      */
     @Volatile
-    public var isEnabled: Boolean = true
+    public var isEnabled: Boolean = initialAdTrackingEnabled
 
     /**
      * Tracks an ad displayed event.

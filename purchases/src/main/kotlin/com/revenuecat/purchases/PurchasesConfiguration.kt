@@ -1,6 +1,7 @@
 package com.revenuecat.purchases
 
 import android.content.Context
+import com.revenuecat.purchases.ads.events.AdTracker
 import com.revenuecat.purchases.common.isDeviceProtectedStorageCompat
 import com.revenuecat.purchases.galaxy.GalaxyBillingMode
 import java.util.concurrent.ExecutorService
@@ -53,6 +54,15 @@ public open class PurchasesConfiguration(builder: Builder) {
     @get:JvmSynthetic
     internal val iamEnabled: Boolean
 
+    @get:JvmSynthetic
+    internal val adTrackingEnabled: Boolean
+
+    /** The startup ad recording setting used when restoring this configuration. */
+    @InternalRevenueCatAPI
+    @get:JvmSynthetic
+    public val initialAdTrackingEnabled: Boolean
+        get() = adTrackingEnabled
+
     init {
         this.context =
             if (builder.context.isDeviceProtectedStorageCompat) {
@@ -75,6 +85,7 @@ public open class PurchasesConfiguration(builder: Builder) {
 
         this.galaxyBillingMode = builder.galaxyBillingMode
         this.iamEnabled = builder.iamEnabled
+        this.adTrackingEnabled = builder.adTrackingEnabled
     }
 
     @OptIn(InternalRevenueCatAPI::class)
@@ -95,6 +106,7 @@ public open class PurchasesConfiguration(builder: Builder) {
             .preferredUILocaleOverride(preferredUILocaleOverride)
             .galaxyBillingMode(galaxyBillingMode)
             .iamEnabled(iamEnabled)
+            .adTrackingEnabled(adTrackingEnabled)
         if (service != null) {
             builder = builder.service(service)
         }
@@ -148,6 +160,9 @@ public open class PurchasesConfiguration(builder: Builder) {
         @set:JvmSynthetic @get:JvmSynthetic
         internal var iamEnabled: Boolean = false
 
+        @set:JvmSynthetic @get:JvmSynthetic
+        internal var adTrackingEnabled: Boolean = true
+
         /**
          * A unique id for identifying the user
          */
@@ -164,6 +179,16 @@ public open class PurchasesConfiguration(builder: Builder) {
          */
         public fun showInAppMessagesAutomatically(showInAppMessagesAutomatically: Boolean): Builder = apply {
             this.showInAppMessagesAutomatically = showInAppMessagesAutomatically
+        }
+
+        /**
+         * Sets whether the SDK starts recording new ad events. Defaults to `true`.
+         *
+         * Previously accepted events can still be stored, retried, and uploaded while recording is disabled.
+         * Use [AdTracker.isEnabled] to change recording for the current SDK instance.
+         */
+        public fun adTrackingEnabled(adTrackingEnabled: Boolean): Builder = apply {
+            this.adTrackingEnabled = adTrackingEnabled
         }
 
         /**
@@ -383,6 +408,7 @@ public open class PurchasesConfiguration(builder: Builder) {
         if (preferredUILocaleOverride != other.preferredUILocaleOverride) return false
         if (galaxyBillingMode != other.galaxyBillingMode) return false
         if (iamEnabled != other.iamEnabled) return false
+        if (adTrackingEnabled != other.adTrackingEnabled) return false
 
         return true
     }
@@ -401,6 +427,7 @@ public open class PurchasesConfiguration(builder: Builder) {
         result = 31 * result + (preferredUILocaleOverride?.hashCode() ?: 0)
         result = 31 * result + (galaxyBillingMode.hashCode())
         result = 31 * result + iamEnabled.hashCode()
+        result = 31 * result + adTrackingEnabled.hashCode()
         return result
     }
 }

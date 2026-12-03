@@ -30,6 +30,8 @@ class PurchasesConfigurationTest {
         applicationContext = mockk()
         every { context.applicationContext } returns applicationContext
         every { context.isDeviceProtectedStorage } returns false
+        every { applicationContext.applicationContext } returns applicationContext
+        every { applicationContext.isDeviceProtectedStorage } returns false
 
         builder = PurchasesConfiguration.Builder(context, apiKey)
     }
@@ -53,6 +55,24 @@ class PurchasesConfigurationTest {
             .isEqualTo(DeviceIdentifierCollectionMode.AUTOMATIC)
         assertThat(purchasesConfiguration.preferredUILocaleOverride).isNull()
         assertThat(purchasesConfiguration.iamEnabled).isFalse
+        assertThat(purchasesConfiguration.adTrackingEnabled).isTrue()
+    }
+
+    @Test
+    fun `copy preserves the initial ad recording setting`() {
+        val disabled = builder.adTrackingEnabled(false).build()
+        val copy = disabled.copy(appUserID = "another-user")
+
+        assertThat(copy.adTrackingEnabled).isFalse()
+    }
+
+    @Test
+    fun `configuration equality depends on the initial ad recording setting`() {
+        val enabled = builder.build()
+        val disabled = builder.adTrackingEnabled(false).build()
+
+        assertThat(disabled).isNotEqualTo(enabled)
+        assertThat(disabled).isEqualTo(builder.build())
     }
 
     @Test

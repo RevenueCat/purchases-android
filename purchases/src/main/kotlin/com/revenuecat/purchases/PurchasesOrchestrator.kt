@@ -215,7 +215,10 @@ internal class PurchasesOrchestrator(
     internal val subscriberDimensionsConfigProvider: SubscriberDimensionsConfigProvider,
     @get:VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
     internal val tokenManager: TokenManager,
-    val adTracker: AdTracker = AdTracker(adEventsManager),
+    val adTracker: AdTracker = AdTracker(
+        eventsManager = adEventsManager,
+        initialAdTrackingEnabled = initialConfiguration.adTrackingEnabled,
+    ),
     private val currentActivityTracker: CurrentActivityTracker = CurrentActivityTracker,
     private val localRulesEvaluator: LocalRulesEvaluator = LocalRulesEvaluator(
         providers = emptyList(),

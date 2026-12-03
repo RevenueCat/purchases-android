@@ -465,6 +465,7 @@ package com.revenuecat.purchases {
 
   public static class PurchasesConfiguration.Builder {
     ctor public PurchasesConfiguration.Builder(android.content.Context context, String apiKey);
+    method public final com.revenuecat.purchases.PurchasesConfiguration.Builder adTrackingEnabled(boolean adTrackingEnabled);
     method public final com.revenuecat.purchases.PurchasesConfiguration.Builder appUserID(String? appUserID);
     method @Deprecated public final com.revenuecat.purchases.PurchasesConfiguration.Builder automaticDeviceIdentifierCollectionEnabled(boolean automaticDeviceIdentifierCollectionEnabled);
     method public com.revenuecat.purchases.PurchasesConfiguration build();

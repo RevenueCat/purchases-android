@@ -6,6 +6,7 @@ import android.os.Parcelable
 import androidx.core.os.BundleCompat
 import com.revenuecat.purchases.DangerousSettings
 import com.revenuecat.purchases.EntitlementVerificationMode
+import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesAreCompletedBy
 import com.revenuecat.purchases.PurchasesConfiguration
@@ -25,9 +26,11 @@ internal data class SdkConfigurationState(
     val verificationMode: EntitlementVerificationMode,
     val dangerousSettings: DangerousSettings,
     val pendingTransactionsForPrepaidPlansEnabled: Boolean,
+    val adTrackingEnabled: Boolean,
 ) : Parcelable {
 
     companion object {
+        @OptIn(InternalRevenueCatAPI::class)
         fun from(configuration: PurchasesConfiguration): SdkConfigurationState = SdkConfigurationState(
             apiKey = configuration.apiKey,
             appUserId = configuration.appUserID,
@@ -38,6 +41,7 @@ internal data class SdkConfigurationState(
             verificationMode = configuration.verificationMode,
             dangerousSettings = configuration.dangerousSettings,
             pendingTransactionsForPrepaidPlansEnabled = configuration.pendingTransactionsForPrepaidPlansEnabled,
+            adTrackingEnabled = configuration.initialAdTrackingEnabled,
         )
     }
 
@@ -51,6 +55,7 @@ internal data class SdkConfigurationState(
             .entitlementVerificationMode(verificationMode)
             .dangerousSettings(dangerousSettings)
             .pendingTransactionsForPrepaidPlansEnabled(pendingTransactionsForPrepaidPlansEnabled)
+            .adTrackingEnabled(adTrackingEnabled)
             .build()
     }
 }

@@ -188,6 +188,7 @@ final class PurchasesCommonAPI {
                 .diagnosticsEnabled(true)
                 .entitlementVerificationMode(EntitlementVerificationMode.INFORMATIONAL)
                 .showInAppMessagesAutomatically(true)
+                .adTrackingEnabled(false)
                 .store(Store.APP_STORE)
                 .pendingTransactionsForPrepaidPlansEnabled(true)
                 .automaticDeviceIdentifierCollectionEnabled(true)

@@ -74,6 +74,27 @@ class PurchasesFactoryTest {
     }
 
     @Test
+    fun `each new Purchases instance starts with its configured ad recording setting`() {
+        val first = createPurchases { adTrackingEnabled(false) }
+        try {
+            val tracker = first.purchasesOrchestrator.adTracker
+            assertThat(tracker.isEnabled).isFalse()
+
+            tracker.isEnabled = true
+            assertThat(first.purchasesOrchestrator.currentConfiguration.adTrackingEnabled).isFalse()
+        } finally {
+            first.close()
+        }
+
+        val second = createPurchases { adTrackingEnabled(false) }
+        try {
+            assertThat(second.purchasesOrchestrator.adTracker.isEnabled).isFalse()
+        } finally {
+            second.close()
+        }
+    }
+
+    @Test
     fun `creating purchase checks api key is not empty`() {
         val configuration = createConfiguration(testApiKey = "")
         every {
