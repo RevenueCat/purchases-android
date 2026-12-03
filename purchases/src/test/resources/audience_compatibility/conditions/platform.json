@@ -23,7 +23,8 @@
       "operator": "is",
       "profile": "missing_platform_headers",
       "predicate": "{\"==\": [{\"var\": \"platform\"}, \"ios\"]}",
-      "expected": false
+      "expected": false,
+      "expected_ios": true
     },
     {
       "id": "platform/is/android/ios_device",
@@ -95,7 +96,8 @@
       "operator": "isNot",
       "profile": "missing_platform_headers",
       "predicate": "{\"!=\": [{\"var\": [\"platform\", null]}, \"ios\"]}",
-      "expected": true
+      "expected": true,
+      "expected_ios": false
     },
     {
       "id": "platform/isNot/android/ios_device",
@@ -167,7 +169,8 @@
       "operator": "isAnyOf",
       "profile": "missing_platform_headers",
       "predicate": "{\"==\": [{\"var\": \"platform\"}, \"ios\"]}",
-      "expected": false
+      "expected": false,
+      "expected_ios": true
     },
     {
       "id": "platform/isAnyOf/android/ios_device",
@@ -215,7 +218,8 @@
       "operator": "isAnyOf",
       "profile": "missing_platform_headers",
       "predicate": "{\"or\": [{\"==\": [{\"var\": \"platform\"}, \"ios\"]}, {\"==\": [{\"var\": \"platform\"}, \"android\"]}]}",
-      "expected": false
+      "expected": false,
+      "expected_ios": true
     },
     {
       "id": "platform/isNotAnyOf/ios/ios_device",
@@ -239,7 +243,8 @@
       "operator": "isNotAnyOf",
       "profile": "missing_platform_headers",
       "predicate": "{\"!=\": [{\"var\": [\"platform\", null]}, \"ios\"]}",
-      "expected": true
+      "expected": true,
+      "expected_ios": false
     },
     {
       "id": "platform/isNotAnyOf/android/ios_device",
@@ -287,7 +292,8 @@
       "operator": "isNotAnyOf",
       "profile": "missing_platform_headers",
       "predicate": "{\"or\": [{\"==\": [{\"var\": [\"platform\", null]}, null]}, {\"!\": [{\"or\": [{\"==\": [{\"var\": \"platform\"}, \"ios\"]}, {\"==\": [{\"var\": \"platform\"}, \"android\"]}]}]}]}",
-      "expected": true
+      "expected": true,
+      "expected_ios": false
     },
     {
       "id": "platform/isEmpty//ios_device",
@@ -311,7 +317,8 @@
       "operator": "isEmpty",
       "profile": "missing_platform_headers",
       "predicate": "{\"==\": [{\"var\": [\"platform\", null]}, null]}",
-      "expected": true
+      "expected": true,
+      "expected_ios": false
     },
     {
       "id": "platform/isNotEmpty//ios_device",
@@ -335,7 +342,8 @@
       "operator": "isNotEmpty",
       "profile": "missing_platform_headers",
       "predicate": "{\"!=\": [{\"var\": [\"platform\", null]}, null]}",
-      "expected": false
+      "expected": false,
+      "expected_ios": true
     },
     {
       "id": "platform/contains/ios/ios_device",
@@ -359,7 +367,8 @@
       "operator": "contains",
       "profile": "missing_platform_headers",
       "predicate": "{\"in\": [\"ios\", {\"var\": \"platform\"}]}",
-      "expected": false
+      "expected": false,
+      "expected_ios": true
     },
     {
       "id": "platform/contains/android/ios_device",
@@ -431,7 +440,8 @@
       "operator": "doesNotContain",
       "profile": "missing_platform_headers",
       "predicate": "{\"or\": [{\"==\": [{\"var\": [\"platform\", null]}, null]}, {\"!\": [{\"in\": [\"ios\", {\"var\": \"platform\"}]}]}]}",
-      "expected": true
+      "expected": true,
+      "expected_ios": false
     },
     {
       "id": "platform/doesNotContain/android/ios_device",

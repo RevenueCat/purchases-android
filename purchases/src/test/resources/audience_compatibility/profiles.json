@@ -35,6 +35,7 @@
           "app_config_public_id": "app_public_1",
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": null,
           "total_spent": null,
           "first_purchase_at": null,
@@ -60,7 +61,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 0
       }
@@ -108,6 +110,7 @@
           "app_config_public_id": "app_public_2",
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -133,7 +136,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -181,6 +185,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 0,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -206,7 +211,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -245,6 +251,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": null,
           "total_spent": null,
           "first_purchase_at": null,
@@ -270,7 +277,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 0
       }
@@ -318,6 +326,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -343,7 +352,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -391,6 +401,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -416,7 +427,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -464,6 +476,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -489,7 +502,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -537,6 +551,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -562,7 +577,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -610,6 +626,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -635,7 +652,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -683,6 +701,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -708,7 +727,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -756,6 +776,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -781,7 +802,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -829,6 +851,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -854,7 +877,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -902,6 +926,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -927,7 +952,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -975,6 +1001,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -1000,7 +1027,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -1048,6 +1076,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -1073,7 +1102,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -1121,6 +1151,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -1146,7 +1177,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -1194,6 +1226,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -1219,7 +1252,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -1266,6 +1300,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -1291,7 +1326,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -1339,6 +1375,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -1364,7 +1401,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -1412,6 +1450,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": 0,
           "total_spent": null,
           "first_purchase_at": null,
@@ -1437,7 +1476,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -1493,6 +1533,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -1518,7 +1559,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -1574,6 +1616,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 2,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -1599,7 +1642,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -1655,6 +1699,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 2,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -1680,7 +1725,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -1736,6 +1782,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 2,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -1761,7 +1808,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 400000
       }
@@ -1793,6 +1841,7 @@
             "lifetime": [
               {
                 "id": "0",
+                "store_transaction_id": "store-0",
                 "purchase_date": "1970-01-01T00:03:20Z",
                 "store": "amazon",
                 "is_sandbox": false
@@ -1809,6 +1858,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": 0,
           "total_spent": 0,
           "first_purchase_at": 200000,
@@ -1834,7 +1884,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -1875,6 +1926,7 @@
             "lifetime": [
               {
                 "id": "0",
+                "store_transaction_id": "store-0",
                 "purchase_date": "1970-01-01T00:03:20Z",
                 "store": "amazon",
                 "is_sandbox": false
@@ -1891,6 +1943,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -1916,7 +1969,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -1948,12 +2002,14 @@
             "lifetime": [
               {
                 "id": "0",
+                "store_transaction_id": "store-0",
                 "purchase_date": "1970-01-01T00:03:20Z",
                 "store": "amazon",
                 "is_sandbox": false
               },
               {
                 "id": "1",
+                "store_transaction_id": "store-1",
                 "purchase_date": "1970-01-01T00:05:00Z",
                 "store": "stripe",
                 "is_sandbox": false
@@ -1970,6 +2026,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": 0,
           "total_spent": 0,
           "first_purchase_at": 200000,
@@ -1995,7 +2052,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -2044,6 +2102,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -2069,7 +2128,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -2118,6 +2178,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -2143,7 +2204,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -2192,6 +2254,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -2217,7 +2280,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -2265,6 +2329,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -2290,7 +2355,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -2338,6 +2404,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -2363,7 +2430,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -2411,6 +2479,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -2436,7 +2505,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -2485,6 +2555,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": 0,
           "total_spent": null,
           "first_purchase_at": null,
@@ -2510,7 +2581,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -2568,6 +2640,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -2593,7 +2666,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -2651,6 +2725,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 2,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -2676,7 +2751,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -2734,6 +2810,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 2,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -2759,7 +2836,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -2817,6 +2895,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 2,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -2842,7 +2921,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 400000
       }
@@ -2874,6 +2954,7 @@
             "lifetime": [
               {
                 "id": "0",
+                "store_transaction_id": "store-0",
                 "purchase_date": "1970-01-01T00:03:20Z",
                 "store": "app_store",
                 "ownership_type": "FAMILY_SHARED",
@@ -2891,6 +2972,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": 0,
           "total_spent": 0,
           "first_purchase_at": 200000,
@@ -2916,7 +2998,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -2958,6 +3041,7 @@
             "lifetime": [
               {
                 "id": "0",
+                "store_transaction_id": "store-0",
                 "purchase_date": "1970-01-01T00:03:20Z",
                 "store": "app_store",
                 "ownership_type": "FAMILY_SHARED",
@@ -2975,6 +3059,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -3000,7 +3085,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -3032,6 +3118,7 @@
             "lifetime": [
               {
                 "id": "0",
+                "store_transaction_id": "store-0",
                 "purchase_date": "1970-01-01T00:03:20Z",
                 "store": "app_store",
                 "ownership_type": "FAMILY_SHARED",
@@ -3039,6 +3126,7 @@
               },
               {
                 "id": "1",
+                "store_transaction_id": "store-1",
                 "purchase_date": "1970-01-01T00:05:00Z",
                 "store": "app_store",
                 "ownership_type": "PURCHASED",
@@ -3056,6 +3144,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": 0,
           "total_spent": 0,
           "first_purchase_at": 200000,
@@ -3081,7 +3170,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -3129,6 +3219,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -3154,7 +3245,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -3202,6 +3294,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -3227,7 +3320,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -3275,6 +3369,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -3300,7 +3395,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -3348,6 +3444,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -3373,7 +3470,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -3421,6 +3519,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -3446,7 +3545,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -3494,6 +3594,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -3519,7 +3620,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -3567,6 +3669,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -3592,7 +3695,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -3640,6 +3744,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -3665,7 +3770,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -3713,6 +3819,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -3738,7 +3845,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -3786,6 +3894,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -3811,7 +3920,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -3859,6 +3969,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -3884,7 +3995,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -3932,6 +4044,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -3957,7 +4070,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4005,6 +4119,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -4030,7 +4145,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4077,6 +4193,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -4102,7 +4219,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4150,6 +4268,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -4175,7 +4294,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4223,6 +4343,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -4248,7 +4369,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4298,6 +4420,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "in_grace_period",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -4323,7 +4446,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4372,6 +4496,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -4397,7 +4522,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4445,6 +4571,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -4470,7 +4597,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4519,6 +4647,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "in_billing_retry",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -4544,7 +4673,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4592,6 +4722,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "paused",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -4617,7 +4748,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4665,6 +4797,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "trialing",
+          "status_subscription_is_trial": true,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -4690,7 +4823,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4746,6 +4880,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 2,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -4771,7 +4906,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4827,6 +4963,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 2,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -4852,7 +4989,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4900,6 +5038,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": 0,
           "total_spent": null,
           "first_purchase_at": null,
@@ -4925,7 +5064,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -4981,6 +5121,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -5006,7 +5147,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -5038,6 +5180,7 @@
             "lifetime": [
               {
                 "id": "0",
+                "store_transaction_id": "store-0",
                 "purchase_date": "2024-05-31T00:00:00Z",
                 "store": "app_store",
                 "is_sandbox": false
@@ -5054,6 +5197,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": 0,
           "total_spent": 0,
           "first_purchase_at": 1717113600000,
@@ -5079,9 +5223,471 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 0
+      }
+    },
+    "status_trial_grace_period": {
+      "app_user_id": "compatibility-user",
+      "evaluated_at": 1717200000,
+      "device": {
+        "app_version": "1.0.0",
+        "platform": "ios",
+        "platform_version": [
+          26,
+          0,
+          0
+        ],
+        "sdk_version": "10.0.0",
+        "locale": null
+      },
+      "store_country": null,
+      "attributes": {},
+      "customer_info": {
+        "request_date": "2024-06-01T00:00:00+00:00",
+        "subscriber": {
+          "first_seen": "1970-01-01T00:00:01Z",
+          "original_app_user_id": "compatibility-user",
+          "original_application_version": "1.0",
+          "subscriptions": {
+            "premium": {
+              "purchase_date": "1970-01-01T00:01:40Z",
+              "original_purchase_date": "1970-01-01T00:01:40Z",
+              "expires_date": "2024-06-02T00:00:00Z",
+              "grace_period_expires_date": "2024-06-02T00:00:00Z",
+              "billing_issues_detected_at": "2024-05-31T00:00:00Z",
+              "store": "app_store",
+              "is_sandbox": false,
+              "period_type": "trial"
+            }
+          },
+          "non_subscriptions": {},
+          "entitlements": {}
+        }
+      },
+      "subscriber_dimensions": {
+        "dimensions": {
+          "country": null,
+          "sdk_flavor": null,
+          "app_config_public_id": null,
+          "last_seen_at": null,
+          "subscription_status": "in_grace_period",
+          "status_subscription_is_trial": true,
+          "total_renewals": 1,
+          "total_spent": 0,
+          "first_purchase_at": 100000,
+          "most_recent_purchase_at": 100000,
+          "most_recent_renewal_at": null,
+          "latest_expiration_at": 1717286400000,
+          "trial_start_at": null,
+          "trial_end_at": null,
+          "subscription_opt_out_at": null,
+          "trial_opt_out_at": null,
+          "latest_product_identifier": "premium",
+          "latest_offer": null,
+          "latest_store": "app_store",
+          "is_rc_promo": false,
+          "latest_ownership_type": "PURCHASED",
+          "latest_purchased_offering": null,
+          "price_experiment_id": null,
+          "price_experiment_variant": null,
+          "latest_auto_renew_intent": false,
+          "latest_offer_type": "no_offer",
+          "latest_store_country": null,
+          "total_ad_impressions": null,
+          "total_ad_revenue": null,
+          "total_rewarded_ad_completions": null,
+          "last_ad_impression_at": null,
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
+        },
+        "as_of": 350000
+      }
+    },
+    "status_trial_expired": {
+      "app_user_id": "compatibility-user",
+      "evaluated_at": 1717200000,
+      "device": {
+        "app_version": "1.0.0",
+        "platform": "ios",
+        "platform_version": [
+          26,
+          0,
+          0
+        ],
+        "sdk_version": "10.0.0",
+        "locale": null
+      },
+      "store_country": null,
+      "attributes": {},
+      "customer_info": {
+        "request_date": "2024-06-01T00:00:00+00:00",
+        "subscriber": {
+          "first_seen": "1970-01-01T00:00:01Z",
+          "original_app_user_id": "compatibility-user",
+          "original_application_version": "1.0",
+          "subscriptions": {
+            "premium": {
+              "purchase_date": "1970-01-01T00:01:40Z",
+              "original_purchase_date": "1970-01-01T00:01:40Z",
+              "expires_date": "2024-05-31T00:00:00Z",
+              "store": "app_store",
+              "is_sandbox": false,
+              "period_type": "trial"
+            }
+          },
+          "non_subscriptions": {},
+          "entitlements": {}
+        }
+      },
+      "subscriber_dimensions": {
+        "dimensions": {
+          "country": null,
+          "sdk_flavor": null,
+          "app_config_public_id": null,
+          "last_seen_at": null,
+          "subscription_status": "expired",
+          "status_subscription_is_trial": true,
+          "total_renewals": 1,
+          "total_spent": 0,
+          "first_purchase_at": 100000,
+          "most_recent_purchase_at": 100000,
+          "most_recent_renewal_at": null,
+          "latest_expiration_at": 1717113600000,
+          "trial_start_at": null,
+          "trial_end_at": null,
+          "subscription_opt_out_at": null,
+          "trial_opt_out_at": null,
+          "latest_product_identifier": "premium",
+          "latest_offer": null,
+          "latest_store": "app_store",
+          "is_rc_promo": false,
+          "latest_ownership_type": "PURCHASED",
+          "latest_purchased_offering": null,
+          "price_experiment_id": null,
+          "price_experiment_variant": null,
+          "latest_auto_renew_intent": false,
+          "latest_offer_type": "no_offer",
+          "latest_store_country": null,
+          "total_ad_impressions": null,
+          "total_ad_revenue": null,
+          "total_rewarded_ad_completions": null,
+          "last_ad_impression_at": null,
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
+        },
+        "as_of": 350000
+      }
+    },
+    "status_trial_billing_retry": {
+      "app_user_id": "compatibility-user",
+      "evaluated_at": 1717200000,
+      "device": {
+        "app_version": "1.0.0",
+        "platform": "ios",
+        "platform_version": [
+          26,
+          0,
+          0
+        ],
+        "sdk_version": "10.0.0",
+        "locale": null
+      },
+      "store_country": null,
+      "attributes": {},
+      "customer_info": {
+        "request_date": "2024-06-01T00:00:00+00:00",
+        "subscriber": {
+          "first_seen": "1970-01-01T00:00:01Z",
+          "original_app_user_id": "compatibility-user",
+          "original_application_version": "1.0",
+          "subscriptions": {
+            "premium": {
+              "purchase_date": "1970-01-01T00:01:40Z",
+              "original_purchase_date": "1970-01-01T00:01:40Z",
+              "expires_date": "2024-05-31T00:00:00Z",
+              "billing_issues_detected_at": "2024-05-31T00:00:00Z",
+              "store": "app_store",
+              "is_sandbox": false,
+              "period_type": "trial"
+            }
+          },
+          "non_subscriptions": {},
+          "entitlements": {}
+        }
+      },
+      "subscriber_dimensions": {
+        "dimensions": {
+          "country": null,
+          "sdk_flavor": null,
+          "app_config_public_id": null,
+          "last_seen_at": null,
+          "subscription_status": "in_billing_retry",
+          "status_subscription_is_trial": true,
+          "total_renewals": 1,
+          "total_spent": 0,
+          "first_purchase_at": 100000,
+          "most_recent_purchase_at": 100000,
+          "most_recent_renewal_at": null,
+          "latest_expiration_at": 1717113600000,
+          "trial_start_at": null,
+          "trial_end_at": null,
+          "subscription_opt_out_at": null,
+          "trial_opt_out_at": null,
+          "latest_product_identifier": "premium",
+          "latest_offer": null,
+          "latest_store": "app_store",
+          "is_rc_promo": false,
+          "latest_ownership_type": "PURCHASED",
+          "latest_purchased_offering": null,
+          "price_experiment_id": null,
+          "price_experiment_variant": null,
+          "latest_auto_renew_intent": false,
+          "latest_offer_type": "no_offer",
+          "latest_store_country": null,
+          "total_ad_impressions": null,
+          "total_ad_revenue": null,
+          "total_rewarded_ad_completions": null,
+          "last_ad_impression_at": null,
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
+        },
+        "as_of": 350000
+      }
+    },
+    "group_legacy": {
+      "app_user_id": "compatibility-user",
+      "evaluated_at": 1717200000,
+      "device": {
+        "app_version": "1.0.0",
+        "platform": "ios",
+        "platform_version": [
+          26,
+          0,
+          0
+        ],
+        "sdk_version": "10.0.0",
+        "locale": null
+      },
+      "store_country": null,
+      "attributes": {},
+      "customer_info": {
+        "request_date": "2024-06-01T00:00:00+00:00",
+        "subscriber": {
+          "first_seen": "1970-01-01T00:00:01Z",
+          "original_app_user_id": "compatibility-user",
+          "original_application_version": "1.0",
+          "subscriptions": {
+            "legacy": {
+              "purchase_date": "1970-01-01T00:01:40Z",
+              "original_purchase_date": "1970-01-01T00:01:40Z",
+              "expires_date": "1970-01-01T00:05:00Z",
+              "store": "app_store",
+              "is_sandbox": false,
+              "period_type": "normal"
+            }
+          },
+          "non_subscriptions": {},
+          "entitlements": {}
+        }
+      },
+      "subscriber_dimensions": {
+        "dimensions": {
+          "country": null,
+          "sdk_flavor": null,
+          "app_config_public_id": null,
+          "last_seen_at": null,
+          "subscription_status": "expired",
+          "status_subscription_is_trial": false,
+          "total_renewals": 1,
+          "total_spent": 0,
+          "first_purchase_at": 100000,
+          "most_recent_purchase_at": 100000,
+          "most_recent_renewal_at": 100000,
+          "latest_expiration_at": 300000,
+          "trial_start_at": null,
+          "trial_end_at": null,
+          "subscription_opt_out_at": null,
+          "trial_opt_out_at": null,
+          "latest_product_identifier": "legacy",
+          "latest_offer": null,
+          "latest_store": "app_store",
+          "is_rc_promo": false,
+          "latest_ownership_type": "PURCHASED",
+          "latest_purchased_offering": null,
+          "price_experiment_id": null,
+          "price_experiment_variant": null,
+          "latest_auto_renew_intent": false,
+          "latest_offer_type": "no_offer",
+          "latest_store_country": null,
+          "total_ad_impressions": null,
+          "total_ad_revenue": null,
+          "total_rewarded_ad_completions": null,
+          "last_ad_impression_at": null,
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": 7
+        },
+        "as_of": 350000
+      }
+    },
+    "group_current": {
+      "app_user_id": "compatibility-user",
+      "evaluated_at": 1717200000,
+      "device": {
+        "app_version": "1.0.0",
+        "platform": "ios",
+        "platform_version": [
+          26,
+          0,
+          0
+        ],
+        "sdk_version": "10.0.0",
+        "locale": null
+      },
+      "store_country": null,
+      "attributes": {},
+      "customer_info": {
+        "request_date": "2024-06-01T00:00:00+00:00",
+        "subscriber": {
+          "first_seen": "1970-01-01T00:00:01Z",
+          "original_app_user_id": "compatibility-user",
+          "original_application_version": "1.0",
+          "subscriptions": {
+            "legacy": {
+              "purchase_date": "1970-01-01T00:01:40Z",
+              "original_purchase_date": "1970-01-01T00:01:40Z",
+              "expires_date": "1970-01-01T00:05:00Z",
+              "store": "app_store",
+              "is_sandbox": false,
+              "period_type": "normal"
+            },
+            "current": {
+              "purchase_date": "1970-01-01T00:03:20Z",
+              "original_purchase_date": "1970-01-01T00:03:20Z",
+              "expires_date": "1970-01-01T00:05:00Z",
+              "store": "app_store",
+              "is_sandbox": false,
+              "period_type": "normal"
+            }
+          },
+          "non_subscriptions": {},
+          "entitlements": {}
+        }
+      },
+      "subscriber_dimensions": {
+        "dimensions": {
+          "country": null,
+          "sdk_flavor": null,
+          "app_config_public_id": null,
+          "last_seen_at": null,
+          "subscription_status": "expired",
+          "status_subscription_is_trial": false,
+          "total_renewals": 2,
+          "total_spent": 0,
+          "first_purchase_at": 100000,
+          "most_recent_purchase_at": 200000,
+          "most_recent_renewal_at": 200000,
+          "latest_expiration_at": 300000,
+          "trial_start_at": null,
+          "trial_end_at": null,
+          "subscription_opt_out_at": null,
+          "trial_opt_out_at": null,
+          "latest_product_identifier": "current",
+          "latest_offer": null,
+          "latest_store": "app_store",
+          "is_rc_promo": false,
+          "latest_ownership_type": "PURCHASED",
+          "latest_purchased_offering": null,
+          "price_experiment_id": null,
+          "price_experiment_variant": null,
+          "latest_auto_renew_intent": false,
+          "latest_offer_type": "no_offer",
+          "latest_store_country": null,
+          "total_ad_impressions": null,
+          "total_ad_revenue": null,
+          "total_rewarded_ad_completions": null,
+          "last_ad_impression_at": null,
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": 9
+        },
+        "as_of": 350000
+      }
+    },
+    "group_ungrouped": {
+      "app_user_id": "compatibility-user",
+      "evaluated_at": 1717200000,
+      "device": {
+        "app_version": "1.0.0",
+        "platform": "ios",
+        "platform_version": [
+          26,
+          0,
+          0
+        ],
+        "sdk_version": "10.0.0",
+        "locale": null
+      },
+      "store_country": null,
+      "attributes": {},
+      "customer_info": {
+        "request_date": "2024-06-01T00:00:00+00:00",
+        "subscriber": {
+          "first_seen": "1970-01-01T00:00:01Z",
+          "original_app_user_id": "compatibility-user",
+          "original_application_version": "1.0",
+          "subscriptions": {
+            "ungrouped": {
+              "purchase_date": "1970-01-01T00:01:40Z",
+              "original_purchase_date": "1970-01-01T00:01:40Z",
+              "expires_date": "1970-01-01T00:05:00Z",
+              "store": "app_store",
+              "is_sandbox": false,
+              "period_type": "normal"
+            }
+          },
+          "non_subscriptions": {},
+          "entitlements": {}
+        }
+      },
+      "subscriber_dimensions": {
+        "dimensions": {
+          "country": null,
+          "sdk_flavor": null,
+          "app_config_public_id": null,
+          "last_seen_at": null,
+          "subscription_status": "expired",
+          "status_subscription_is_trial": false,
+          "total_renewals": 1,
+          "total_spent": 0,
+          "first_purchase_at": 100000,
+          "most_recent_purchase_at": 100000,
+          "most_recent_renewal_at": 100000,
+          "latest_expiration_at": 300000,
+          "trial_start_at": null,
+          "trial_end_at": null,
+          "subscription_opt_out_at": null,
+          "trial_opt_out_at": null,
+          "latest_product_identifier": "ungrouped",
+          "latest_offer": null,
+          "latest_store": "app_store",
+          "is_rc_promo": false,
+          "latest_ownership_type": "PURCHASED",
+          "latest_purchased_offering": null,
+          "price_experiment_id": null,
+          "price_experiment_variant": null,
+          "latest_auto_renew_intent": false,
+          "latest_offer_type": "no_offer",
+          "latest_store_country": null,
+          "total_ad_impressions": null,
+          "total_ad_revenue": null,
+          "total_rewarded_ad_completions": null,
+          "last_ad_impression_at": null,
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
+        },
+        "as_of": 350000
       }
     },
     "intro_offer": {
@@ -5127,6 +5733,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -5152,7 +5759,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -5193,6 +5801,7 @@
             "lifetime": [
               {
                 "id": "0",
+                "store_transaction_id": "store-0",
                 "purchase_date": "1970-01-01T00:06:40Z",
                 "store": "app_store",
                 "is_sandbox": false
@@ -5209,6 +5818,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -5234,7 +5844,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 400000
       }
@@ -5275,6 +5886,7 @@
             "lifetime": [
               {
                 "id": "0",
+                "store_transaction_id": "store-0",
                 "purchase_date": "1970-01-01T00:00:50Z",
                 "store": "app_store",
                 "is_sandbox": false
@@ -5291,6 +5903,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 50000,
@@ -5316,7 +5929,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -5357,6 +5971,7 @@
             "lifetime": [
               {
                 "id": "0",
+                "store_transaction_id": "store-0",
                 "purchase_date": "2024-05-30T00:00:00Z",
                 "store": "app_store",
                 "is_sandbox": false
@@ -5373,6 +5988,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 1715990400000,
@@ -5398,7 +6014,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 1717027200000
       }
@@ -5430,6 +6047,7 @@
             "lifetime": [
               {
                 "id": "0",
+                "store_transaction_id": "store-0",
                 "purchase_date": "2024-05-25T00:00:00Z",
                 "store": "app_store",
                 "is_sandbox": false
@@ -5446,6 +6064,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": 0,
           "total_spent": 0,
           "first_purchase_at": 1716595200000,
@@ -5471,7 +6090,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 1716595200000
       }
@@ -5520,6 +6140,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": true,
           "total_renewals": 0,
           "total_spent": 0,
           "first_purchase_at": 1714780800000,
@@ -5545,7 +6166,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 1715990400000
       }
@@ -5603,6 +6225,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": true,
           "total_renewals": 0,
           "total_spent": 0,
           "first_purchase_at": 1714780800000,
@@ -5628,7 +6251,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 1717027200000
       }
@@ -5686,6 +6310,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": true,
           "total_renewals": 0,
           "total_spent": 0,
           "first_purchase_at": 1714780800000,
@@ -5711,9 +6336,86 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 1717113600000
+      }
+    },
+    "sandbox_one_time_purchase": {
+      "app_user_id": "compatibility-user",
+      "evaluated_at": 1717200000,
+      "device": {
+        "app_version": "1.0.0",
+        "platform": "ios",
+        "platform_version": [
+          26,
+          0,
+          0
+        ],
+        "sdk_version": "10.0.0",
+        "locale": null
+      },
+      "store_country": null,
+      "attributes": {},
+      "customer_info": {
+        "request_date": "2024-06-01T00:00:00+00:00",
+        "subscriber": {
+          "first_seen": "1970-01-01T00:00:01Z",
+          "original_app_user_id": "compatibility-user",
+          "original_application_version": "1.0",
+          "subscriptions": {},
+          "non_subscriptions": {
+            "lifetime": [
+              {
+                "id": "0",
+                "store_transaction_id": "store-0",
+                "purchase_date": "2024-05-25T00:00:00Z",
+                "store": "app_store",
+                "is_sandbox": true
+              }
+            ]
+          },
+          "entitlements": {}
+        }
+      },
+      "subscriber_dimensions": {
+        "dimensions": {
+          "country": null,
+          "sdk_flavor": null,
+          "app_config_public_id": null,
+          "last_seen_at": null,
+          "subscription_status": null,
+          "status_subscription_is_trial": false,
+          "total_renewals": 0,
+          "total_spent": null,
+          "first_purchase_at": null,
+          "most_recent_purchase_at": null,
+          "most_recent_renewal_at": null,
+          "latest_expiration_at": null,
+          "trial_start_at": null,
+          "trial_end_at": null,
+          "subscription_opt_out_at": null,
+          "trial_opt_out_at": null,
+          "latest_product_identifier": null,
+          "latest_offer": null,
+          "latest_store": null,
+          "is_rc_promo": false,
+          "latest_ownership_type": "PURCHASED",
+          "latest_purchased_offering": null,
+          "price_experiment_id": null,
+          "price_experiment_variant": null,
+          "latest_auto_renew_intent": false,
+          "latest_offer_type": null,
+          "latest_store_country": null,
+          "total_ad_impressions": null,
+          "total_ad_revenue": null,
+          "total_rewarded_ad_completions": null,
+          "last_ad_impression_at": null,
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
+        },
+        "as_of": 1716595200000
       }
     },
     "subscription_then_product": {
@@ -5769,6 +6471,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "expired",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 1715990400000,
@@ -5794,7 +6497,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 1717027200000
       }
@@ -5842,6 +6546,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -5867,7 +6572,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -5915,6 +6621,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": "active",
+          "status_subscription_is_trial": false,
           "total_renewals": 1,
           "total_spent": 0,
           "first_purchase_at": 100000,
@@ -5940,7 +6647,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 350000
       }
@@ -5969,6 +6677,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": null,
           "total_spent": null,
           "first_purchase_at": null,
@@ -5994,7 +6703,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 0
       }
@@ -6023,6 +6733,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": null,
           "total_spent": null,
           "first_purchase_at": null,
@@ -6048,7 +6759,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 0
       }
@@ -6087,6 +6799,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": null,
           "total_spent": null,
           "first_purchase_at": null,
@@ -6112,7 +6825,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 0
       }
@@ -6151,6 +6865,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": null,
           "total_spent": null,
           "first_purchase_at": null,
@@ -6176,7 +6891,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 0
       }
@@ -6215,6 +6931,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": null,
           "total_spent": null,
           "first_purchase_at": null,
@@ -6240,7 +6957,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 0
       }
@@ -6279,6 +6997,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": null,
           "total_spent": null,
           "first_purchase_at": null,
@@ -6304,7 +7023,208 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
+        },
+        "as_of": 0
+      }
+    },
+    "entry_checkpoint_settings": {
+      "app_user_id": "compatibility-user",
+      "evaluated_at": 1717200000,
+      "device": {
+        "app_version": "1.0.0",
+        "platform": "ios",
+        "platform_version": [
+          26,
+          0,
+          0
+        ],
+        "sdk_version": "10.0.0",
+        "locale": null
+      },
+      "store_country": null,
+      "entry_checkpoint_identifier": "settings",
+      "attributes": {},
+      "customer_info": {
+        "request_date": "2024-06-01T00:00:00+00:00",
+        "subscriber": {
+          "first_seen": "1970-01-01T00:00:01Z",
+          "original_app_user_id": "compatibility-user",
+          "original_application_version": "1.0",
+          "subscriptions": {},
+          "non_subscriptions": {},
+          "entitlements": {}
+        }
+      },
+      "subscriber_dimensions": {
+        "dimensions": {
+          "country": null,
+          "sdk_flavor": null,
+          "app_config_public_id": null,
+          "last_seen_at": null,
+          "subscription_status": null,
+          "status_subscription_is_trial": false,
+          "total_renewals": null,
+          "total_spent": null,
+          "first_purchase_at": null,
+          "most_recent_purchase_at": null,
+          "most_recent_renewal_at": null,
+          "latest_expiration_at": null,
+          "trial_start_at": null,
+          "trial_end_at": null,
+          "subscription_opt_out_at": null,
+          "trial_opt_out_at": null,
+          "latest_product_identifier": null,
+          "latest_offer": null,
+          "latest_store": null,
+          "is_rc_promo": false,
+          "latest_ownership_type": null,
+          "latest_purchased_offering": null,
+          "price_experiment_id": null,
+          "price_experiment_variant": null,
+          "latest_auto_renew_intent": false,
+          "latest_offer_type": null,
+          "latest_store_country": null,
+          "total_ad_impressions": null,
+          "total_ad_revenue": null,
+          "total_rewarded_ad_completions": null,
+          "last_ad_impression_at": null,
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
+        },
+        "as_of": 0
+      }
+    },
+    "entry_checkpoint_profile": {
+      "app_user_id": "compatibility-user",
+      "evaluated_at": 1717200000,
+      "device": {
+        "app_version": "1.0.0",
+        "platform": "ios",
+        "platform_version": [
+          26,
+          0,
+          0
+        ],
+        "sdk_version": "10.0.0",
+        "locale": null
+      },
+      "store_country": null,
+      "entry_checkpoint_identifier": "profile",
+      "attributes": {},
+      "customer_info": {
+        "request_date": "2024-06-01T00:00:00+00:00",
+        "subscriber": {
+          "first_seen": "1970-01-01T00:00:01Z",
+          "original_app_user_id": "compatibility-user",
+          "original_application_version": "1.0",
+          "subscriptions": {},
+          "non_subscriptions": {},
+          "entitlements": {}
+        }
+      },
+      "subscriber_dimensions": {
+        "dimensions": {
+          "country": null,
+          "sdk_flavor": null,
+          "app_config_public_id": null,
+          "last_seen_at": null,
+          "subscription_status": null,
+          "status_subscription_is_trial": false,
+          "total_renewals": null,
+          "total_spent": null,
+          "first_purchase_at": null,
+          "most_recent_purchase_at": null,
+          "most_recent_renewal_at": null,
+          "latest_expiration_at": null,
+          "trial_start_at": null,
+          "trial_end_at": null,
+          "subscription_opt_out_at": null,
+          "trial_opt_out_at": null,
+          "latest_product_identifier": null,
+          "latest_offer": null,
+          "latest_store": null,
+          "is_rc_promo": false,
+          "latest_ownership_type": null,
+          "latest_purchased_offering": null,
+          "price_experiment_id": null,
+          "price_experiment_variant": null,
+          "latest_auto_renew_intent": false,
+          "latest_offer_type": null,
+          "latest_store_country": null,
+          "total_ad_impressions": null,
+          "total_ad_revenue": null,
+          "total_rewarded_ad_completions": null,
+          "last_ad_impression_at": null,
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
+        },
+        "as_of": 0
+      }
+    },
+    "entry_checkpoint_absent": {
+      "app_user_id": "compatibility-user",
+      "evaluated_at": 1717200000,
+      "device": {
+        "app_version": "1.0.0",
+        "platform": "ios",
+        "platform_version": [
+          26,
+          0,
+          0
+        ],
+        "sdk_version": "10.0.0",
+        "locale": null
+      },
+      "store_country": null,
+      "attributes": {},
+      "customer_info": {
+        "request_date": "2024-06-01T00:00:00+00:00",
+        "subscriber": {
+          "first_seen": "1970-01-01T00:00:01Z",
+          "original_app_user_id": "compatibility-user",
+          "original_application_version": "1.0",
+          "subscriptions": {},
+          "non_subscriptions": {},
+          "entitlements": {}
+        }
+      },
+      "subscriber_dimensions": {
+        "dimensions": {
+          "country": null,
+          "sdk_flavor": null,
+          "app_config_public_id": null,
+          "last_seen_at": null,
+          "subscription_status": null,
+          "status_subscription_is_trial": false,
+          "total_renewals": null,
+          "total_spent": null,
+          "first_purchase_at": null,
+          "most_recent_purchase_at": null,
+          "most_recent_renewal_at": null,
+          "latest_expiration_at": null,
+          "trial_start_at": null,
+          "trial_end_at": null,
+          "subscription_opt_out_at": null,
+          "trial_opt_out_at": null,
+          "latest_product_identifier": null,
+          "latest_offer": null,
+          "latest_store": null,
+          "is_rc_promo": false,
+          "latest_ownership_type": null,
+          "latest_purchased_offering": null,
+          "price_experiment_id": null,
+          "price_experiment_variant": null,
+          "latest_auto_renew_intent": false,
+          "latest_offer_type": null,
+          "latest_store_country": null,
+          "total_ad_impressions": null,
+          "total_ad_revenue": null,
+          "total_rewarded_ad_completions": null,
+          "last_ad_impression_at": null,
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 0
       }
@@ -6343,6 +7263,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": null,
           "total_spent": null,
           "first_purchase_at": null,
@@ -6368,7 +7289,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 0
       }
@@ -6407,6 +7329,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": null,
           "total_spent": null,
           "first_purchase_at": null,
@@ -6432,7 +7355,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 0
       }
@@ -6471,6 +7395,7 @@
           "app_config_public_id": null,
           "last_seen_at": null,
           "subscription_status": null,
+          "status_subscription_is_trial": false,
           "total_renewals": null,
           "total_spent": null,
           "first_purchase_at": null,
@@ -6496,7 +7421,8 @@
           "total_ad_revenue": null,
           "total_rewarded_ad_completions": null,
           "last_ad_impression_at": null,
-          "last_rewarded_ad_completion_at": null
+          "last_rewarded_ad_completion_at": null,
+          "latest_subscription_group": null
         },
         "as_of": 0
       }

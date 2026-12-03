@@ -9,6 +9,8 @@
     "entryCheckpointId",
     "firstPurchaseAt",
     "firstSeenAt",
+    "hasMadeNonSubscriptionPurchase",
+    "hasMadeSandboxPurchase",
     "isRcPromo",
     "lastSeenAppConfigId",
     "latestAutoRenewIntent",
@@ -19,6 +21,7 @@
     "latestProduct",
     "latestPurchasedOffering",
     "latestStore",
+    "latestSubscriptionGroup",
     "locale",
     "mostRecentPurchaseAt",
     "mostRecentRenewalAt",
@@ -42,6 +45,8 @@
     "conditions/entry_checkpoint_id.json",
     "conditions/first_purchase_at.json",
     "conditions/first_seen_at.json",
+    "conditions/has_made_non_subscription_purchase.json",
+    "conditions/has_made_sandbox_purchase.json",
     "conditions/is_rc_promo.json",
     "conditions/last_seen_app_config_id.json",
     "conditions/latest_auto_renew_intent.json",
@@ -52,6 +57,7 @@
     "conditions/latest_product.json",
     "conditions/latest_purchased_offering.json",
     "conditions/latest_store.json",
+    "conditions/latest_subscription_group.json",
     "conditions/locale.json",
     "conditions/most_recent_purchase_at.json",
     "conditions/most_recent_renewal_at.json",
@@ -1700,6 +1706,42 @@
       "errors": []
     },
     {
+      "field": "latestSubscriptionGroup",
+      "operator": "is",
+      "status": "covered",
+      "errors": []
+    },
+    {
+      "field": "latestSubscriptionGroup",
+      "operator": "isNot",
+      "status": "covered",
+      "errors": []
+    },
+    {
+      "field": "latestSubscriptionGroup",
+      "operator": "isAnyOf",
+      "status": "covered",
+      "errors": []
+    },
+    {
+      "field": "latestSubscriptionGroup",
+      "operator": "isNotAnyOf",
+      "status": "covered",
+      "errors": []
+    },
+    {
+      "field": "latestSubscriptionGroup",
+      "operator": "isEmpty",
+      "status": "covered",
+      "errors": []
+    },
+    {
+      "field": "latestSubscriptionGroup",
+      "operator": "isNotEmpty",
+      "status": "covered",
+      "errors": []
+    },
+    {
       "field": "latestOffer",
       "operator": "is",
       "status": "covered",
@@ -2362,13 +2404,13 @@
     {
       "field": "hasMadeSandboxPurchase",
       "operator": "is",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "hasMadeSandboxPurchase",
       "operator": "isNot",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
@@ -2428,13 +2470,13 @@
     {
       "field": "hasMadeNonSubscriptionPurchase",
       "operator": "is",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
       "field": "hasMadeNonSubscriptionPurchase",
       "operator": "isNot",
-      "status": "unverified",
+      "status": "covered",
       "errors": []
     },
     {
@@ -2877,6 +2919,42 @@
     },
     {
       "field": "lastSeenAppConfigId",
+      "operator": "isNotEmpty",
+      "status": "covered",
+      "errors": []
+    },
+    {
+      "field": "entryCheckpointId",
+      "operator": "is",
+      "status": "covered",
+      "errors": []
+    },
+    {
+      "field": "entryCheckpointId",
+      "operator": "isNot",
+      "status": "covered",
+      "errors": []
+    },
+    {
+      "field": "entryCheckpointId",
+      "operator": "isAnyOf",
+      "status": "covered",
+      "errors": []
+    },
+    {
+      "field": "entryCheckpointId",
+      "operator": "isNotAnyOf",
+      "status": "covered",
+      "errors": []
+    },
+    {
+      "field": "entryCheckpointId",
+      "operator": "isEmpty",
+      "status": "covered",
+      "errors": []
+    },
+    {
+      "field": "entryCheckpointId",
       "operator": "isNotEmpty",
       "status": "covered",
       "errors": []

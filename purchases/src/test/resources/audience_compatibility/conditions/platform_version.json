@@ -7,7 +7,8 @@
       "operator": "is",
       "profile": "ios_device",
       "predicate": "{\"==\": [{\"var\": \"platform_version\"}, \"Version 17.5.1 (Build 21F90)\"]}",
-      "expected": true
+      "expected": true,
+      "expected_ios": false
     },
     {
       "id": "platformVersion/is/Version 17.5.1 (Build 21F90)/android_device",
@@ -47,7 +48,8 @@
       "operator": "is",
       "profile": "missing_platform_headers",
       "predicate": "{\"==\": [{\"var\": \"platform_version\"}, \"17.5.1\"]}",
-      "expected": false
+      "expected": false,
+      "expected_ios": true
     },
     {
       "id": "platformVersion/is/35/ios_device",
@@ -79,7 +81,8 @@
       "operator": "isNot",
       "profile": "ios_device",
       "predicate": "{\"!=\": [{\"var\": [\"platform_version\", null]}, \"Version 17.5.1 (Build 21F90)\"]}",
-      "expected": false
+      "expected": false,
+      "expected_ios": true
     },
     {
       "id": "platformVersion/isNot/Version 17.5.1 (Build 21F90)/android_device",
@@ -119,7 +122,8 @@
       "operator": "isNot",
       "profile": "missing_platform_headers",
       "predicate": "{\"!=\": [{\"var\": [\"platform_version\", null]}, \"17.5.1\"]}",
-      "expected": true
+      "expected": true,
+      "expected_ios": false
     },
     {
       "id": "platformVersion/isNot/35/ios_device",
@@ -151,7 +155,8 @@
       "operator": "contains",
       "profile": "ios_device",
       "predicate": "{\"in\": [{\"rc.lower\": \"Version 17.5.1 (Build 21F90)\"}, {\"rc.lower\": {\"if\": [{\"==\": [{\"var\": [\"platform_version\", null]}, null]}, \"\", {\"var\": [\"platform_version\", null]}]}}]}",
-      "expected": true
+      "expected": true,
+      "expected_ios": false
     },
     {
       "id": "platformVersion/contains/Version 17.5.1 (Build 21F90)/android_device",
@@ -191,7 +196,8 @@
       "operator": "contains",
       "profile": "missing_platform_headers",
       "predicate": "{\"in\": [{\"rc.lower\": \"17.5.1\"}, {\"rc.lower\": {\"if\": [{\"==\": [{\"var\": [\"platform_version\", null]}, null]}, \"\", {\"var\": [\"platform_version\", null]}]}}]}",
-      "expected": false
+      "expected": false,
+      "expected_ios": true
     },
     {
       "id": "platformVersion/contains/35/ios_device",
@@ -223,7 +229,8 @@
       "operator": "doesNotContain",
       "profile": "ios_device",
       "predicate": "{\"or\": [{\"==\": [{\"var\": [\"platform_version\", null]}, null]}, {\"!\": [{\"in\": [{\"rc.lower\": \"Version 17.5.1 (Build 21F90)\"}, {\"rc.lower\": {\"if\": [{\"==\": [{\"var\": [\"platform_version\", null]}, null]}, \"\", {\"var\": [\"platform_version\", null]}]}}]}]}]}",
-      "expected": false
+      "expected": false,
+      "expected_ios": true
     },
     {
       "id": "platformVersion/doesNotContain/Version 17.5.1 (Build 21F90)/android_device",
@@ -263,7 +270,8 @@
       "operator": "doesNotContain",
       "profile": "missing_platform_headers",
       "predicate": "{\"or\": [{\"==\": [{\"var\": [\"platform_version\", null]}, null]}, {\"!\": [{\"in\": [{\"rc.lower\": \"17.5.1\"}, {\"rc.lower\": {\"if\": [{\"==\": [{\"var\": [\"platform_version\", null]}, null]}, \"\", {\"var\": [\"platform_version\", null]}]}}]}]}]}",
-      "expected": true
+      "expected": true,
+      "expected_ios": false
     },
     {
       "id": "platformVersion/doesNotContain/35/ios_device",
@@ -311,7 +319,8 @@
       "operator": "isEmpty",
       "profile": "missing_platform_headers",
       "predicate": "{\"==\": [{\"var\": [\"platform_version\", null]}, null]}",
-      "expected": true
+      "expected": true,
+      "expected_ios": false
     },
     {
       "id": "platformVersion/isNotEmpty//ios_device",
@@ -335,7 +344,8 @@
       "operator": "isNotEmpty",
       "profile": "missing_platform_headers",
       "predicate": "{\"!=\": [{\"var\": [\"platform_version\", null]}, null]}",
-      "expected": false
+      "expected": false,
+      "expected_ios": true
     }
   ]
 }
