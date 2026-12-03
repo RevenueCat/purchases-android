@@ -37,6 +37,9 @@ changelog_path = './CHANGELOG.md'
 sentry_org_slug = 'revenuecat'
 sentry_project_slug = 'purchases-android'
 sdk_size_analysis_apk_output_dir = File.expand_path('../test-apps/sdksizetesting/app/build/outputs/apk/release', __dir__)
+purchase_tester_package_name = 'com.revenuecat.purchases_sample'
+paywall_tester_package_name = 'com.revenuecat.paywall_tester'
+rct_tester_package_name = 'com.revenuecat.rcttester'
 
 default_platform(:android)
 
@@ -419,9 +422,8 @@ platform :android do
     gradle_properties_prefix = options[:gradle_properties_prefix] || UI.user_error!('Missing gradle_properties_prefix')
     extra_properties = options[:extra_properties] || {}
 
-    # Play rejects a version code below one it already has, and these apps were uploaded with the public
-    # CircleCI project's build numbers, which reached 435153.
-    build_number = (Integer(ENV['CIRCLE_BUILD_NUM'] || UI.user_error!('Could not find CircleCI build number.')) + 500_000).to_s
+    # Bundles that are uploaded to Google Play get their version code from build_and_publish_tester.
+    build_number = (options[:version_code] || ENV['CIRCLE_BUILD_NUM'] || UI.user_error!('Could not find CircleCI build number.')).to_s
     version_name = current_version_number
     ENV["ORG_GRADLE_PROJECT_releaseKeyAlias"] = ENV["#{env_prefix}_RELEASE_KEY_ALIAS"] || UI.user_error!("Release key alias not found for #{build_task}")
     ENV["ORG_GRADLE_PROJECT_releaseKeyPassword"] = ENV["#{env_prefix}_RELEASE_KEY_PASSWORD"] || UI.user_error!("Release key password not found for #{build_task}")
@@ -438,10 +440,46 @@ platform :android do
     )
   end
 
+  private_lane :next_play_version_code do |options|
+    package_name = options[:package_name] || UI.user_error!('Missing package_name')
+    json_key_data = ENV['PUBLISH_SERVICE_ACCOUNT_JSON_KEY_DATA'] || UI.user_error!("Missing JSON key data to read the version codes of #{package_name}.")
+    version_codes = %w[internal alpha beta production].flat_map do |track|
+      google_play_track_version_codes(package_name: package_name, track: track, json_key_data: json_key_data)
+    end
+    UI.user_error!("No version codes found in Google Play for #{package_name}") if version_codes.empty?
+    version_codes.max + 1
+  end
+
+  # The version code is part of the bundle, so if another job uploads a build while this one is building,
+  # the bundle has to be built again with a new version code before it can be uploaded.
+  private_lane :build_and_publish_tester do |options|
+    package_name = options[:package_name] || UI.user_error!('Missing package_name')
+    track = options[:track] || UI.user_error!("Missing track parameter. Provide one of 'production', 'beta', 'alpha', or 'internal'")
+    aab_path = options[:aab_path] || UI.user_error!('Missing aab_path')
+    build_lane = options[:build_lane] || UI.user_error!('Missing build_lane')
+    max_attempts = 3
+
+    published = false
+    max_attempts.times do |attempt|
+      version_code = next_play_version_code(package_name: package_name)
+      send(build_lane, version_code: version_code)
+      latest_next_version_code = next_play_version_code(package_name: package_name)
+      if latest_next_version_code != version_code
+        UI.important("Version code #{version_code} of #{package_name} was taken while building (attempt #{attempt + 1} of #{max_attempts}).")
+        next
+      end
+      publish_to_track(package_name: package_name, track: track, aab_path: aab_path)
+      published = true
+      break
+    end
+    UI.user_error!("Could not publish #{package_name}: its version code was taken on each of the #{max_attempts} attempts.") unless published
+  end
+
   desc "Build purchase tester app bundle"
-  lane :build_purchase_tester_bundle do
+  lane :build_purchase_tester_bundle do |options|
     build_bundle(
       build_task: 'examples:purchase-tester:bundle',
+      version_code: options[:version_code],
       env_prefix: 'PURCHASE_TESTER',
       extra_properties: {
         purchaseTesterSupportedStores: 'google'
@@ -451,9 +489,10 @@ platform :android do
   end
 
   desc "Build paywall tester app bundle"
-  lane :build_paywall_tester_bundle do
+  lane :build_paywall_tester_bundle do |options|
     build_bundle(
       build_task: 'examples:paywall-tester:bundle',
+      version_code: options[:version_code],
       env_prefix: 'PAYWALL_TESTER',
       gradle_properties_prefix: 'paywallTester',
       extra_properties: {
@@ -466,18 +505,23 @@ platform :android do
   end
 
   desc "Build RCT tester app bundle"
-  lane :build_rct_tester_bundle do
+  lane :build_rct_tester_bundle do |options|
     build_bundle(
       build_task: 'examples:rcttester:bundle',
+      version_code: options[:version_code],
       env_prefix: 'RCT_TESTER',
       gradle_properties_prefix: 'rcTester'
     )
   end
 
-  desc "Publish RCT tester to the specified track on Google Play"
-  lane :publish_rct_tester do |options|
-    options[:package_name] = 'com.revenuecat.rcttester'
-    publish_to_track(options)
+  desc "Build RCT tester and publish it to the specified track on Google Play"
+  lane :build_and_publish_rct_tester do |options|
+    build_and_publish_tester(
+      package_name: rct_tester_package_name,
+      track: options[:track],
+      aab_path: 'examples/rcttester/build/outputs/bundle/release/rcttester-release.aab',
+      build_lane: :build_rct_tester_bundle
+    )
   end
 
   desc "Run backend integration tests"
@@ -632,17 +676,24 @@ platform :android do
     )
   end
 
-  desc "Publish purchase tester to test track in Play Console"
-  lane :publish_purchase_tester do |options|
-    options[:package_name] = 'com.revenuecat.purchases_sample'
-    options[:track] = 'alpha'
-    publish_to_track(options)
+  desc "Build purchase tester and publish it to the test track in Play Console"
+  lane :build_and_publish_purchase_tester do
+    build_and_publish_tester(
+      package_name: purchase_tester_package_name,
+      track: 'alpha',
+      aab_path: 'examples/purchase-tester/build/outputs/bundle/release/purchase-tester-release.aab',
+      build_lane: :build_purchase_tester_bundle
+    )
   end
-  
-  desc "Publish paywall tester to the specified track on Google Play"
-  lane :publish_paywall_tester do |options|
-    options[:package_name] = 'com.revenuecat.paywall_tester'
-    publish_to_track(options)
+
+  desc "Build paywall tester and publish it to the specified track on Google Play"
+  lane :build_and_publish_paywall_tester do |options|
+    build_and_publish_tester(
+      package_name: paywall_tester_package_name,
+      track: options[:track],
+      aab_path: 'examples/paywall-tester/build/outputs/bundle/release/paywall-tester-release.aab',
+      build_lane: :build_paywall_tester_bundle
+    )
   end
 
   desc "Builds a Magic Weather Compose APK"
