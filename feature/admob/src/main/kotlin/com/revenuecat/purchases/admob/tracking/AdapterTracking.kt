@@ -10,6 +10,7 @@ import com.revenuecat.purchases.ads.events.types.AdFailedToLoadData
 import com.revenuecat.purchases.ads.events.types.AdLoadedData
 import com.revenuecat.purchases.ads.events.types.AdOpenedData
 import com.revenuecat.purchases.ads.events.types.AdRevenueData
+import com.revenuecat.purchases.ads.events.types.AdRewardEarnedUnverifiedData
 
 /**
  * Adapter-internal wrappers around the public [AdTracker] `trackAd*` API that stamp
@@ -31,3 +32,6 @@ internal fun AdTracker.trackFromAdapter(data: AdRevenueData) =
 
 internal fun AdTracker.trackFromAdapter(data: AdFailedToLoadData) =
     trackAdFailedToLoad(data, AdCaptureMethod.ANDROID_ADMOB_LEGACY_ADAPTER)
+
+internal fun AdTracker.trackFromAdapter(data: AdRewardEarnedUnverifiedData) =
+    trackAdRewardEarnedUnverified(data, AdCaptureMethod.ANDROID_ADMOB_LEGACY_ADAPTER)

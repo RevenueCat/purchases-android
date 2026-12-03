@@ -6,6 +6,10 @@ import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.nativead.NativeAdOptions
 import com.revenuecat.purchases.Purchases
+import com.revenuecat.purchases.admob.checkpoints.AdMobInterstitialPresenter
+import com.revenuecat.purchases.admob.checkpoints.AdMobPresenter
+import com.revenuecat.purchases.admob.checkpoints.AdMobRewardedInterstitialPresenter
+import com.revenuecat.purchases.admob.checkpoints.AdMobRewardedPresenter
 import com.revenuecat.purchases.admob.forNativeAdWithTracking
 import com.revenuecat.purchases.admob.loadAndTrackAd
 import com.revenuecat.purchases.admob.loadAndTrackAppOpenAd
@@ -13,9 +17,19 @@ import com.revenuecat.purchases.admob.loadAndTrackBannerAd
 import com.revenuecat.purchases.admob.loadAndTrackInterstitialAd
 import com.revenuecat.purchases.admob.loadAndTrackRewardedAd
 import com.revenuecat.purchases.admob.loadAndTrackRewardedInterstitialAd
+import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter
 
 @Suppress("unused", "UNUSED_VARIABLE")
 private class AdMobAPI {
+
+    @OptIn(InviteOnlyCheckpointsAPI::class)
+    fun checkCheckpointPresenters() {
+        val presenter: AdPresenter = AdMobPresenter()
+        val interstitialPresenter: AdPresenter = AdMobInterstitialPresenter()
+        val rewardedPresenter: AdPresenter = AdMobRewardedPresenter()
+        val rewardedInterstitialPresenter: AdPresenter = AdMobRewardedInterstitialPresenter()
+    }
 
     fun check(
         context: Context,
