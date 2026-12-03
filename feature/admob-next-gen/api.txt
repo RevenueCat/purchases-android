@@ -101,3 +101,14 @@ package com.revenuecat.purchases.admob.nextgen {
 
 }
 
+package com.revenuecat.purchases.admob.nextgen.checkpoints {
+
+  public final class AdMobPresentersKt {
+    method @KotlinOnly @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI @kotlin.jvm.JvmSynthetic public static com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter AdMobInterstitialPresenter();
+    method @KotlinOnly @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI @kotlin.jvm.JvmSynthetic public static com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter AdMobPresenter();
+    method @KotlinOnly @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI @kotlin.jvm.JvmSynthetic public static com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter AdMobRewardedInterstitialPresenter();
+    method @KotlinOnly @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI @kotlin.jvm.JvmSynthetic public static com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter AdMobRewardedPresenter();
+  }
+
+}
+

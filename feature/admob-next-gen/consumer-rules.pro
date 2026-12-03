@@ -4,3 +4,8 @@
 -keep class com.revenuecat.purchases.admob.nextgen.rewardverification.RewardVerificationService {
     <init>();
 }
+
+# The checkpoint presenters implement AdPresenter from purchases-ui, which this adapter does not bring in.
+-dontwarn com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter
+-dontwarn com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter$*
+-dontwarn com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
