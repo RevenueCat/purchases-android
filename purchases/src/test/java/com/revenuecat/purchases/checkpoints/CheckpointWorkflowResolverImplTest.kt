@@ -16,6 +16,8 @@ import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.PurchasesException
 import com.revenuecat.purchases.UiConfig
+import com.revenuecat.purchases.ads.events.types.AdFormat
+import com.revenuecat.purchases.ads.events.types.AdMediatorName
 import com.revenuecat.purchases.common.audiences.Audience
 import com.revenuecat.purchases.common.audiences.AudiencesConfigProvider
 import com.revenuecat.purchases.common.checkpoints.CheckpointResponse
@@ -949,6 +951,187 @@ class CheckpointWorkflowResolverImplTest {
             throw IllegalStateException("no dimensions")
     }
 
+    @Test
+    fun `ad checkpoint resolves MatchedAd from the ad step's params`() = runTest {
+        coEvery { mockWorkflowManager.getWorkflowBody("wf1234") } returns workflow("wf1234", adStep())
+
+        val resolution = resolve() as CheckpointResolution.MatchedAd
+
+        assertThat(resolution.adIdentifier).isEqualTo("ca-app-pub-1/2")
+        assertThat(resolution.mediator).isEqualTo(AdMediatorName.AD_MOB)
+        assertThat(resolution.adFormat).isEqualTo(AdFormat.REWARDED)
+        assertThat(resolution.rewardVerificationEnabled).isTrue()
+        assertThat(resolution.checkpointRuleId).isEqualTo("rule_wf1234")
+        assertThat(offeringsFetched).isZero()
+    }
+
+    @Test
+    fun `ad step mediator is matched to the known mediator whatever its case`() = runTest {
+        listOf("admob", "AdMob", "ADMOB").forEach { mediator ->
+            coEvery { mockWorkflowManager.getWorkflowBody("wf1234") } returns
+                workflow("wf1234", adStep(mediator = mediator))
+
+            assertThat((resolve() as CheckpointResolution.MatchedAd).mediator)
+                .describedAs(mediator)
+                .isEqualTo(AdMediatorName.AD_MOB)
+        }
+    }
+
+    @Test
+    fun `ad step with a mediator checkpoints do not know passes it through untouched`() = runTest {
+        coEvery { mockWorkflowManager.getWorkflowBody("wf1234") } returns
+            workflow("wf1234", adStep(mediator = "applovin"))
+
+        assertThat((resolve() as CheckpointResolution.MatchedAd).mediator)
+            .isEqualTo(AdMediatorName.fromString("applovin"))
+    }
+
+    @Test
+    fun `ad step with a format the SDK does not know passes it through untouched`() = runTest {
+        coEvery { mockWorkflowManager.getWorkflowBody("wf1234") } returns
+            workflow("wf1234", adStep(adFormat = "holographic"))
+
+        assertThat((resolve() as CheckpointResolution.MatchedAd).adFormat)
+            .isEqualTo(AdFormat.fromString("holographic"))
+    }
+
+    @Test
+    fun `ad step reward verification is off only when it is none`() = runTest {
+        val expectations = mapOf<JsonElement?, Boolean>(
+            null to true,
+            JsonPrimitive("server_side") to true,
+            JsonPrimitive("something_new") to true,
+            JsonPrimitive(42) to true,
+            JsonPrimitive("none") to false,
+        )
+
+        expectations.forEach { (rewardVerification, expected) ->
+            coEvery { mockWorkflowManager.getWorkflowBody("wf1234") } returns
+                workflow("wf1234", adStep(rewardVerification = rewardVerification))
+
+            assertThat((resolve() as CheckpointResolution.MatchedAd).rewardVerificationEnabled)
+                .describedAs(rewardVerification.toString())
+                .isEqualTo(expected)
+        }
+    }
+
+    @Test
+    fun `ad step ancillary params do not prevent resolution`() = runTest {
+        val step = adStep().let { it.copy(paramValues = it.paramValues + ("placement" to JsonPrimitive("home"))) }
+        coEvery { mockWorkflowManager.getWorkflowBody("wf1234") } returns workflow("wf1234", step)
+
+        assertThat(resolve()).isInstanceOf(CheckpointResolution.MatchedAd::class.java)
+    }
+
+    @Test
+    fun `unsupported ad workflow shapes do not fall through to a later rule`() = runTest {
+        val screenStep = WorkflowStep("screen-step", "screen", screenId = "screen-id")
+        val invalidWorkflows = listOf(
+            workflow("multiple-ad-steps", adStep(), adStep().copy(id = "second-ad-step")),
+            workflow("mixed-ad-and-ui", adStep(), screenStep),
+            workflow("mixed-ui-and-ad", screenStep, adStep()),
+            workflow("mixed-ad-and-offering", adStep(), offeringStep("default")),
+            workflow("ad-without-identifier", adStep().without("ad_identifier")),
+            workflow("ad-without-mediator", adStep().without("mediator")),
+            workflow("ad-without-format", adStep().without("ad_format")),
+            workflow("ad-with-empty-identifier", adStep(adIdentifier = "")),
+            workflow("ad-with-empty-mediator", adStep(mediator = "")),
+            workflow("ad-with-empty-format", adStep(adFormat = "")),
+            workflow("ad-with-non-string-identifier", adStep().with("ad_identifier", JsonPrimitive(42))),
+            workflow("ad-with-non-string-mediator", adStep().with("mediator", JsonPrimitive(42))),
+            workflow("ad-with-non-string-format", adStep().with("ad_format", JsonNull)),
+        )
+        configureRules(rule("wf-invalid"), rule("wf1234"))
+
+        invalidWorkflows.forEach { invalidWorkflow ->
+            coEvery { mockWorkflowManager.getWorkflowBody("wf-invalid") } returns invalidWorkflow
+
+            assertThat(noActionReason(resolve()))
+                .describedAs(invalidWorkflow.displayName)
+                .isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+        }
+        coVerify(exactly = 0) { mockWorkflowManager.getWorkflowBody("wf1234") }
+    }
+
+    @Test
+    fun `ad step tracks step started then completed sharing the resolution trace id`() = runTest {
+        coEvery { mockWorkflowManager.getWorkflowBody("wf1234") } returns workflow("wf1234", adStep())
+
+        val resolution = resolve() as CheckpointResolution.MatchedAd
+
+        assertThat(trackedEvents).hasSize(2)
+        val started = trackedEvents[0] as WorkflowEvent.StepStarted
+        val completed = trackedEvents[1] as WorkflowEvent.StepCompleted
+        assertThat(started.workflowId).isEqualTo("wf1234")
+        assertThat(started.stepId).isEqualTo("ad-step")
+        assertThat(started.entryReason).isEqualTo("start")
+        assertThat(started.isFirstStep).isTrue()
+        assertThat(started.isLastStep).isTrue()
+        assertThat(completed.stepId).isEqualTo(started.stepId)
+        assertThat(completed.toStepId).isNull()
+        assertThat(started.traceId).isEqualTo(resolution.traceId)
+        assertThat(completed.traceId).isEqualTo(resolution.traceId)
+    }
+
+    @Test
+    fun `ad step events carry the blob ref, experiment data and fallback step id`() = runTest {
+        coEvery { mockWorkflowManager.workflowBlobRef("wf1234") } returns "blob-ref-1"
+        val step = adStep().copy(metadata = experimentOfferingStep().metadata)
+        coEvery { mockWorkflowManager.getWorkflowBody("wf1234") } returns workflow("wf1234", step)
+
+        resolve()
+
+        val expectedExperiment = WorkflowEvent.ExperimentData(experimentId = "exp_abc", experimentVariant = "b")
+        val started = trackedEvents[0] as WorkflowEvent.StepStarted
+        val completed = trackedEvents[1] as WorkflowEvent.StepCompleted
+        assertThat(started.workflowBlobRef).isEqualTo("blob-ref-1")
+        assertThat(started.experiment).isEqualTo(expectedExperiment)
+        assertThat(started.fallbackOriginalStepId).isEqualTo("paywall_a")
+        assertThat(completed.workflowBlobRef).isEqualTo("blob-ref-1")
+        assertThat(completed.experiment).isEqualTo(expectedExperiment)
+        assertThat(completed.fallbackOriginalStepId).isEqualTo("paywall_a")
+    }
+
+    @Test
+    fun `ad step that cannot be served tracks started but not completed`() = runTest {
+        coEvery { mockWorkflowManager.getWorkflowBody("wf1234") } returns
+            workflow("wf1234", adStep().without("ad_identifier"))
+
+        val resolution = resolve() as CheckpointResolution.NoAction
+
+        val started = trackedEvents.single() as WorkflowEvent.StepStarted
+        assertThat(resolution.traceId).isEqualTo(started.traceId)
+    }
+
+    @Test
+    fun `ad step mixed with other steps tracks no step events`() = runTest {
+        coEvery { mockWorkflowManager.getWorkflowBody("wf1234") } returns
+            workflow("wf1234", adStep(), adStep().copy(id = "second-ad-step"))
+
+        resolve()
+
+        assertThat(trackedEvents).isEmpty()
+    }
+
+    @Test
+    fun `ad step events of a stale attempt are discarded so only the retried answer is tracked`() = runTest {
+        var generation = 0
+        configureRulesReadAt { generation }
+        // The first attempt's config generation moves while it is resolving; the retry is stable.
+        coEvery { mockWorkflowManager.getWorkflowBody("wf1234") } answers {
+            if (generation == 0) generation++
+            workflow("wf1234", adStep())
+        }
+
+        val resolution = resolve() as CheckpointResolution.MatchedAd
+
+        assertThat(trackedEvents.map { it::class }).containsExactly(
+            WorkflowEvent.StepStarted::class,
+            WorkflowEvent.StepCompleted::class,
+        )
+        assertThat(trackedEvents.map { (it as WorkflowEvent).traceId }).containsOnly(resolution.traceId)
+    }
+
     private fun rule(workflowId: String) = CheckpointRule(
         id = "rule_$workflowId",
         audienceId = "aud_$workflowId",
@@ -1142,4 +1325,25 @@ class CheckpointWorkflowResolverImplTest {
 
     private fun offeringParams(identifier: JsonElement) =
         mapOf("offering" to JsonObject(mapOf("identifier" to identifier)))
+
+    private fun adStep(
+        adIdentifier: String = "ca-app-pub-1/2",
+        mediator: String = "admob",
+        adFormat: String = "rewarded",
+        rewardVerification: JsonElement? = null,
+    ): WorkflowStep = WorkflowStep(
+        id = "ad-step",
+        type = "ad",
+        paramValues = buildMap {
+            put("ad_identifier", JsonPrimitive(adIdentifier))
+            put("mediator", JsonPrimitive(mediator))
+            put("ad_format", JsonPrimitive(adFormat))
+            rewardVerification?.let { put("reward_verification", it) }
+        },
+    )
+
+    private fun WorkflowStep.without(param: String): WorkflowStep = copy(paramValues = paramValues - param)
+
+    private fun WorkflowStep.with(param: String, value: JsonElement): WorkflowStep =
+        copy(paramValues = paramValues + (param to value))
 }

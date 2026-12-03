@@ -88,6 +88,15 @@ internal fun CheckpointResolution.toCheckpointEvent(identifier: String, timestam
             traceId = traceId,
             timestamp = timestamp,
         )
+        // An ad is handed to the app's registered presenter rather than presented by RevenueCat UI.
+        is CheckpointResolution.MatchedAd -> CheckpointEvent(
+            identifier = identifier,
+            checkpointType = CheckpointType.CUSTOM,
+            result = CheckpointHitResult.RETURN_DATA,
+            checkpointRuleId = checkpointRuleId,
+            traceId = traceId,
+            timestamp = timestamp,
+        )
         // A NoAction carries no rule id by construction: CONFIGURATION_UNAVAILABLE is about this SDK's state
         // rather than about the rule that matched.
         is CheckpointResolution.NoAction -> CheckpointEvent(

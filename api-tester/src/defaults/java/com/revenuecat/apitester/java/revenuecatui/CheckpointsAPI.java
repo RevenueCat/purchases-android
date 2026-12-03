@@ -10,6 +10,7 @@ import com.revenuecat.purchases.Purchases;
 import com.revenuecat.purchases.PurchasesError;
 import com.revenuecat.purchases.models.StoreProduct;
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue;
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter;
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointPassedCallback;
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointResult;
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointParams;
@@ -90,6 +91,21 @@ final class CheckpointsAPI {
         CheckpointsExtensionsKt.setPaywallPresenter(purchases, presenter);
         CheckpointsExtensionsKt.setPaywallPresenter(purchases, null);
         PaywallPresenter current = CheckpointsExtensionsKt.getPaywallPresenter(purchases);
+    }
+
+    @OptIn(markerClass = InviteOnlyCheckpointsAPI.class)
+    static void checkAdPresenter(Purchases purchases, PurchasesError error) {
+        AdPresenter presenter = (AdPresenter.Params params, AdPresenter.Completion completion) -> {
+            String checkpointIdentifier = params.getCheckpointIdentifier();
+            String adIdentifier = params.getAdIdentifier();
+            boolean rewardVerificationEnabled = params.getRewardVerificationEnabled();
+            completion.complete(AdPresenter.Completion.Result.Shown.INSTANCE);
+            completion.complete(AdPresenter.Completion.Result.RewardNotEarned.INSTANCE);
+            completion.complete(AdPresenter.Completion.Result.failed(error));
+        };
+        CheckpointsExtensionsKt.setAdPresenter(purchases, presenter);
+        CheckpointsExtensionsKt.setAdPresenter(purchases, null);
+        AdPresenter current = CheckpointsExtensionsKt.getAdPresenter(purchases);
     }
 
     @OptIn(markerClass = InviteOnlyCheckpointsAPI.class)

@@ -192,6 +192,11 @@ public data class WorkflowStep(
     public val isOfferingStep: Boolean
         get() = type == OFFERING_STEP_TYPE
 
+    /** A terminal step that hands an ad to the app's ad presenter instead of rendering a screen. */
+    @InternalRevenueCatAPI
+    public val isAdStep: Boolean
+        get() = type == AD_STEP_TYPE
+
     /**
      * The offering this step presents, read from `param_values.offering.identifier`, or from
      * `param_values.offering_identifier` when the step carries the identifier flat.
@@ -218,6 +223,7 @@ private const val EXPERIMENT_ID_PARAM = "experiment_id"
 private const val EXPERIMENT_VARIANT_PARAM = "experiment_variant"
 private const val FALLBACK_ORIGINAL_STEP_ID_KEY = "fallback_original_step_id"
 private const val OFFERING_STEP_TYPE = "offering"
+private const val AD_STEP_TYPE = "ad"
 private const val OFFERING_PARAM = "offering"
 private const val OFFERING_IDENTIFIER_PARAM = "identifier"
 private const val FLAT_OFFERING_IDENTIFIER_PARAM = "offering_identifier"

@@ -9,6 +9,8 @@ import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.PurchasesException
 import com.revenuecat.purchases.UiConfig
+import com.revenuecat.purchases.ads.events.types.AdFormat
+import com.revenuecat.purchases.ads.events.types.AdMediatorName
 import com.revenuecat.purchases.common.CustomVariableKeyValidator
 import com.revenuecat.purchases.common.audiences.AudiencesConfigProvider
 import com.revenuecat.purchases.common.checkpoints.CheckpointRule
@@ -32,6 +34,7 @@ import com.revenuecat.purchases.common.workflows.events.WorkflowStepEntryReason
 import com.revenuecat.purchases.withPresentedCheckpointIdentifier
 import com.revenuecat.purchases.withPresentedWorkflowContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonPrimitive
 import java.util.Date
 import java.util.UUID
 
@@ -185,8 +188,16 @@ internal class CheckpointWorkflowResolverImpl(
             } else {
                 resolveOfferingRule(checkpointIdentifier, rule, workflow, initialStep, traceId, pendingEvents)
             }
+        } else if (initialStep.isAdStep) {
+            if (workflow.steps.size != 1) {
+                unservableRule(rule, "an ad step cannot be mixed with other steps", traceId)
+            } else {
+                resolveAdRule(rule, workflow, initialStep, traceId, pendingEvents)
+            }
         } else if (workflow.steps.values.any { it.isOfferingStep }) {
             unservableRule(rule, "a UI workflow cannot contain offering steps", traceId)
+        } else if (workflow.steps.values.any { it.isAdStep }) {
+            unservableRule(rule, "a UI workflow cannot contain ad steps", traceId)
         } else {
             resolveUiRule(checkpointIdentifier, rule, workflow, uiConfig, traceId)
         }
@@ -245,6 +256,71 @@ internal class CheckpointWorkflowResolverImpl(
         }
         return matched
     }
+
+    /**
+     * An ad step has no UI, so it is the whole workflow: it starts when it is entered and completes once it is
+     * known to be servable. A step that cannot be served never completes.
+     *
+     * Only `ad_identifier`, `mediator` and `ad_format` are validated. `reward_verification` turns reward
+     * verification off only when it is `none`: a missing or unknown value keeps it on.
+     */
+    @Suppress("ReturnCount")
+    private suspend fun resolveAdRule(
+        rule: CheckpointRule,
+        workflow: PublishedWorkflow,
+        step: WorkflowStep,
+        traceId: String,
+        pendingEvents: MutableList<FeatureEvent>,
+    ): CheckpointResolution {
+        val workflowBlobRef = workflowManager.workflowBlobRef(rule.workflowId)
+        pendingEvents += WorkflowEvent.StepStarted(
+            creationData = WorkflowEvent.CreationData(UUID.randomUUID(), Date()),
+            workflowId = workflow.id,
+            stepId = step.id,
+            traceId = traceId,
+            entryReason = WorkflowStepEntryReason.START.value,
+            isFirstStep = true,
+            isLastStep = true,
+            workflowBlobRef = workflowBlobRef,
+            fallbackOriginalStepId = step.fallbackOriginalStepId,
+            experiment = step.experimentData(workflowBlobRef),
+        )
+        val adIdentifier = step.stringParam(AD_IDENTIFIER_PARAM)
+            ?: return unservableRule(rule, "the ad step has no valid ad identifier", traceId)
+        val mediator = step.stringParam(MEDIATOR_PARAM)
+            ?: return unservableRule(rule, "the ad step has no valid mediator", traceId)
+        val adFormat = step.stringParam(AD_FORMAT_PARAM)
+            ?: return unservableRule(rule, "the ad step has no valid ad format", traceId)
+        pendingEvents += WorkflowEvent.StepCompleted(
+            creationData = WorkflowEvent.CreationData(UUID.randomUUID(), Date()),
+            workflowId = workflow.id,
+            stepId = step.id,
+            traceId = traceId,
+            isFirstStep = true,
+            isLastStep = true,
+            workflowBlobRef = workflowBlobRef,
+            fallbackOriginalStepId = step.fallbackOriginalStepId,
+            experiment = step.experimentData(workflowBlobRef),
+        )
+        debugLog { "Checkpoint resolved to ad '$adIdentifier' from workflow '${rule.workflowId}'" }
+        return CheckpointResolution.MatchedAd(
+            adIdentifier = adIdentifier,
+            mediator = normalizedMediator(mediator),
+            adFormat = AdFormat.fromString(adFormat),
+            rewardVerificationEnabled = step.stringParam(REWARD_VERIFICATION_PARAM) != NO_REWARD_VERIFICATION,
+            checkpointRuleId = rule.id,
+            traceId = traceId,
+        )
+    }
+
+    private fun WorkflowStep.stringParam(key: String): String? =
+        (paramValues[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() }
+
+    // The backend serializes mediators in lowercase (`admob`) while the SDK's constants are mixed case (`AdMob`)
+    // and compare case-sensitively, so presenters could not match on the raw value.
+    private fun normalizedMediator(rawValue: String): AdMediatorName =
+        KNOWN_MEDIATORS.firstOrNull { it.value.equals(rawValue, ignoreCase = true) }
+            ?: AdMediatorName.fromString(rawValue)
 
     private fun matchedOffering(
         offering: Offering,
@@ -319,5 +395,11 @@ internal class CheckpointWorkflowResolverImpl(
 
     private companion object {
         const val SIMULATED_ERROR_CHECKPOINT_ID = "f0rc3_3rr0r"
+        const val AD_IDENTIFIER_PARAM = "ad_identifier"
+        const val MEDIATOR_PARAM = "mediator"
+        const val AD_FORMAT_PARAM = "ad_format"
+        const val REWARD_VERIFICATION_PARAM = "reward_verification"
+        const val NO_REWARD_VERIFICATION = "none"
+        val KNOWN_MEDIATORS = listOf(AdMediatorName.AD_MOB)
     }
 }

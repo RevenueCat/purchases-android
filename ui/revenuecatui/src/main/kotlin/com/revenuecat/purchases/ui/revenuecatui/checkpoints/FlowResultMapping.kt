@@ -99,6 +99,7 @@ internal val CheckpointResolution.presentedOfferings: List<Offering>
                 }
                 .distinct()
                 .mapNotNull { offerings[it] }
+        is CheckpointResolution.MatchedAd -> emptyList()
         is CheckpointResolution.NoAction -> emptyList()
     }
 

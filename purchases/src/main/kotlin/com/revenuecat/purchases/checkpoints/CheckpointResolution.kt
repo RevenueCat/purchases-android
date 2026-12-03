@@ -4,6 +4,8 @@ import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.UiConfig
+import com.revenuecat.purchases.ads.events.types.AdFormat
+import com.revenuecat.purchases.ads.events.types.AdMediatorName
 import com.revenuecat.purchases.common.workflows.PublishedWorkflow
 
 /**
@@ -23,6 +25,31 @@ public sealed class CheckpointResolution {
      */
     public data class MatchedOffering(
         val offering: Offering,
+        val checkpointRuleId: String?,
+        val traceId: String,
+    ) : CheckpointResolution()
+
+    /**
+     * The checkpoint selected an ad, with no RevenueCat-managed UI to present. The app's registered ad presenter
+     * decides how to show it.
+     *
+     * [adIdentifier] identifies the ad in whatever form [mediator] expects (an AdMob ad unit id, for example).
+     * Ads are format-locked, so a presenter must load it through the loader of [adFormat].
+     *
+     * [rewardVerificationEnabled] says whether RevenueCat verifies the reward of a rewarded ad. When false,
+     * RevenueCat grants nothing and the checkpoint passes once the ad network reports the reward on the device.
+     * Interstitial ads ignore it.
+     *
+     * [checkpointRuleId] identifies the rule that was served, for the hit event to attribute. It is null when
+     * the rules topic did not carry an id for that rule.
+     *
+     * [traceId] is shared by the hit event and the step events of the ad step, so they can be joined.
+     */
+    public data class MatchedAd(
+        val adIdentifier: String,
+        val mediator: AdMediatorName,
+        val adFormat: AdFormat,
+        val rewardVerificationEnabled: Boolean,
         val checkpointRuleId: String?,
         val traceId: String,
     ) : CheckpointResolution()

@@ -48,6 +48,15 @@ internal abstract class CheckpointFlowOutcome {
     }
 
     /**
+     * An ad presented through an [AdPresenter] was shown and, for a rewarded ad, its reward was earned. A verified
+     * reward refreshes the cached customer information before the presenter reports, so what the user obtained is
+     * read from the cache.
+     */
+    object AdShown : CheckpointFlowOutcome() {
+        override fun toString(): String = "AdShown"
+    }
+
+    /**
      * The flow could not be shown or kept on screen: its content failed to load, or a re-present after a
      * configuration change failed. The checkpoint is not passed. A purchase or restore that failed is not an
      * outcome: the paywall stays up and how the user then leaves decides.

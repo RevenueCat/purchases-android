@@ -5,8 +5,11 @@ package com.revenuecat.apitester.kotlin.revenuecatui
 import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesError
+import com.revenuecat.purchases.ads.events.types.AdFormat
+import com.revenuecat.purchases.ads.events.types.AdMediatorName
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
 import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointFailureKind
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointParams
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointPassedCallback
@@ -14,6 +17,7 @@ import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointResult
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ErrorPresenter
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.FlowPresentationMode
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.PaywallPresenter
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.adPresenter
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.checkpoint
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.errorPresenter
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.paywallPresenter
@@ -78,6 +82,35 @@ private class CheckpointsAPI {
             PaywallPresenter.Completion.Result.Continued -> {}
             PaywallPresenter.Completion.Result.Closed -> {}
             PaywallPresenter.Completion.Result.NavigatedBack -> {}
+            // The hierarchy is closed but not sealed, so consumers must handle cases added later.
+            else -> {}
+        }
+    }
+
+    fun checkAdPresenter(purchases: Purchases, presenter: AdPresenter, error: PurchasesError) {
+        purchases.adPresenter = presenter
+        purchases.adPresenter = null
+        val currentPresenter: AdPresenter? = purchases.adPresenter
+        val lambdaPresenter = AdPresenter {
+                params: AdPresenter.Params, completion: AdPresenter.Completion ->
+            val checkpointIdentifier: String = params.checkpointIdentifier
+            val adIdentifier: String = params.adIdentifier
+            val mediator: AdMediatorName = params.mediator
+            val adFormat: AdFormat = params.adFormat
+            val rewardVerificationEnabled: Boolean = params.rewardVerificationEnabled
+            completion.complete(AdPresenter.Completion.Result.Shown)
+            completion.complete(AdPresenter.Completion.Result.RewardNotEarned)
+            completion.complete(AdPresenter.Completion.Result.failed(error))
+        }
+    }
+
+    fun checkAdCompletionResult(result: AdPresenter.Completion.Result) {
+        when (result) {
+            AdPresenter.Completion.Result.Shown -> {}
+            AdPresenter.Completion.Result.RewardNotEarned -> {}
+            is AdPresenter.Completion.Result.Failed -> {
+                val error: PurchasesError = result.error
+            }
             // The hierarchy is closed but not sealed, so consumers must handle cases added later.
             else -> {}
         }

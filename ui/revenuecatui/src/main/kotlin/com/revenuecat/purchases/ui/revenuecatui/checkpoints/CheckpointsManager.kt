@@ -85,7 +85,8 @@ internal class CheckpointRun(
 /**
  * Runs a checkpoint hit end to end: asks the core module what the checkpoint resolves to, and presents the
  * resolved flow: a workflow through a [CheckpointWorkflowPresenter] this manager hosts, an offering through a
- * [PaywallPresenter], the app's or the SDK's own [DefaultPaywallPresenter]. The errors of a flow the SDK presents
+ * [PaywallPresenter], the app's or the SDK's own [DefaultPaywallPresenter], an ad through the registered
+ * [AdPresenter]. The errors of a flow the SDK presents
  * go to an [ErrorPresenter], the app's or the SDK's own [DefaultErrorPresenter]. Owns the checkpoint policy: how
  * outcomes supersede each other and how a finished or failed presentation resolves the suspended [runCheckpoint]
  * call. The pending call itself, and the one-presentation-at-a-time rule, live in [PresentationSlot]; runs that
@@ -120,6 +121,10 @@ internal class CheckpointsManager(
     @get:Synchronized
     @set:Synchronized
     var errorPresenter: ErrorPresenter? = null
+
+    @get:Synchronized
+    @set:Synchronized
+    var adPresenter: AdPresenter? = null
 
     private val slot = PresentationSlot()
     private val errorPresentationQueue = ErrorPresentationQueue(scope)
@@ -228,6 +233,18 @@ internal class CheckpointsManager(
                     customVariables,
                     errorPresenter(),
                     presentationMode,
+                    customerInfoBefore,
+                )
+                is CheckpointResolution.MatchedAd -> presentAd(
+                    AdPresenter.Params(
+                        checkpointIdentifier = checkpointId,
+                        adIdentifier = resolution.adIdentifier,
+                        mediator = resolution.mediator,
+                        adFormat = resolution.adFormat,
+                        rewardVerificationEnabled = resolution.rewardVerificationEnabled,
+                    ),
+                    customVariables,
+                    errorPresenter,
                     customerInfoBefore,
                 )
                 is CheckpointResolution.NoAction -> when (resolution.reason) {
@@ -578,6 +595,72 @@ internal class CheckpointsManager(
                 ),
                 onComplete,
             )
+    }
+
+    /**
+     * Presents a matched ad through the registered [adPresenter], claiming the same one-presentation-at-a-time
+     * slot as workflows and offerings and resolving through the completion's first report. The slot is held until
+     * the error UI of a failed ad, or of a presenter that threw, is done, so another checkpoint cannot present
+     * over it. Without a registered presenter nothing can show the ad and the checkpoint is not passed.
+     */
+    @Suppress("ReturnCount")
+    private suspend fun presentAd(
+        params: AdPresenter.Params,
+        customVariables: Map<String, CustomVariableValue>,
+        errorPresenter: () -> ErrorPresenter,
+        customerInfoBefore: CustomerInfo,
+    ): CheckpointRun {
+        val presenter = adPresenter ?: run {
+            Logger.w(
+                "Checkpoint '${params.checkpointIdentifier}' resolved to an ad step, but no ad presenter is " +
+                    "registered. Set Purchases.adPresenter to present it.",
+            )
+            return failed
+        }
+        val call = PendingCall(
+            callId = UUID.randomUUID().toString(),
+            presentation = null,
+            activeEntitlementsBefore = customerInfoBefore.activeEntitlementIds,
+            presentedEntitlements = { emptySet() },
+            customerInfoBefore = customerInfoBefore,
+            flowFinished = CompletableDeferred(),
+        )
+        if (!slot.claim(call)) return blockedByPresentedFlow
+        val reported = CompletableDeferred<AdPresenter.Completion.Result>()
+        try {
+            try {
+                presenter.present(params) { reported.complete(it) }
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                val error = PurchasesError(PurchasesErrorCode.ConfigurationError, "Ad presenter failed: $e")
+                Logger.e(error.toString())
+                return presentFailure(errorPresenter(), params.checkpointIdentifier, customVariables, error)
+            }
+            return when (val result = reported.await()) {
+                AdPresenter.Completion.Result.Shown -> CheckpointRun(
+                    CheckpointFlowOutcome.AdShown,
+                    backedOut = false,
+                    customerInfoBefore = customerInfoBefore,
+                )
+                is AdPresenter.Completion.Result.Failed -> {
+                    Logger.e("Checkpoint '${params.checkpointIdentifier}': the ad could not be shown: ${result.error}")
+                    presentFailure(errorPresenter(), params.checkpointIdentifier, customVariables, result.error)
+                }
+                // The hierarchy is closed but not sealed; a result this code doesn't know must not let the user
+                // through, so it is treated like a reward that was not earned.
+                else -> {
+                    if (result != AdPresenter.Completion.Result.RewardNotEarned) {
+                        Logger.e("Unknown ad presenter result '$result'; treating it as reward not earned.")
+                    }
+                    CheckpointRun(
+                        CheckpointFlowOutcome.Dismissed,
+                        backedOut = true,
+                        customerInfoBefore = customerInfoBefore,
+                    )
+                }
+            }
+        } finally {
+            slot.take(call.callId)
+        }
     }
 
     @Suppress("LongParameterList")

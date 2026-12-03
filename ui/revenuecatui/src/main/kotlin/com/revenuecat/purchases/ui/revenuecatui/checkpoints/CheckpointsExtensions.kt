@@ -79,6 +79,18 @@ public var Purchases.errorPresenter: ErrorPresenter?
     }
 
 /**
+ * Presents the ads checkpoints resolve to. Set this to let an ad mediator adapter show the ad of a checkpoint that
+ * resolves to an ad step, with no per-checkpoint app code. When it is not set, such a checkpoint is not passed.
+ * Held by this [Purchases] instance, so it is cleared when the SDK is reconfigured.
+ */
+@InviteOnlyCheckpointsAPI
+public var Purchases.adPresenter: AdPresenter?
+    get() = checkpointsManager.adPresenter
+    set(value) {
+        checkpointsManager.adPresenter = value
+    }
+
+/**
  * The [CheckpointsManager] owned by this [Purchases] instance, created on first use and kept in the
  * instance's opaque `internalCpManagerSlot`. Storing it there rather than in a singleton ties any in-flight
  * presentation to the lifetime of the SDK instance, so reconfiguring the SDK cannot inherit a presentation that

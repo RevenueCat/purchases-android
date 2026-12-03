@@ -6,6 +6,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.UiConfig
+import com.revenuecat.purchases.ads.events.types.AdFormat
+import com.revenuecat.purchases.ads.events.types.AdMediatorName
 import com.revenuecat.purchases.common.workflows.PublishedWorkflow
 import io.mockk.every
 import io.mockk.mockk
@@ -59,6 +61,25 @@ class CheckpointEventTest {
         ).toEvent()
 
         assertThat(event.traceId).isEqualTo("trace-1")
+    }
+
+    @Test
+    fun `a matched ad is reported as returned data with its rule and trace, and no workflow or offering`() {
+        val event = CheckpointResolution.MatchedAd(
+            adIdentifier = "ca-app-pub-1/2",
+            mediator = AdMediatorName.AD_MOB,
+            adFormat = AdFormat.INTERSTITIAL,
+            rewardVerificationEnabled = true,
+            checkpointRuleId = "rule_1",
+            traceId = "trace_ad",
+        ).toEvent()
+
+        assertThat(event.result).isEqualTo(CheckpointHitResult.RETURN_DATA)
+        assertThat(event.checkpointType).isEqualTo(CheckpointType.CUSTOM)
+        assertThat(event.workflowId).isNull()
+        assertThat(event.offeringId).isNull()
+        assertThat(event.checkpointRuleId).isEqualTo("rule_1")
+        assertThat(event.traceId).isEqualTo("trace_ad")
     }
 
     @Test

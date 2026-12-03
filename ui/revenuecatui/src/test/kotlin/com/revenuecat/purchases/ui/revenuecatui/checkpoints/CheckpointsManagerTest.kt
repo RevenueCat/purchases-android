@@ -14,6 +14,8 @@ import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.PurchasesException
+import com.revenuecat.purchases.ads.events.types.AdFormat
+import com.revenuecat.purchases.ads.events.types.AdMediatorName
 import com.revenuecat.purchases.checkpoints.CheckpointResolution
 import com.revenuecat.purchases.common.localrules.RulesDimensionValue
 import com.revenuecat.purchases.common.offlineentitlements.ProductEntitlementMapping
@@ -1986,6 +1988,311 @@ class CheckpointsManagerTest {
     }
 
     // Registers a presenter for a matched offering and returns an accessor for the completion it was handed.
+    @Test
+    fun `the registered ad presenter is asked to present a matched ad with the step's parameters`() =
+        runTest(dispatcher) {
+            var presented: AdPresenter.Params? = null
+            manager.adPresenter = AdPresenter { params, completion ->
+                presented = params
+                completion.complete(AdPresenter.Completion.Result.Shown)
+            }
+            resolvesTo(matchedAd(rewardVerificationEnabled = false))
+
+            runCheckpoint()
+
+            assertThat(presented).isEqualTo(
+                AdPresenter.Params(
+                    checkpointIdentifier = checkpointId,
+                    adIdentifier = "ca-app-pub-1/2",
+                    mediator = AdMediatorName.AD_MOB,
+                    adFormat = AdFormat.REWARDED,
+                    rewardVerificationEnabled = false,
+                ),
+            )
+        }
+
+    @Test
+    fun `a matched ad is presented, and its failure reported, with the lowercased identifier`() =
+        runTest(dispatcher) {
+            val error = PurchasesError(PurchasesErrorCode.UnknownError, "No fill.")
+            var presented: AdPresenter.Params? = null
+            manager.adPresenter = AdPresenter { params, completion ->
+                presented = params
+                completion.complete(AdPresenter.Completion.Result.failed(error))
+            }
+            resolvesTo(matchedAd(rewardVerificationEnabled = false))
+
+            checkpoint(identifier = "Test_Checkpoint")
+
+            assertThat(presented!!.checkpointIdentifier).isEqualTo("test_checkpoint")
+            assertThat(defaultPresentedErrors).containsExactly(
+                ErrorPresenter.Params(
+                    error,
+                    "test_checkpoint",
+                    emptyMap(),
+                    CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN,
+                ),
+            )
+        }
+
+    @Test
+    fun `a shown ad passes with a flow and what the cached customer information says was obtained`() =
+        runTest(dispatcher) {
+            val rewarded = customerInfoWithActive("pro")
+            every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHE_ONLY, any()) } answers {
+                secondArg<ReceiveCustomerInfoCallback>().onReceived(rewarded)
+            }
+            presentThroughAdPresenter(AdPresenter.Completion.Result.Shown)
+
+            checkpoint()
+
+            val result = results.single()
+            assertThat(result.flow).isNotNull
+            assertThat(result.didObtainEntitlement("pro")).isTrue
+            assertThat(result.customer).isSameAs(rewarded)
+            verify(exactly = 0) { mockPurchases.getCustomerInfo(CacheFetchPolicy.FETCH_CURRENT, any()) }
+        }
+
+    @Test
+    fun `a shown ad that granted nothing still passes with a flow`() = runTest(dispatcher) {
+        presentThroughAdPresenter(AdPresenter.Completion.Result.Shown)
+
+        val run = runCheckpoint()
+
+        assertThat(run.flowOutcome).isEqualTo(CheckpointFlowOutcome.AdShown)
+        assertThat(run.backedOut).isFalse
+        assertThat(run.failed).isFalse
+        assertThat(run.presentedOfferings).isEmpty()
+    }
+
+    @Test
+    fun `an ad whose reward was not earned is backed out and does not pass`() = runTest(dispatcher) {
+        presentThroughAdPresenter(AdPresenter.Completion.Result.RewardNotEarned)
+
+        checkpoint()
+        val run = runCheckpoint()
+
+        assertThat(results).isEmpty()
+        assertThat(run.backedOut).isTrue
+        assertThat(run.flowOutcome).isEqualTo(CheckpointFlowOutcome.Dismissed)
+        assertThat(defaultPresentedErrors).isEmpty()
+    }
+
+    @Test
+    fun `a failed ad is presented as an error and does not pass`() = runTest(dispatcher) {
+        val error = PurchasesError(PurchasesErrorCode.UnknownError, "No fill.")
+        presentThroughAdPresenter(AdPresenter.Completion.Result.failed(error))
+
+        checkpoint()
+
+        assertThat(results).isEmpty()
+        assertThat(defaultPresentedErrors).containsExactly(
+            ErrorPresenter.Params(error, checkpointId, emptyMap(), CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN),
+        )
+    }
+
+    @Test
+    fun `a failed ad keeps the presentation slot until its error UI is done`() = runTest(dispatcher) {
+        var errorCompletion: ErrorPresenter.Completion? = null
+        manager.errorPresenter = ErrorPresenter { _, completion -> errorCompletion = completion }
+        presentThroughAdPresenter(
+            AdPresenter.Completion.Result.failed(PurchasesError(PurchasesErrorCode.UnknownError, "No fill.")),
+        )
+        var failedRun: CheckpointRun? = null
+        val failedCall = launch { failedRun = runCheckpoint() }
+
+        assertThat(runCheckpoint().blockedByPresentedFlow).isTrue
+        errorCompletion!!.complete()
+        failedCall.join()
+
+        assertThat(failedRun!!.failed).isTrue
+        manager.adPresenter = AdPresenter { _, completion -> completion.complete(AdPresenter.Completion.Result.Shown) }
+        assertThat(runCheckpoint().flowOutcome).isEqualTo(CheckpointFlowOutcome.AdShown)
+    }
+
+    @Test
+    fun `an ad step without a registered ad presenter is logged and does not pass`() = runTest(dispatcher) {
+        resolvesTo(matchedAd())
+
+        checkpoint()
+        val run = runCheckpoint()
+
+        assertThat(results).isEmpty()
+        assertThat(run.failed).isTrue
+        assertThat(defaultPresentedErrors).isEmpty()
+        verify {
+            Logger.w(
+                "Checkpoint '$checkpointId' resolved to an ad step, but no ad presenter is registered. Set " +
+                    "Purchases.adPresenter to present it.",
+            )
+        }
+    }
+
+    @Test
+    fun `an ad step without a registered ad presenter does not claim the presentation slot`() = runTest(dispatcher) {
+        coEvery { mockPurchases.internalResolveCp(any(), any()) } returns matchedAd()
+        runCheckpoint()
+
+        resolvesToWorkflow()
+        val workflowCall = launch { runCheckpoint() }
+
+        assertThat(presentedCallIds).hasSize(1)
+        workflowCall.cancel()
+    }
+
+    @Test
+    fun `only the ad presenter's first report counts`() = runTest(dispatcher) {
+        val completion = presentThroughPendingAdPresenter()
+        var run: CheckpointRun? = null
+        val call = launch { run = runCheckpoint() }
+
+        completion()!!.complete(AdPresenter.Completion.Result.RewardNotEarned)
+        completion()!!.complete(AdPresenter.Completion.Result.Shown)
+        call.join()
+
+        assertThat(run!!.backedOut).isTrue
+    }
+
+    @Test
+    fun `an ad presentation blocks a workflow checkpoint until it reports`() = runTest(dispatcher) {
+        val completion = presentThroughPendingAdPresenter()
+        val adCall = launch { runCheckpoint() }
+        resolvesToWorkflow()
+
+        assertThat(runCheckpoint().blockedByPresentedFlow).isTrue
+        assertThat(presentedCallIds).isEmpty()
+        completion()!!.complete(AdPresenter.Completion.Result.Shown)
+        adCall.join()
+
+        val workflowCall = launch { runCheckpoint() }
+        assertThat(presentedCallIds).hasSize(1)
+        workflowCall.cancel()
+    }
+
+    @Test
+    fun `an ad checkpoint cannot present while a workflow is being presented`() = runTest(dispatcher) {
+        var adPresented = false
+        manager.adPresenter = AdPresenter { _, _ -> adPresented = true }
+        resolvesToWorkflow()
+        val workflowCall = launch { runCheckpoint() }
+        coEvery { mockPurchases.internalResolveCp(any(), any()) } returns matchedAd()
+
+        val run = runCheckpoint()
+
+        assertThat(run.blockedByPresentedFlow).isTrue
+        assertThat(adPresented).isFalse
+        workflowCall.cancel()
+    }
+
+    @Test
+    fun `replacing the ad presenter mid-presentation does not drop the pending completion`() = runTest(dispatcher) {
+        val completion = presentThroughPendingAdPresenter()
+        var run: CheckpointRun? = null
+        val call = launch { run = runCheckpoint() }
+        var replacementPresented = false
+
+        manager.adPresenter = AdPresenter { _, _ -> replacementPresented = true }
+        assertThat(run).isNull()
+        completion()!!.complete(AdPresenter.Completion.Result.Shown)
+        call.join()
+
+        assertThat(run!!.flowOutcome).isEqualTo(CheckpointFlowOutcome.AdShown)
+        assertThat(replacementPresented).isFalse
+    }
+
+    @Test
+    fun `a throwing ad presenter fails and releases the slot`() = runTest(dispatcher) {
+        manager.adPresenter = AdPresenter { _, _ -> error("Simulated.") }
+        resolvesTo(matchedAd())
+
+        checkpointFailsWith(
+            PurchasesErrorCode.ConfigurationError,
+            "Ad presenter failed: java.lang.IllegalStateException: Simulated.",
+        )
+
+        manager.adPresenter = AdPresenter { _, completion -> completion.complete(AdPresenter.Completion.Result.Shown) }
+        assertThat(runCheckpoint().flowOutcome).isEqualTo(CheckpointFlowOutcome.AdShown)
+    }
+
+    @Test
+    fun `cancelling an ad presentation releases the slot and ignores a late report`() = runTest(dispatcher) {
+        val cancelledCompletion = presentThroughPendingAdPresenter()
+        val adCall = launch { runCheckpoint() }
+        adCall.cancel()
+        adCall.join()
+        val staleCompletion = cancelledCompletion()!!
+
+        presentThroughPendingAdPresenter()
+        var run: CheckpointRun? = null
+        val secondCall = launch { run = runCheckpoint() }
+        staleCompletion.complete(AdPresenter.Completion.Result.Shown)
+
+        assertThat(run).isNull()
+        secondCall.cancel()
+    }
+
+    @Test
+    fun `a throwing ad presenter keeps the presentation slot until its error UI is done`() = runTest(dispatcher) {
+        var errorCompletion: ErrorPresenter.Completion? = null
+        manager.errorPresenter = ErrorPresenter { _, completion -> errorCompletion = completion }
+        manager.adPresenter = AdPresenter { _, _ -> error("Simulated.") }
+        resolvesTo(matchedAd())
+        var failedRun: CheckpointRun? = null
+        val failedCall = launch { failedRun = runCheckpoint() }
+
+        assertThat(runCheckpoint().blockedByPresentedFlow).isTrue
+        errorCompletion!!.complete()
+        failedCall.join()
+
+        assertThat(failedRun!!.failed).isTrue
+    }
+
+    @Test
+    fun `an ad presenter can report from another thread`() = runTest(dispatcher) {
+        val completion = presentThroughPendingAdPresenter()
+        var run: CheckpointRun? = null
+        val call = launch { run = runCheckpoint() }
+
+        Thread { completion()!!.complete(AdPresenter.Completion.Result.Shown) }.apply { start() }.join()
+        call.join()
+
+        assertThat(run!!.flowOutcome).isEqualTo(CheckpointFlowOutcome.AdShown)
+    }
+
+    @Test
+    fun `an unknown ad result does not pass and is logged`() = runTest(dispatcher) {
+        val unknown = object : AdPresenter.Completion.Result() {
+            override fun toString(): String = "Unknown"
+        }
+        presentThroughAdPresenter(unknown)
+
+        val run = runCheckpoint()
+
+        assertThat(run.backedOut).isTrue
+        verify { Logger.e("Unknown ad presenter result 'Unknown'; treating it as reward not earned.") }
+    }
+
+    private fun matchedAd(rewardVerificationEnabled: Boolean = true) = CheckpointResolution.MatchedAd(
+        adIdentifier = "ca-app-pub-1/2",
+        mediator = AdMediatorName.AD_MOB,
+        adFormat = AdFormat.REWARDED,
+        rewardVerificationEnabled = rewardVerificationEnabled,
+        checkpointRuleId = null,
+        traceId = "trace_id",
+    )
+
+    private fun presentThroughAdPresenter(result: AdPresenter.Completion.Result) {
+        manager.adPresenter = AdPresenter { _, completion -> completion.complete(result) }
+        resolvesTo(matchedAd())
+    }
+
+    private fun presentThroughPendingAdPresenter(): () -> AdPresenter.Completion? {
+        var completion: AdPresenter.Completion? = null
+        manager.adPresenter = AdPresenter { _, presentation -> completion = presentation }
+        resolvesTo(matchedAd())
+        return { completion }
+    }
+
     private fun presentThroughRegisteredPresenter(): () -> PaywallPresenter.Completion? {
         var completion: PaywallPresenter.Completion? = null
         manager.paywallPresenter = PaywallPresenter { _, presentation ->

@@ -454,6 +454,47 @@ package com.revenuecat.purchases.ui.revenuecatui.activity {
 
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints {
 
+  @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI public fun interface AdPresenter {
+    method public void present(com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter.Params params, com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter.Completion completion);
+  }
+
+  @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI public static fun interface AdPresenter.Completion {
+    method public void complete(com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter.Completion.Result result);
+  }
+
+  @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI public abstract static class AdPresenter.Completion.Result {
+    method public static final com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter.Completion.Result failed(com.revenuecat.purchases.PurchasesError error);
+    field public static final com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter.Completion.Result.Companion Companion;
+  }
+
+  public static final class AdPresenter.Completion.Result.Companion {
+    method public com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter.Completion.Result failed(com.revenuecat.purchases.PurchasesError error);
+  }
+
+  @dev.drewhamilton.poko.Poko public static final class AdPresenter.Completion.Result.Failed extends com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter.Completion.Result {
+    method @InaccessibleFromKotlin public com.revenuecat.purchases.PurchasesError getError();
+    property public com.revenuecat.purchases.PurchasesError error;
+  }
+
+  public static final class AdPresenter.Completion.Result.RewardNotEarned extends com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter.Completion.Result {
+    field public static final com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter.Completion.Result.RewardNotEarned INSTANCE;
+  }
+
+  public static final class AdPresenter.Completion.Result.Shown extends com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter.Completion.Result {
+    field public static final com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter.Completion.Result.Shown INSTANCE;
+  }
+
+  @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI @dev.drewhamilton.poko.Poko public static final class AdPresenter.Params {
+    method @InaccessibleFromKotlin public String getAdIdentifier();
+    method @InaccessibleFromKotlin public String getCheckpointIdentifier();
+    method @InaccessibleFromKotlin public boolean getRewardVerificationEnabled();
+    property public com.revenuecat.purchases.ads.events.types.AdFormat adFormat;
+    property public String adIdentifier;
+    property public String checkpointIdentifier;
+    property public com.revenuecat.purchases.ads.events.types.AdMediatorName mediator;
+    property public boolean rewardVerificationEnabled;
+  }
+
   @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI public final class CheckpointFailureKind {
     field public static final com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointFailureKind.Companion Companion;
     field public static final com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointFailureKind FLOW_ACTION_FAILED;
@@ -537,10 +578,13 @@ package com.revenuecat.purchases.ui.revenuecatui.checkpoints {
   public final class CheckpointsExtensionsKt {
     method @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI public static void checkpoint(com.revenuecat.purchases.Purchases, String checkpointIdentifier, com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointParams? params, com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointPassedCallback callback);
     method @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI public static void checkpoint(com.revenuecat.purchases.Purchases, String checkpointIdentifier, com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointPassedCallback callback);
+    method @InaccessibleFromKotlin public static com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter? getAdPresenter(com.revenuecat.purchases.Purchases);
     method @InaccessibleFromKotlin public static com.revenuecat.purchases.ui.revenuecatui.checkpoints.ErrorPresenter? getErrorPresenter(com.revenuecat.purchases.Purchases);
     method @InaccessibleFromKotlin public static com.revenuecat.purchases.ui.revenuecatui.checkpoints.PaywallPresenter? getPaywallPresenter(com.revenuecat.purchases.Purchases);
+    method @InaccessibleFromKotlin public static void setAdPresenter(com.revenuecat.purchases.Purchases, com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter?);
     method @InaccessibleFromKotlin public static void setErrorPresenter(com.revenuecat.purchases.Purchases, com.revenuecat.purchases.ui.revenuecatui.checkpoints.ErrorPresenter?);
     method @InaccessibleFromKotlin public static void setPaywallPresenter(com.revenuecat.purchases.Purchases, com.revenuecat.purchases.ui.revenuecatui.checkpoints.PaywallPresenter?);
+    property @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI public static com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter? com.revenuecat.purchases.Purchases.adPresenter;
     property @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI public static com.revenuecat.purchases.ui.revenuecatui.checkpoints.ErrorPresenter? com.revenuecat.purchases.Purchases.errorPresenter;
     property @com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI public static com.revenuecat.purchases.ui.revenuecatui.checkpoints.PaywallPresenter? com.revenuecat.purchases.Purchases.paywallPresenter;
   }
