@@ -8,6 +8,9 @@ import com.revenuecat.purchases.ads.events.types.AdRewardEarnedUnverifiedData
 @Suppress("unused", "UNUSED_VARIABLE")
 private class AdTrackerAPI {
     fun check(adTracker: AdTracker) {
+        val isEnabled: Boolean = adTracker.isEnabled
+        adTracker.isEnabled = isEnabled
+
         val rewardEarned = AdRewardEarnedUnverifiedData(
             networkName = "AdMob",
             mediatorName = AdMediatorName.AD_MOB,

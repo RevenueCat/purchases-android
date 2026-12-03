@@ -129,6 +129,8 @@ final class PurchasesAPI {
         final Store store = purchases.getStore();
 
         final PurchasesConfiguration configuration = purchases.getCurrentConfiguration();
+        final boolean adTrackingEnabled = purchases.getAdTracker().isEnabled();
+        purchases.getAdTracker().setEnabled(adTrackingEnabled);
 
         final WebPurchaseRedemption webPurchaseRedemption1 = Purchases.parseAsWebPurchaseRedemption(intent);
         final WebPurchaseRedemption webPurchaseRedemption2 = Purchases.parseAsWebPurchaseRedemption("");

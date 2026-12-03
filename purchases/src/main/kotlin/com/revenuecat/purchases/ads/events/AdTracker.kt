@@ -29,6 +29,15 @@ public class AdTracker internal constructor(
 ) {
 
     /**
+     * Whether new ad events are recorded. Defaults to `true`.
+     *
+     * Events accepted before disabling may still be stored, retried, and uploaded.
+     * Changes apply to this SDK instance and are kept in memory across login and logout.
+     */
+    @Volatile
+    public var isEnabled: Boolean = true
+
+    /**
      * Tracks an ad displayed event.
      *
      * @param data The ad display event data.
@@ -41,7 +50,7 @@ public class AdTracker internal constructor(
      */
     @InternalRevenueCatAPI
     public fun trackAdDisplayed(data: AdDisplayedData, captureMethod: AdCaptureMethod) {
-        eventsManager.track(
+        track(
             event = AdEvent.Displayed(
                 networkName = data.networkName,
                 mediatorName = data.mediatorName,
@@ -67,7 +76,7 @@ public class AdTracker internal constructor(
      */
     @InternalRevenueCatAPI
     public fun trackAdOpened(data: AdOpenedData, captureMethod: AdCaptureMethod) {
-        eventsManager.track(
+        track(
             event = AdEvent.Open(
                 networkName = data.networkName,
                 mediatorName = data.mediatorName,
@@ -93,7 +102,7 @@ public class AdTracker internal constructor(
      */
     @InternalRevenueCatAPI
     public fun trackAdRevenue(data: AdRevenueData, captureMethod: AdCaptureMethod) {
-        eventsManager.track(
+        track(
             event = AdEvent.Revenue(
                 networkName = data.networkName,
                 mediatorName = data.mediatorName,
@@ -122,7 +131,7 @@ public class AdTracker internal constructor(
      */
     @InternalRevenueCatAPI
     public fun trackAdLoaded(data: AdLoadedData, captureMethod: AdCaptureMethod) {
-        eventsManager.track(
+        track(
             event = AdEvent.Loaded(
                 networkName = data.networkName,
                 mediatorName = data.mediatorName,
@@ -148,7 +157,7 @@ public class AdTracker internal constructor(
      */
     @InternalRevenueCatAPI
     public fun trackAdFailedToLoad(data: AdFailedToLoadData, captureMethod: AdCaptureMethod) {
-        eventsManager.track(
+        track(
             event = AdEvent.FailedToLoad(
                 mediatorName = data.mediatorName,
                 adFormat = data.adFormat,
@@ -178,7 +187,7 @@ public class AdTracker internal constructor(
      */
     @InternalRevenueCatAPI
     public fun trackAdRewardEarnedUnverified(data: AdRewardEarnedUnverifiedData, captureMethod: AdCaptureMethod) {
-        eventsManager.track(
+        track(
             event = AdEvent.RewardEarnedUnverified(
                 networkName = data.networkName,
                 mediatorName = data.mediatorName,
@@ -200,7 +209,7 @@ public class AdTracker internal constructor(
      */
     @InternalRevenueCatAPI
     public fun trackAdRewardVerified(data: AdRewardVerifiedData, captureMethod: AdCaptureMethod) {
-        eventsManager.track(
+        track(
             event = AdEvent.RewardVerified(
                 networkName = data.networkName,
                 mediatorName = data.mediatorName,
@@ -221,7 +230,7 @@ public class AdTracker internal constructor(
      */
     @InternalRevenueCatAPI
     public fun trackAdRewardGranted(data: AdRewardGrantedData, captureMethod: AdCaptureMethod) {
-        eventsManager.track(
+        track(
             event = AdEvent.RewardGranted(
                 networkName = data.networkName,
                 mediatorName = data.mediatorName,
@@ -243,7 +252,7 @@ public class AdTracker internal constructor(
      */
     @InternalRevenueCatAPI
     public fun trackAdRewardFailedToVerify(data: AdRewardFailedToVerifyData, captureMethod: AdCaptureMethod) {
-        eventsManager.track(
+        track(
             event = AdEvent.RewardFailedToVerify(
                 networkName = data.networkName,
                 mediatorName = data.mediatorName,
@@ -263,7 +272,7 @@ public class AdTracker internal constructor(
      * @param data The rewarded ad prompt shown event data.
      */
     public fun trackRewardedAdPromptShown(data: AdRewardPromptShownData) {
-        eventsManager.track(
+        track(
             event = AdEvent.RewardedAdPromptShown(
                 mediatorName = data.mediatorName,
                 adFormat = AdFormat.REWARDED,
@@ -280,7 +289,7 @@ public class AdTracker internal constructor(
      * @param data The rewarded ad prompt accepted event data.
      */
     public fun trackRewardedAdPromptAccepted(data: AdRewardPromptAcceptedData) {
-        eventsManager.track(
+        track(
             event = AdEvent.RewardedAdPromptAccepted(
                 mediatorName = data.mediatorName,
                 adFormat = AdFormat.REWARDED,
@@ -289,5 +298,11 @@ public class AdTracker internal constructor(
                 captureMethod = AdCaptureMethod.MANUAL,
             ),
         )
+    }
+
+    private fun track(event: AdEvent) {
+        if (isEnabled) {
+            eventsManager.track(event)
+        }
     }
 }

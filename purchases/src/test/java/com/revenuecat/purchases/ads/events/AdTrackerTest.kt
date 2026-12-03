@@ -42,10 +42,35 @@ class AdTrackerTest {
     }
 
     @Test
+    fun `disabling recording ignores manual and adapter events until re-enabled`() {
+        val data = AdDisplayedData(
+            networkName = "Google AdMob",
+            mediatorName = AdMediatorName.AD_MOB,
+            adFormat = AdFormat.BANNER,
+            placement = null,
+            adUnitId = "ad-unit",
+            impressionId = "impression",
+        )
+        every { eventsManager.track(any()) } just Runs
+
+        assertThat(adTracker.isEnabled).isTrue()
+        adTracker.isEnabled = false
+        adTracker.trackAdDisplayed(data)
+        adTracker.trackAdDisplayed(data, AdCaptureMethod.ANDROID_ADMOB_LEGACY_ADAPTER)
+        verify(exactly = 0) { eventsManager.track(any()) }
+
+        adTracker.isEnabled = true
+        adTracker.trackAdDisplayed(data)
+        adTracker.trackAdDisplayed(data, AdCaptureMethod.ANDROID_ADMOB_LEGACY_ADAPTER)
+        verify(exactly = 2) { eventsManager.track(any<AdEvent.Displayed>()) }
+    }
+
+    @Test
     fun `trackAdDisplayed tracks displayed event`() {
         val eventSlot = slot<AdEvent.Displayed>()
         every { eventsManager.track(capture(eventSlot)) } just Runs
 
+        val beforeTracking = System.currentTimeMillis()
         adTracker.trackAdDisplayed(
             data = AdDisplayedData(
                 networkName = "Google AdMob",
@@ -56,6 +81,7 @@ class AdTrackerTest {
                 impressionId = "impression-123",
             ),
         )
+        val afterTracking = System.currentTimeMillis()
 
         verify(exactly = 1) { eventsManager.track(any<AdEvent.Displayed>()) }
 
@@ -67,6 +93,8 @@ class AdTrackerTest {
         assertThat(eventSlot.captured.impressionId).isEqualTo("impression-123")
         assertThat(eventSlot.captured.type).isEqualTo(AdEventType.DISPLAYED)
         assertThat(eventSlot.captured.captureMethod).isEqualTo(AdCaptureMethod.MANUAL)
+        assertThat(eventSlot.captured.id).isNotBlank()
+        assertThat(eventSlot.captured.timestamp).isBetween(beforeTracking, afterTracking)
     }
 
     @Test

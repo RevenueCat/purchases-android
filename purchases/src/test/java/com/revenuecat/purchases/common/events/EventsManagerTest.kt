@@ -18,6 +18,8 @@ import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.VerifiedReward
 import com.revenuecat.purchases.ads.events.AdCaptureMethod
 import com.revenuecat.purchases.ads.events.AdEvent
+import com.revenuecat.purchases.ads.events.AdTracker
+import com.revenuecat.purchases.ads.events.types.AdDisplayedData
 import com.revenuecat.purchases.ads.events.types.AdFormat
 import com.revenuecat.purchases.ads.events.types.AdMediatorName
 import com.revenuecat.purchases.ads.events.types.AdRevenuePrecision
@@ -936,6 +938,47 @@ class EventsManagerTest {
         verify(exactly = 1) {
             backend.postEvents(any(), any(), any(), any(), any())
         }
+    }
+
+    @Test
+    fun `ad events accepted before disabling can still be stored and uploaded`() {
+        val queuedTasks = ArrayDeque<Runnable>()
+        paywallEventsDispatcher = mockk {
+            every { enqueue(any(), any()) } answers { queuedTasks.addLast(firstArg()) }
+        }
+        setUpEventsManager()
+        mockBackendResponse(success = true)
+        val adTracker = AdTracker(eventsManager)
+        val data = AdDisplayedData(
+            networkName = "Google AdMob",
+            mediatorName = AdMediatorName.AD_MOB,
+            adFormat = AdFormat.BANNER,
+            placement = null,
+            adUnitId = "ad-unit",
+            impressionId = "impression",
+        )
+
+        val beforeTracking = System.currentTimeMillis()
+        adTracker.trackAdDisplayed(data)
+        val afterTracking = System.currentTimeMillis()
+        adTracker.isEnabled = false
+        adTracker.trackAdDisplayed(data)
+
+        assertThat(queuedTasks).hasSize(1)
+        checkFileExists(shouldExist = false)
+        queuedTasks.removeFirst().run()
+        checkFileNumberOfEvents(1)
+
+        eventsManager.flushEvents()
+        while (queuedTasks.isNotEmpty()) {
+            queuedTasks.removeFirst().run()
+        }
+
+        val posted = requireNotNull(postedRequest).events.single() as BackendEvent.Ad
+        assertThat(posted.impressionId).isEqualTo(data.impressionId)
+        assertThat(posted.timestamp).isBetween(beforeTracking, afterTracking)
+        assertThat(posted.id).isEqualTo(UUID.fromString(posted.id).toString())
+        checkFileNumberOfEvents(0)
     }
 
     @Test

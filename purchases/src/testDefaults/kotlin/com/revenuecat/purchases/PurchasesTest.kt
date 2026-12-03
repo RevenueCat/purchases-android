@@ -835,6 +835,30 @@ internal class PurchasesTest : BasePurchasesTest() {
         }
     }
 
+    @Test
+    fun `ad tracker keeps its recording setting across login and logout`() {
+        val tracker = purchases.adTracker
+        tracker.isEnabled = false
+        val newAppUserID = "newAppUserID"
+        mockOfferingsManagerFetchOfferings(newAppUserID)
+        every {
+            mockIdentityManager.logIn(newAppUserID, onSuccess = captureLambda(), any())
+        } answers {
+            lambda<(CustomerInfo, Boolean) -> Unit>().captured.invoke(mockInfo, false)
+        }
+
+        purchases.logIn(newAppUserID, mockk<LogInCallback>(relaxed = true))
+        assertThat(purchases.adTracker).isSameAs(tracker)
+        assertThat(purchases.adTracker.isEnabled).isFalse()
+
+        every { mockCache.cleanupOldAttributionData() } just Runs
+        mockIdentityManagerLogout()
+        mockOfferingsManagerFetchOfferings()
+        purchases.logOut()
+        assertThat(purchases.adTracker).isSameAs(tracker)
+        assertThat(purchases.adTracker.isEnabled).isFalse()
+    }
+
     // endregion
 
     // region syncAttributesAndOfferingsIfNeeded
@@ -2530,6 +2554,29 @@ internal class PurchasesTest : BasePurchasesTest() {
         verify(exactly = 0) { mockAdEventsManager.track(any<AdEvent.RewardEarnedUnverified>()) }
         verify(exactly = 0) { mockAdEventsManager.track(any<AdEvent.RewardVerified>()) }
         verify(exactly = 0) { mockAdEventsManager.track(any<AdEvent.RewardGranted>()) }
+    }
+
+    @Test
+    fun `reward verification grants the reward while ad event recording is disabled`() = runBlocking {
+        purchases.adTracker.isEnabled = false
+        every { mockVirtualCurrencyManager.invalidateVirtualCurrenciesCache() } just Runs
+
+        val result = purchases.pollRewardVerification(
+            clientTransactionId = "ct_1",
+            trackingMetadata = testTrackingMetadata,
+            captureMethod = AdCaptureMethod.MANUAL,
+            poll = { _, _ ->
+                Outcome.Verified(
+                    reward = PollReward.VirtualCurrency(code = "gems", amount = 5),
+                    moreRewards = emptyList(),
+                    customerInfo = null,
+                )
+            },
+        )
+
+        assertThat(result.verifiedReward).isEqualTo(PollReward.VirtualCurrency(code = "gems", amount = 5))
+        verify(exactly = 1) { mockVirtualCurrencyManager.invalidateVirtualCurrenciesCache() }
+        verify(exactly = 0) { mockAdEventsManager.track(any()) }
     }
 
     @OptIn(InternalRevenueCatAPI::class)

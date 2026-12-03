@@ -281,7 +281,6 @@ public class Purchases internal constructor(
     /**
      * The AdTracker used to track ad attribution data.
      */
-    @get:JvmSynthetic
     public val adTracker: AdTracker
         get() = purchasesOrchestrator.adTracker
 
