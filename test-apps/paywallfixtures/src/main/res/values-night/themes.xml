@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A dark parent makes WebViews report prefers-color-scheme: dark, so web components follow dark_mode too. -->
+    <style name="Theme.PaywallFixtures" parent="android:Theme.Material.NoActionBar" />
+</resources>

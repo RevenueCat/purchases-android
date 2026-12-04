@@ -1,0 +1,27 @@
+# Lock test for the PaywallFixtures snapshot app (test-apps/paywallfixtures).
+#
+# Launched without a PAYWALL_REQUEST extra, the app renders the request bundled in its assets
+# (src/main/assets/sample_request.json): one screen whose monthly package costs $9.99 with a one week
+# free trial. The app has no API key and fetches no offerings or workflows, so this flow needs only the APK.
+#
+# Run locally:
+#   ./gradlew :test-apps:paywallfixtures:installDebug
+#   maestro test maestro/paywall_fixtures/render_bundled_request.yaml
+
+appId: com.revenuecat.paywallfixtures
+name: PaywallFixtures renders the bundled request
+
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "snapshot-ready"
+    timeout: 30000
+- assertNotVisible:
+    id: "snapshot-failed"
+- assertVisible: "Monthly"
+- assertVisible: "1 week free, then"
+# The SDK exposes the drawn "$9.99/mo" to accessibility as "$9.99 monthly".
+- assertVisible: "\\$9.99 monthly"
+- assertVisible: "Subscribe now!"
