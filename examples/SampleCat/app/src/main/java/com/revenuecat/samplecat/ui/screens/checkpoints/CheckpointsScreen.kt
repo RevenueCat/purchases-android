@@ -35,14 +35,16 @@ import com.revenuecat.samplecat.ui.components.NavigationRowCard
 import com.revenuecat.samplecat.ui.theme.RCGreen
 
 /**
- * The 4 checkpoint samples. Each one shows a different way for an app to use the checkpoint result.
+ * The 5 checkpoint samples. Each one shows a different way for an app to use the checkpoint result.
  */
+@Suppress("LongParameterList")
 @Composable
 fun CheckpointsScreen(
     onHardPaywallClick: () -> Unit,
     onSoftPaywallClick: () -> Unit,
     onOnboardingClick: () -> Unit,
     onEntitlementGateClick: () -> Unit,
+    onAdCheckpointClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -82,6 +84,14 @@ fun CheckpointsScreen(
                     title = stringResource(R.string.checkpoints_entitlement_gate),
                     subtitle = stringResource(R.string.checkpoints_entitlement_gate_subtitle),
                     onClick = onEntitlementGateClick,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            item {
+                NavigationRowCard(
+                    title = stringResource(R.string.checkpoints_ad),
+                    subtitle = stringResource(R.string.checkpoints_ad_subtitle),
+                    onClick = onAdCheckpointClick,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }

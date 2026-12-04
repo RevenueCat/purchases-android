@@ -4,6 +4,7 @@ kotlin = "2.2.21"
 coreKtx = "1.17.0"
 lifecycleRuntimeKtx = "2.10.0"
 activityCompose = "1.12.2"
+googleMobileAdsNextGen = "1.6.0"
 composeBom = "2026.01.00"
 navigationCompose = "2.9.6"
 revenueCat = "11.7.0"
@@ -23,6 +24,8 @@ androidx-material-icons-extended = { group = "androidx.compose.material", name =
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
 revenuecat-purchases = { group = "com.revenuecat.purchases", name = "purchases", version.ref = "revenueCat" }
 revenuecat-purchases-ui = { group = "com.revenuecat.purchases", name = "purchases-ui", version.ref = "revenueCat" }
+revenuecat-purchases-admob-next-gen = { group = "com.revenuecat.purchases", name = "purchases-admob-next-gen", version.ref = "revenueCat" }
+google-mobile-ads-next-gen = { group = "com.google.android.libraries.ads.mobile.sdk", name = "ads-mobile-sdk", version.ref = "googleMobileAdsNextGen" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

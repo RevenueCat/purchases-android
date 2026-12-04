@@ -4,6 +4,7 @@ import android.app.Application
 import com.revenuecat.purchases.LogLevel
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesConfiguration
+import com.revenuecat.samplecat.ads.AdCheckpoints
 import com.revenuecat.samplecat.config.Constants
 
 /**
@@ -21,5 +22,8 @@ class SampleCatApplication : Application() {
         Purchases.configure(
             PurchasesConfiguration.Builder(this, Constants.API_KEY).build(),
         )
+
+        // Lets a checkpoint that resolves to an ad step present through AdMob.
+        AdCheckpoints.configure(this)
     }
 }

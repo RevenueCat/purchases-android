@@ -30,6 +30,8 @@ if (providers.gradleProperty("useLocalSdk").isPresent) {
         dependencySubstitution {
             substitute(module("com.revenuecat.purchases:purchases")).using(project(":purchases"))
             substitute(module("com.revenuecat.purchases:purchases-ui")).using(project(":ui:revenuecatui"))
+            substitute(module("com.revenuecat.purchases:purchases-admob-next-gen"))
+                .using(project(":feature:admob-next-gen"))
         }
     }
 }

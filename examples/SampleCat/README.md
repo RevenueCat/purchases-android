@@ -34,6 +34,22 @@ REVENUECAT_ENTITLEMENT_ID=premium
 
 The build will fail with a helpful error message if required properties are not configured.
 
+### Ad checkpoints
+
+The Checkpoints tab has an ad checkpoint sample. The app includes the RevenueCat AdMob Next-Gen adapter and
+registers its ad presenter in `AdCheckpoints.kt`, so a checkpoint that resolves to an ad step shows an AdMob ad.
+
+The sample uses Google's sample AdMob app id. Replace it in `AdCheckpoints.kt` with your own.
+
+If your app does not show ads, remove the ad pieces:
+
+1. Remove the `revenuecat.purchases.admob.next.gen` and `google.mobile.ads.next.gen` dependencies from
+   `app/build.gradle.kts`. This also removes the `AD_ID` permission, which comes from the Google Mobile Ads SDK.
+2. Delete `AdCheckpoints.kt` and the `AdCheckpoints.configure(this)` call in `SampleCatApplication`.
+3. Optionally remove the ad checkpoint screen from the Checkpoints tab (`AdCheckpointScreen.kt`, its route in
+   `NavGraph.kt` and its row in `CheckpointsScreen.kt`). If you keep it, an ad checkpoint does not pass when no ad
+   presenter is registered.
+
 ## Architecture
 
 - **UI**: Jetpack Compose with Material 3

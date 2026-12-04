@@ -29,6 +29,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.revenuecat.samplecat.R
+import com.revenuecat.samplecat.ui.screens.checkpoints.AdCheckpointScreen
 import com.revenuecat.samplecat.ui.screens.checkpoints.CheckpointsScreen
 import com.revenuecat.samplecat.ui.screens.checkpoints.EntitlementGateScreen
 import com.revenuecat.samplecat.ui.screens.checkpoints.HardPaywallScreen
@@ -58,6 +59,7 @@ sealed class Screen(val route: String, @StringRes val titleRes: Int, val icon: I
         titleRes = R.string.checkpoints_entitlement_gate,
         icon = null,
     )
+    data object AdCheckpoint : Screen("checkpoints/ad", R.string.checkpoints_ad, icon = null)
     data object OfferingPackages : Screen(
         route = "offering_packages/{offeringId}",
         titleRes = R.string.nav_packages,
@@ -151,6 +153,7 @@ fun SampleCatNavHost(
                     onSoftPaywallClick = { navController.navigate(Screen.SoftPaywall.route) },
                     onOnboardingClick = { navController.navigate(Screen.Onboarding.route) },
                     onEntitlementGateClick = { navController.navigate(Screen.EntitlementGate.route) },
+                    onAdCheckpointClick = { navController.navigate(Screen.AdCheckpoint.route) },
                 )
             }
 
@@ -168,6 +171,10 @@ fun SampleCatNavHost(
 
             composable(Screen.EntitlementGate.route) {
                 EntitlementGateScreen(onBackClick = { navController.popBackStack() })
+            }
+
+            composable(Screen.AdCheckpoint.route) {
+                AdCheckpointScreen(onBackClick = { navController.popBackStack() })
             }
 
             composable(Screen.CustomerCenter.route) {

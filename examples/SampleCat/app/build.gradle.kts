@@ -119,6 +119,9 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.revenuecat.purchases)
     implementation(libs.revenuecat.purchases.ui)
+    // Only needed for the ad checkpoint sample. Remove both, and AdCheckpoints.kt, if your app does not show ads.
+    implementation(libs.revenuecat.purchases.admob.next.gen)
+    implementation(libs.google.mobile.ads.next.gen)
 
     debugImplementation(libs.androidx.ui.tooling)
 }

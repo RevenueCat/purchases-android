@@ -9,4 +9,6 @@ internal object CheckpointIdentifiers {
     const val SOFT_PAYWALL = "soft_paywall"
     const val ONBOARDING_COMPLETE = "onboarding_complete"
     const val ENTITLEMENT_GATE = "entitlement_gate"
+    const val INTERSTITIAL_AD = "interstitial_ad"
+    const val REWARDED_AD = "rewarded_ad"
 }
