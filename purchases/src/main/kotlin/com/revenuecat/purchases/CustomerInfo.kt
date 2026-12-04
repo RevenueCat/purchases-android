@@ -71,6 +71,7 @@ internal enum class CustomerInfoOriginalSource {
 @Parcelize
 @TypeParceler<JSONObject, JSONObjectParceler>()
 @Poko
+@Suppress("TooManyFunctions")
 public class CustomerInfo internal constructor(
     public val entitlements: EntitlementInfos,
     public val allExpirationDatesByProduct: Map<String, Date?>,
@@ -111,6 +112,24 @@ public class CustomerInfo internal constructor(
         jsonObject = jsonObject,
         originalSource = CustomerInfoOriginalSource.DEFAULT,
         loadedFromCache = true,
+    )
+
+    /** Returns a copy for checkpoint delivery with detached, unmodifiable entitlement maps. */
+    @InternalRevenueCatAPI
+    public fun snapshotForCheckpointResult(): CustomerInfo = CustomerInfo(
+        entitlements = entitlements.immutableSnapshot(),
+        allExpirationDatesByProduct = allExpirationDatesByProduct,
+        allPurchaseDatesByProduct = allPurchaseDatesByProduct,
+        requestDate = requestDate,
+        schemaVersion = schemaVersion,
+        firstSeen = firstSeen,
+        originalAppUserId = originalAppUserId,
+        managementURL = managementURL,
+        originalPurchaseDate = originalPurchaseDate,
+        jsonObject = jsonObject,
+        originalSource = originalSource,
+        loadedFromCache = loadedFromCache,
+        unsyncedProductIdentifiers = unsyncedProductIdentifiers,
     )
 
     /**

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalCoroutinesApi::class)
+@file:OptIn(ExperimentalCoroutinesApi::class, InternalRevenueCatAPI::class)
 
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
@@ -8,6 +8,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.EntitlementInfo
+import com.revenuecat.purchases.EntitlementInfos
+import com.revenuecat.purchases.InternalRevenueCatAPI
+import com.revenuecat.purchases.VerificationResult
 import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.Package
@@ -27,6 +30,7 @@ import com.revenuecat.purchases.models.StoreProduct
 import com.revenuecat.purchases.models.StoreTransaction
 import com.revenuecat.purchases.models.TestStoreProduct
 import com.revenuecat.purchases.ui.revenuecatui.PaywallDismissReason
+import com.revenuecat.purchases.ui.revenuecatui.FlowEvent
 import com.revenuecat.purchases.ui.revenuecatui.R
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
@@ -53,6 +57,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.annotation.Config
@@ -117,6 +122,43 @@ class CheckpointPassedCallbackTest {
     fun tearDown() {
         unmockkObject(Logger)
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `default offering presenter forwards only scoped paywall closes until invocation ends`() = runTest(dispatcher) {
+        resolvesTo(CheckpointResolution.MatchedOffering(offering(), checkpointRuleId = null, traceId = "trace"))
+        every { mockPurchases.getCustomerInfo(CacheFetchPolicy.FETCH_CURRENT, any()) } answers {
+            secondArg<ReceiveCustomerInfoCallback>().onReceived(customerInfoBefore)
+        }
+        val events = mutableListOf<String>()
+        val contexts = mutableListOf<CheckpointContext>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) {
+                contexts += context.checkpoint
+            }
+            override fun onFlowEvent(context: CheckpointListenerEvent.FlowEvent) {
+                contexts += context.checkpoint
+                events += context.type.value + ":" + context.scope?.value
+                assertThat(context.flowIdentifier).isNull()
+                assertThat(context.stepIdentifier).isNull()
+                assertThat(context.getProperty(FlowEvent.Keys.PAYWALL_ID)).isEqualTo("paywall")
+            }
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {
+                contexts += context.checkpoint
+                events += "completed"
+            }
+        }
+        manager.checkpoint(mockPurchases, checkpointId, null, listener, { events += "passed" }) { events += "end" }
+        val source = defaultPresenter!!.paywallOptions("") {}!!.listener!!
+        fun event(type: String) = FlowEvent(mapOf(
+            "event_type" to type, "timestamp" to 1234L, "paywall_id" to "paywall",
+        ))
+        source.onFlowEvent(event("paywall_impression"))
+        source.onFlowEvent(event("paywall_close"))
+        defaultPresenter!!.onPresentationFinished("")
+        source.onFlowEvent(event("paywall_close"))
+        assertThat(events).containsExactly("flow_close:paywall", "completed", "passed", "end")
+        assertThat(contexts).allSatisfy { assertThat(it).isSameAs(contexts.first()) }
     }
 
     @Test
@@ -241,6 +283,118 @@ class CheckpointPassedCallbackTest {
         assertThat(order).containsExactly("hit", "error", "end")
         assertThat((reportedErrors.single() as PurchasesException).error.code)
             .isEqualTo(PurchasesErrorCode.ConfigurationError)
+    }
+
+    @Test
+    fun `assertion error in completion listener does not interrupt remaining callbacks`() = runTest(dispatcher) {
+        resolvesTo(NoAction(NoAction.Reason.NO_MATCH, traceId = "trace-id"))
+        val order = mutableListOf<String>()
+        manager.addCheckpointListener(object : CheckpointListener {
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {
+                order += "first"
+                throw AssertionError("listener failure")
+            }
+        })
+        manager.addCheckpointListener(object : CheckpointListener {
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {
+                order += "second"
+            }
+        })
+        manager.checkpoint(mockPurchases, checkpointId, null, null, { order += "passed" }) { order += "end" }
+        assertThat(order).containsExactly("first", "second", "passed", "end")
+    }
+
+    @Test
+    fun `completion listeners cannot change obtained products or entitlements`() = runTest(dispatcher) {
+        val monthly = product("monthly")
+        val annual = product("annual")
+        resolvesTo(CheckpointResolution.MatchedOffering(offering(monthly, annual), null, "trace"))
+        every { mockPurchases.getCustomerInfo(CacheFetchPolicy.FETCH_CURRENT, any()) } answers {
+            secondArg<ReceiveCustomerInfoCallback>().onReceived(
+                customerInfoWithActive("pro", "extra").purchased("monthly", "annual"),
+            )
+        }
+        val order = mutableListOf<String>()
+        var firstResult: CheckpointResult? = null
+        fun verifyResult(result: CheckpointResult) {
+            assertThat(result).isSameAs(firstResult)
+            assertThat(result.flow!!.obtainedProducts.map { it.product.purchasingData.productId })
+                .containsExactlyInAnyOrder("monthly", "annual")
+            assertThat(result.flow!!.obtainedEntitlements.map { it.entitlementInfo.identifier })
+                .containsExactlyInAnyOrder("pro", "extra")
+        }
+        manager.addCheckpointListener(object : CheckpointListener {
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {
+                order += "first"
+                firstResult = context.result
+                runCatching { (context.result.flow!!.obtainedProducts as MutableSet<ObtainedProduct>).clear() }
+                runCatching { (context.result.flow!!.obtainedEntitlements as MutableSet<ObtainedEntitlement>).clear() }
+            }
+        })
+        manager.addCheckpointListener(object : CheckpointListener {
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {
+                order += "second"
+                verifyResult(context.result)
+            }
+        })
+        manager.checkpoint(mockPurchases, checkpointId, null, null, { result ->
+            order += "passed"
+            verifyResult(result)
+        }) { order += "end" }
+        defaultPresenter!!.onPresentationFinished("")
+        assertThat(order).containsExactly("first", "second", "passed", "end")
+    }
+
+    @Test
+    fun `completion listeners cannot mutate the customer entitlement maps`() = runTest(dispatcher) {
+        val entitlement = mockk<EntitlementInfo> {
+            every { identifier } returns "pro"
+            every { isActive } returns true
+        }
+        val customer = CustomerInfo(
+            EntitlementInfos(mutableMapOf("pro" to entitlement), VerificationResult.VERIFIED),
+            emptyMap(), emptyMap(), Date(0), 1, Date(0), "user", null, null,
+            JSONObject("{\"subscriber\":{}}"),
+        )
+        every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED, any()) } answers {
+            secondArg<ReceiveCustomerInfoCallback>().onReceived(customer)
+        }
+        every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHE_ONLY, any()) } answers {
+            secondArg<ReceiveCustomerInfoCallback>().onReceived(customer)
+        }
+        resolvesTo(NoAction(NoAction.Reason.NO_MATCH, traceId = "trace-id"))
+        val order = mutableListOf<String>()
+        var firstResult: CheckpointResult? = null
+        var secondResult: CheckpointResult? = null
+        manager.addCheckpointListener(object : CheckpointListener {
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {
+                firstResult = context.result
+                order += "first"
+                runCatching { (context.result.customer.entitlements.active as MutableMap<String, EntitlementInfo>).clear() }
+                runCatching { (context.result.customer.entitlements.all as MutableMap<String, EntitlementInfo>).clear() }
+            }
+        })
+        manager.addCheckpointListener(object : CheckpointListener {
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {
+                order += "second"
+                secondResult = context.result
+            }
+        })
+        manager.checkpoint(mockPurchases, checkpointId, null, null, { result ->
+            order += "passed"
+            assertThat(result).isSameAs(firstResult)
+            assertThat(result.hasEntitlement("pro")).isTrue
+            assertThat(result.customer.entitlements.all).containsKey("pro")
+            assertThat(result.customer.entitlements.verification).isEqualTo(VerificationResult.VERIFIED)
+        }) { order += "end" }
+        assertThat(order).containsExactly("first", "second", "passed", "end")
+        assertThat(secondResult).isSameAs(firstResult)
+        assertThat(secondResult!!.hasEntitlement("pro")).isTrue
+        assertThat(secondResult!!.customer.entitlements.all).containsKey("pro")
+        assertThat(secondResult!!.customer.entitlements.verification).isEqualTo(VerificationResult.VERIFIED)
+        assertThat(firstResult!!.customer).isNotSameAs(customer)
+        assertThat(customer.entitlements.active).containsKey("pro")
+        assertThat(customer.entitlements.all).containsKey("pro")
     }
 
     @Test
@@ -1036,6 +1190,7 @@ class CheckpointPassedCallbackTest {
     private fun customerInfoWithActive(vararg identifiers: String): CustomerInfo {
         val active = identifiers.associateWith { id -> mockk<EntitlementInfo> { every { identifier } returns id } }
         return mockk {
+            every { snapshotForCheckpointResult() } returns this
             every { entitlements.active } returns active
             every { getPurchaseDateForProductId(any()) } returns null
         }

@@ -14,6 +14,7 @@ import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Result
 import com.revenuecat.purchases.ui.revenuecatui.helpers.getOrNull
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.Collections
 import java.util.Date
 import kotlin.coroutines.resume
 
@@ -76,11 +77,15 @@ internal fun CheckpointRun.toResult(customerInfoBefore: CustomerInfo, customer: 
     when (flowOutcome) {
         null, is CheckpointFlowOutcome.Error -> null
         else -> FlowResult(
-            obtainedEntitlements = customer.obtainedEntitlements(customerInfoBefore.activeEntitlementIds),
-            obtainedProducts = customer.obtainedProducts(
-                customerInfoBefore,
-                presentedOfferings,
-                purchase = (flowOutcome as? CheckpointFlowOutcome.Purchased)?.storeTransaction,
+            obtainedEntitlements = Collections.unmodifiableSet(
+                customer.obtainedEntitlements(customerInfoBefore.activeEntitlementIds).toMutableSet(),
+            ),
+            obtainedProducts = Collections.unmodifiableSet(
+                customer.obtainedProducts(
+                    customerInfoBefore,
+                    presentedOfferings,
+                    purchase = (flowOutcome as? CheckpointFlowOutcome.Purchased)?.storeTransaction,
+                ).toMutableSet(),
             ),
         )
     }

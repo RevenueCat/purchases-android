@@ -1,4 +1,4 @@
-@file:OptIn(InternalRevenueCatAPI::class)
+@file:OptIn(InternalRevenueCatAPI::class, com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI::class)
 
 package com.revenuecat.purchases.ui.revenuecatui.data
 
@@ -14,6 +14,7 @@ import com.revenuecat.purchases.checkpoints.CheckpointResolution
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointsManager
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointResult
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointContext
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListener
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListenerEvent
 import com.revenuecat.purchases.CacheFetchPolicy
@@ -1913,6 +1914,7 @@ class PaywallViewModelWorkflowTest {
     @Test
     fun `closing checkpoint workflow emits flow close before completion and passed`() {
         val customer = gatedCustomerInfo()
+        every { customer.snapshotForCheckpointResult() } returns customer
         every { customer.getPurchaseDateForProductId(any()) } returns null
         val corePurchases = mockk<Purchases> {
             every { currentActivity } returns mockk(relaxed = true)
@@ -4638,6 +4640,68 @@ class PaywallViewModelWorkflowTest {
     // endregion
 
     // region onFlowEvent
+
+    @Test
+    fun `checkpoint forwards real paywall dismissal events before completion`() = runTest(testDispatcher) {
+        val flow = singleStepScreenTypeWorkflow(screenTypeMetadata(WorkflowScreenType.PAYWALL))
+        val trackedEvents = mutableListOf<FeatureEvent>()
+        every { purchases.track(any()) } answers { trackedEvents.add(firstArg<FeatureEvent>()) }
+        val customer = mockk<CustomerInfo>(relaxed = true) {
+            every { entitlements.active } returns emptyMap()
+            every { snapshotForCheckpointResult() } returns this
+        }
+        val checkpointPurchases = mockk<Purchases> {
+            every { currentActivity } returns mockk(relaxed = true)
+            every { getCustomerInfo(any(), any()) } answers {
+                secondArg<ReceiveCustomerInfoCallback>().onReceived(customer)
+            }
+            coEvery { internalResolveCp(any(), any(), any()) } answers {
+                CheckpointResolution.MatchedWorkflow(flow, uiConfig, testOfferings, null, thirdArg(), null)
+            }
+        }
+        lateinit var callId: String
+        val manager = CheckpointsManager(presenterFactory = { id, _, _ ->
+            callId = id
+            mockk(relaxed = true)
+        })
+        val order = mutableListOf<String>()
+        val contexts = mutableListOf<CheckpointContext>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) {
+                contexts += context.checkpoint
+            }
+            override fun onFlowEvent(context: CheckpointListenerEvent.FlowEvent) {
+                contexts += context.checkpoint
+                order += context.type.value + ":" + context.scope?.value
+            }
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {
+                contexts += context.checkpoint
+                order += "completed"
+            }
+        }
+        manager.checkpoint(checkpointPurchases, "test_checkpoint", null, listener, { order += "passed" }) {
+            order += "end"
+        }
+        advanceUntilIdle()
+        val options = manager.paywallOptions(callId) { back -> manager.onPresentationFinished(callId, back) }!!
+        val vm = PaywallViewModelImpl(
+            resourceProvider = MockResourceProvider(), purchases = purchases, options = options,
+            colorScheme = TestData.Constants.currentColorScheme, isDarkMode = false,
+            shouldDisplayBlock = null, backgroundDispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        vm.trackPaywallImpressionIfNeeded()
+        vm.closePaywall(result = null)
+        advanceUntilIdle()
+        assertThat(order).noneMatch { it.startsWith("paywall_") }
+        assertThat(order.filterNot { it.startsWith("flow_step_") })
+            .containsExactly("flow_close:flow", "flow_close:paywall", "completed", "passed", "end")
+        assertThat(trackedEvents.mapNotNull { it.expectedFlowEventType() })
+            .containsSubsequence("paywall_impression", "flow_close", "paywall_close")
+        assertThat(contexts).allSatisfy { assertThat(it).isSameAs(contexts.first()) }
+        assertThat(trackedEvents.filterIsInstance<WorkflowEvent.Close>().single().traceId)
+            .isEqualTo(contexts.first().traceId)
+    }
 
     private class FlowEventRecorder : PaywallListener {
         val events = mutableListOf<FlowEvent>()

@@ -1,7 +1,9 @@
 package com.revenuecat.purchases
 
 import android.os.Parcelable
+import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
+import java.util.Collections
 
 /**
  * This class contains all the entitlements associated to the user.
@@ -11,10 +13,16 @@ import kotlinx.parcelize.Parcelize
  * If not, [VerificationResult.NOT_REQUESTED]
  */
 @Parcelize
-public class EntitlementInfos(
+@Suppress("PROPERTY_WONT_BE_SERIALIZED")
+public class EntitlementInfos private constructor(
     public val all: Map<String, EntitlementInfo>,
     public val verification: VerificationResult,
+    @IgnoredOnParcel private val activeSnapshot: Map<String, EntitlementInfo>? = null,
 ) : Parcelable {
+
+    @Suppress("ForbiddenPublicConstructor")
+    public constructor(all: Map<String, EntitlementInfo>, verification: VerificationResult) :
+        this(all, verification, null)
 
     @Deprecated(
         "Use the constructor with the verification parameter",
@@ -27,7 +35,13 @@ public class EntitlementInfos(
     /**
      * Dictionary of active [EntitlementInfo] objects keyed by entitlement identifier.
      */
-    public val active: Map<String, EntitlementInfo> = all.filter { it.value.isActive }
+    public val active: Map<String, EntitlementInfo> = activeSnapshot ?: all.filter { it.value.isActive }
+
+    internal fun immutableSnapshot(): EntitlementInfos = EntitlementInfos(
+        all = Collections.unmodifiableMap(LinkedHashMap(all)),
+        verification = verification,
+        activeSnapshot = Collections.unmodifiableMap(LinkedHashMap(active)),
+    )
 
     /**
      * Retrieves a specific entitlementInfo by its entitlement identifier. It's equivalent to

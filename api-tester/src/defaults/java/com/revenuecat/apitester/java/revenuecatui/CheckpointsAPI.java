@@ -12,6 +12,8 @@ import com.revenuecat.purchases.models.StoreProduct;
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue;
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter;
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointPassedCallback;
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListener;
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListenerEvent;
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointResult;
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointParams;
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointFailureKind;
@@ -51,6 +53,17 @@ final class CheckpointsAPI {
         };
         CheckpointsExtensionsKt.checkpoint(purchases, "checkpoint_identifier", callback);
         CheckpointsExtensionsKt.checkpoint(purchases, "checkpoint_identifier", params, callback);
+        CheckpointListener listener = new CheckpointListener() {
+            @Override public void onFlowEvent(CheckpointListenerEvent.FlowEvent event) {
+                boolean closed = event.getType().equals(
+                    CheckpointListenerEvent.FlowEvent.EventType.Companion.getFLOW_CLOSED());
+                boolean paywall = CheckpointListenerEvent.FlowEvent.Scope.Companion.getPAYWALL()
+                    .equals(event.getScope());
+            }
+        };
+        CheckpointsExtensionsKt.addCheckpointListener(purchases, listener);
+        CheckpointsExtensionsKt.checkpoint(purchases, "checkpoint_identifier", null, listener, callback);
+        CheckpointsExtensionsKt.removeCheckpointListener(purchases, listener);
     }
 
     @OptIn(markerClass = InviteOnlyCheckpointsAPI.class)

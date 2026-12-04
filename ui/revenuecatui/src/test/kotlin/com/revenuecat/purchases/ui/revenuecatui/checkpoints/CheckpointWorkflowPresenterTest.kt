@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalCoroutinesApi::class)
+@file:OptIn(ExperimentalCoroutinesApi::class, InternalRevenueCatAPI::class)
 
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
@@ -18,6 +18,7 @@ import com.revenuecat.purchases.DangerousSettings
 import com.revenuecat.purchases.EntitlementInfo
 import com.revenuecat.purchases.PurchasesAreCompletedBy
 import com.revenuecat.purchases.Purchases
+import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
@@ -76,6 +77,11 @@ class CheckpointWorkflowPresenterTest {
     private var contentFactory: (Activity) -> View = { activity -> View(activity) }
     private val contentViews = mutableListOf<View>()
 
+    private fun emptyCustomerInfo(): CustomerInfo = mockk {
+        every { entitlements.active } returns emptyMap()
+        every { snapshotForCheckpointResult() } returns this
+    }
+
     @Before
     fun setup() {
         Dispatchers.setMain(dispatcher)
@@ -95,7 +101,7 @@ class CheckpointWorkflowPresenterTest {
                 )
             every { getCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED, any()) } answers {
                 secondArg<ReceiveCustomerInfoCallback>()
-                    .onReceived(mockk { every { entitlements.active } returns emptyMap() })
+                    .onReceived(emptyCustomerInfo())
             }
         }
         manager = CheckpointsManager(
@@ -114,7 +120,7 @@ class CheckpointWorkflowPresenterTest {
     fun `checkpoint forwards workflow events in order before completion and end`() {
         every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHE_ONLY, any()) } answers {
             secondArg<ReceiveCustomerInfoCallback>()
-                .onReceived(mockk { every { entitlements.active } returns emptyMap() })
+                .onReceived(emptyCustomerInfo())
         }
         val traceId = slot<String>()
         val resolution = CheckpointResolution.MatchedWorkflow(
@@ -140,9 +146,8 @@ class CheckpointWorkflowPresenterTest {
                 contexts.add(context.checkpoint)
             }
             override fun onFlowEvent(context: CheckpointListenerEvent.FlowEvent) {
-                events.add(context.type.value)
+                events.add(context.type.value + ":" + context.scope?.value)
                 contexts.add(context.checkpoint)
-                assertThat(context.scope).isEqualTo(CheckpointListenerEvent.FlowEvent.Scope.FLOW)
                 assertThat(context.flowIdentifier).isEqualTo("flow")
                 assertThat(context.stepIdentifier).isEqualTo("step")
                 assertThat(context.getProperty(FlowEvent.Keys.FLOW_NAME)).isEqualTo("Flow name")
@@ -159,7 +164,11 @@ class CheckpointWorkflowPresenterTest {
             events.add("end")
         }
         val sourceListener = lastOptions!!.listener!!
-        listOf("flow_step_started", "flow_step_completed", "flow_close", "paywall_close").forEach { type ->
+        val sourceTypes = listOf(
+            "flow_step_started", "paywall_impression", "paywall_impression",
+            "flow_step_completed", "flow_close", "paywall_close", "future_event",
+        )
+        sourceTypes.forEach { type ->
             sourceListener.onFlowEvent(
                 FlowEvent(
                     mapOf(
@@ -172,8 +181,8 @@ class CheckpointWorkflowPresenterTest {
         lastOptions!!.dismissRequest()
 
         assertThat(events).containsExactly(
-            "hit", "resolved", "flow_step_started", "flow_step_completed", "flow_close",
-            "completed", "passed", "end",
+            "hit", "resolved", "flow_step_started:flow", "flow_step_completed:flow",
+            "flow_close:flow", "flow_close:paywall", "future_event:null", "completed", "passed", "end",
         )
         assertThat(contexts).allSatisfy { context ->
             assertThat(context).isSameAs(contexts.first())
@@ -184,10 +193,34 @@ class CheckpointWorkflowPresenterTest {
     }
 
     @Test
+    fun `one listener cannot mutate screen types observed by another`() {
+        val observed = mutableListOf<List<String>?>()
+        val first = object : CheckpointListener {
+            override fun onFlowEvent(context: CheckpointListenerEvent.FlowEvent) {
+                runCatching { (context.getProperty(FlowEvent.Keys.SCREEN_TYPE) as MutableList<String>).clear() }
+            }
+        }
+        val second = object : CheckpointListener {
+            override fun onFlowEvent(context: CheckpointListenerEvent.FlowEvent) {
+                observed += context.getProperty(FlowEvent.Keys.SCREEN_TYPE)
+            }
+        }
+        manager.addCheckpointListener(first)
+        manager.addCheckpointListener(second)
+        manager.checkpoint(mockPurchases, "test_checkpoint", null, null, {}) {}
+        lastOptions!!.listener!!.onFlowEvent(
+            FlowEvent(mapOf("event_type" to "flow_step_started", "timestamp" to 1234L,
+                "screen_type" to mutableListOf("paywall", "onboarding"))),
+        )
+        assertThat(observed).containsExactly(listOf("paywall", "onboarding"))
+        lastOptions!!.dismissRequest()
+    }
+
+    @Test
     fun `one listener cannot mutate the timestamp observed by another`() {
         every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHE_ONLY, any()) } answers {
             secondArg<ReceiveCustomerInfoCallback>()
-                .onReceived(mockk { every { entitlements.active } returns emptyMap() })
+                .onReceived(emptyCustomerInfo())
         }
         val observed = mutableListOf<Pair<Long, Long?>>()
         val first = object : CheckpointListener {
@@ -256,6 +289,7 @@ class CheckpointWorkflowPresenterTest {
         val offering = TestData.template1Offering
         val entitlement = if (grantsAccess) "pro" else "unrelated"
         val restored = mockk<CustomerInfo> {
+            every { snapshotForCheckpointResult() } returns this
             every { entitlements.active } returns mapOf(
                 entitlement to mockk<EntitlementInfo> { every { identifier } returns entitlement },
             )
@@ -267,7 +301,7 @@ class CheckpointWorkflowPresenterTest {
         }
         every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHE_ONLY, any()) } answers {
             secondArg<ReceiveCustomerInfoCallback>()
-                .onReceived(mockk { every { entitlements.active } returns emptyMap() })
+                .onReceived(emptyCustomerInfo())
         }
         every { mockPurchases.internalProductEntitlementMapping() } returns ProductEntitlementMapping(
             offering.availablePackages.associate { pkg ->

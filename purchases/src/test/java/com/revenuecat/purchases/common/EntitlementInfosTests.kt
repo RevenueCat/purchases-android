@@ -2,6 +2,7 @@ package com.revenuecat.purchases.common
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.EntitlementInfos
+import com.revenuecat.purchases.EntitlementInfo
 import com.revenuecat.purchases.OwnershipType
 import com.revenuecat.purchases.PeriodType
 import com.revenuecat.purchases.Store
@@ -11,6 +12,7 @@ import com.revenuecat.purchases.utils.Iso8601Utils
 import com.revenuecat.purchases.utils.Responses
 import io.mockk.every
 import io.mockk.mockkObject
+import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,6 +27,24 @@ import kotlin.time.Duration.Companion.days
 class EntitlementInfosTests {
 
     private var response = JSONObject()
+
+    @Test
+    fun `ordinary entitlement maps retain their existing behavior`() {
+        val active = mockk<EntitlementInfo> { every { isActive } returns true }
+        val inactive = mockk<EntitlementInfo> { every { isActive } returns false }
+        val source = mutableMapOf("active" to active, "inactive" to inactive)
+        val entitlements = EntitlementInfos(source, VerificationResult.VERIFIED)
+
+        source.remove("inactive")
+        assertThat(entitlements.all).containsOnlyKeys("active")
+        assertThat(entitlements.active).containsOnlyKeys("active")
+        (entitlements.all as MutableMap<String, EntitlementInfo>).clear()
+        (entitlements.active as MutableMap<String, EntitlementInfo>).clear()
+
+        assertThat(source).isEmpty()
+        assertThat(entitlements.active).isEmpty()
+        assertThat(entitlements.verification).isEqualTo(VerificationResult.VERIFIED)
+    }
 
     @Test
     fun `multiple entitlements`() {

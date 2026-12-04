@@ -1,17 +1,21 @@
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
+import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
 
-internal fun Purchases.addCheckpointListener(listener: CheckpointListener) {
+@InviteOnlyCheckpointsAPI
+public fun Purchases.addCheckpointListener(listener: CheckpointListener) {
     checkpointsManager.addCheckpointListener(listener)
 }
 
-internal fun Purchases.removeCheckpointListener(listener: CheckpointListener) {
+@InviteOnlyCheckpointsAPI
+public fun Purchases.removeCheckpointListener(listener: CheckpointListener) {
     checkpointsManager.removeCheckpointListener(listener)
 }
 
-internal fun Purchases.checkpoint(
+@InviteOnlyCheckpointsAPI
+public fun Purchases.checkpoint(
     checkpointIdentifier: String,
     params: CheckpointParams? = null,
     listener: CheckpointListener,
@@ -20,7 +24,9 @@ internal fun Purchases.checkpoint(
     checkpointsManager.checkpoint(this, checkpointIdentifier, params, listener, callback)
 }
 
-internal fun Purchases.checkpoint(
+@InternalRevenueCatAPI
+@InviteOnlyCheckpointsAPI
+public fun Purchases.checkpoint(
     checkpointIdentifier: String,
     params: CheckpointParams?,
     listener: CheckpointListener?,

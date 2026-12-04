@@ -1,4 +1,4 @@
-@file:OptIn(InviteOnlyCheckpointsAPI::class)
+@file:OptIn(InviteOnlyCheckpointsAPI::class, com.revenuecat.purchases.InternalRevenueCatAPI::class)
 
 package com.revenuecat.apitester.kotlin.revenuecatui
 
@@ -11,6 +11,8 @@ import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
 import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointFailureKind
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListener
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListenerEvent
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointParams
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointPassedCallback
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointResult
@@ -18,14 +20,27 @@ import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ErrorPresenter
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.FlowPresentationMode
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.PaywallPresenter
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.adPresenter
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.addCheckpointListener
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.checkpoint
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.errorPresenter
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.paywallPresenter
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.removeCheckpointListener
 
 @Suppress("unused", "UNUSED_VARIABLE")
 private class CheckpointsAPI {
 
     fun checkCheckpoint(purchases: Purchases, params: CheckpointParams, callback: CheckpointPassedCallback) {
+        val listener = object : CheckpointListener {
+            override fun onFlowEvent(context: CheckpointListenerEvent.FlowEvent) {
+                val closed = context.type == CheckpointListenerEvent.FlowEvent.EventType.FLOW_CLOSED
+                val paywall = context.scope == CheckpointListenerEvent.FlowEvent.Scope.PAYWALL
+            }
+        }
+        purchases.addCheckpointListener(listener)
+        purchases.checkpoint("checkpoint_identifier", listener = listener) { }
+        purchases.checkpoint("checkpoint_identifier", params, listener, callback)
+        purchases.checkpoint("checkpoint_identifier", params, listener, callback) { }
+        purchases.removeCheckpointListener(listener)
         purchases.checkpoint("checkpoint_identifier") { result: CheckpointResult -> }
         purchases.checkpoint("checkpoint_identifier", params) { result: CheckpointResult -> }
         purchases.checkpoint("checkpoint_identifier", params = null) { result: CheckpointResult -> }

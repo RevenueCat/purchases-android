@@ -150,9 +150,16 @@ internal class CheckpointsManager(
         Unit
     }
 
-    private fun dispatch(local: CheckpointListener?, callback: (CheckpointListener) -> Unit) {
+    private fun listenersFor(local: CheckpointListener?): List<CheckpointListener> {
         val listeners = synchronized(checkpointListeners) { checkpointListeners.toList() }.toMutableList()
         if (local != null && listeners.none { it === local }) listeners.add(local)
+        return listeners
+    }
+
+    private fun dispatch(local: CheckpointListener?, callback: (CheckpointListener) -> Unit) =
+        dispatch(listenersFor(local), callback)
+
+    private fun dispatch(listeners: List<CheckpointListener>, callback: (CheckpointListener) -> Unit) {
         listeners.forEach { listener ->
             runCatching { callback(listener) }
                 .onFailure { Logger.e("CheckpointListener threw: $it") }
@@ -307,6 +314,7 @@ internal class CheckpointsManager(
                     errorPresenter,
                     customerInfoBefore,
                     resolution.traceId,
+                    invocation,
                 )
                 is CheckpointResolution.MatchedWorkflow -> present(
                     purchases,
@@ -397,6 +405,7 @@ internal class CheckpointsManager(
         callback: CheckpointPassedCallback,
     ) = checkpoint(purchases, identifier, params, listener, callback) { }
 
+    @OptIn(InternalRevenueCatAPI::class)
     @Suppress("LongParameterList")
     internal fun checkpoint(
         purchases: Purchases,
@@ -432,9 +441,12 @@ internal class CheckpointsManager(
                     )
                     else -> {
                         val customer = run.customerInfoAfter(purchases, customerInfoBefore)
-                        val result =
-                            CheckpointResult(flow = run.toResult(customerInfoBefore, customer), customer = customer)
-                        dispatch(invocation.listener) {
+                        val listeners = listenersFor(invocation.listener)
+                        val result = CheckpointResult(
+                            flow = run.toResult(customerInfoBefore, customer),
+                            customer = if (listeners.isEmpty()) customer else customer.snapshotForCheckpointResult(),
+                        )
+                        dispatch(listeners) {
                             it.onCheckpointCompleted(
                                 CheckpointListenerEvent.CheckpointCompleted(invocation.context, result),
                             )
@@ -493,30 +505,43 @@ internal class CheckpointsManager(
                 .build()
         }
 
+    @Suppress("ReturnCount")
+    private fun forwardFlowEvent(invocation: Invocation, event: FlowEvent) {
+        if (!invocation.active) return
+        val sourceType = event.getProperty(FlowEvent.Keys.EVENT_TYPE) ?: return
+        if (sourceType == FlowEvent.EventTypes.PAYWALL_IMPRESSION) return
+        val timestamp = event.getProperty(FlowEvent.Keys.TIMESTAMP) ?: return
+        val type = if (sourceType == FlowEvent.EventTypes.PAYWALL_CLOSE) {
+            CheckpointListenerEvent.FlowEvent.EventType.FLOW_CLOSED
+        } else {
+            CheckpointListenerEvent.FlowEvent.EventType(sourceType)
+        }
+        val scope = when (sourceType) {
+            FlowEvent.EventTypes.PAYWALL_CLOSE -> CheckpointListenerEvent.FlowEvent.Scope.PAYWALL
+            FlowEvent.EventTypes.FLOW_STEP_STARTED,
+            FlowEvent.EventTypes.FLOW_STEP_COMPLETED,
+            FlowEvent.EventTypes.FLOW_CLOSE,
+            -> CheckpointListenerEvent.FlowEvent.Scope.FLOW
+            else -> null
+        }
+        val payload = CheckpointListenerEvent.FlowEvent(
+            checkpoint = invocation.context,
+            type = type,
+            timestampMillis = timestamp,
+            flowIdentifier = event.getProperty(FlowEvent.Keys.FLOW_ID),
+            stepIdentifier = event.getProperty(FlowEvent.Keys.STEP_ID),
+            stepType = event.getProperty(FlowEvent.Keys.STEP_TYPE),
+            source = event,
+            scope = scope,
+        )
+        dispatch(invocation.listener) { it.onFlowEvent(payload) }
+    }
+
     private inner class OutcomeListener(private val callId: String) : PaywallListener {
         @Suppress("ReturnCount")
         override fun onFlowEvent(event: FlowEvent) {
             val invocation = slot.with(callId) { it.presentation?.invocation } ?: return
-            if (!invocation.active) return
-            val type = event.getProperty(FlowEvent.Keys.EVENT_TYPE) ?: return
-            if (type != FlowEvent.EventTypes.FLOW_STEP_STARTED &&
-                type != FlowEvent.EventTypes.FLOW_STEP_COMPLETED &&
-                type != FlowEvent.EventTypes.FLOW_CLOSE
-            ) {
-                return
-            }
-            val timestamp = event.getProperty(FlowEvent.Keys.TIMESTAMP) ?: return
-            val payload = CheckpointListenerEvent.FlowEvent(
-                checkpoint = invocation.context,
-                type = CheckpointListenerEvent.FlowEvent.EventType(type),
-                scope = CheckpointListenerEvent.FlowEvent.Scope.FLOW,
-                timestampMillis = timestamp,
-                flowIdentifier = event.getProperty(FlowEvent.Keys.FLOW_ID),
-                stepIdentifier = event.getProperty(FlowEvent.Keys.STEP_ID),
-                stepType = event.getProperty(FlowEvent.Keys.STEP_TYPE),
-                source = event,
-            )
-            dispatch(invocation.listener) { it.onFlowEvent(payload) }
+            forwardFlowEvent(invocation, event)
         }
 
         override fun onPurchaseCompleted(customerInfo: CustomerInfo, storeTransaction: StoreTransaction) {
@@ -624,6 +649,7 @@ internal class CheckpointsManager(
         errorPresenter: () -> ErrorPresenter,
         customerInfoBefore: CustomerInfo,
         traceId: String,
+        invocation: Invocation?,
     ): CheckpointRun {
         val call = PendingCall(
             callId = UUID.randomUUID().toString(),
@@ -635,6 +661,11 @@ internal class CheckpointsManager(
             flowFinished = CompletableDeferred(),
         )
         if (!slot.claim(call)) return blockedByPresentedFlow(call.traceId)
+        if (presenter is DefaultPaywallPresenter && invocation != null) {
+            presenter.onFlowEvent = { event ->
+                if (slot.with(call.callId) { true } == true) forwardFlowEvent(invocation, event)
+            }
+        }
         try {
             presenter.present(
                 params,

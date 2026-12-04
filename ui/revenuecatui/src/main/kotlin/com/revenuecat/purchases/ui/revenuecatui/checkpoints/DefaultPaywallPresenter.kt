@@ -6,6 +6,7 @@ import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.PurchasesException
 import com.revenuecat.purchases.models.StoreTransaction
+import com.revenuecat.purchases.ui.revenuecatui.FlowEvent
 import com.revenuecat.purchases.ui.revenuecatui.PaywallDismissReason
 import com.revenuecat.purchases.ui.revenuecatui.PaywallListener
 import com.revenuecat.purchases.ui.revenuecatui.PaywallOptions
@@ -42,6 +43,8 @@ internal class DefaultPaywallPresenter(
         presentationMode: FlowPresentationMode,
     ) -> CheckpointWorkflowPresenter = { callId, host, mode -> CheckpointWorkflowPresenter(callId, host, mode) },
 ) : PaywallPresenter, CheckpointPresentationHost {
+
+    var onFlowEvent: ((FlowEvent) -> Unit)? = null
 
     private lateinit var params: PaywallPresenter.Params
     private var completion: PaywallPresenter.Completion? = null
@@ -97,6 +100,10 @@ internal class DefaultPaywallPresenter(
     // A grant is sticky: a later error or web checkout must not erase it, and neither changes how leaving is
     // reported, so they are not observed. A restore that does not qualify as restored access changes nothing either.
     private val listener = object : PaywallListener {
+        override fun onFlowEvent(event: FlowEvent) {
+            if (completion != null) onFlowEvent?.invoke(event)
+        }
+
         override fun onPurchaseCompleted(customerInfo: CustomerInfo, storeTransaction: StoreTransaction) {
             if (completion == null) return
             obtained = true

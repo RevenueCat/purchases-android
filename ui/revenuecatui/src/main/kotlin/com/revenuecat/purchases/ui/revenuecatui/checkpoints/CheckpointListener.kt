@@ -1,84 +1,109 @@
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
+import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
 import dev.drewhamilton.poko.Poko
+import java.util.Collections
 import java.util.Date
 import com.revenuecat.purchases.ui.revenuecatui.FlowEvent as PaywallFlowEvent
 
+@InviteOnlyCheckpointsAPI
 @Poko
-internal class CheckpointContext(
-    val identifier: String,
-    val traceId: String,
-    val customVariables: Map<String, CustomVariableValue>,
+public class CheckpointContext internal constructor(
+    public val identifier: String,
+    public val traceId: String,
+    public val customVariables: Map<String, CustomVariableValue>,
 )
 
-internal interface CheckpointListener {
-    fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) {}
-    fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) {}
-    fun onFlowEvent(context: CheckpointListenerEvent.FlowEvent) {}
-    fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {}
-    fun onCheckpointError(context: CheckpointListenerEvent.CheckpointError) {}
+@InviteOnlyCheckpointsAPI
+public interface CheckpointListener {
+    public fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) {}
+    public fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) {}
+    public fun onFlowEvent(context: CheckpointListenerEvent.FlowEvent) {}
+    public fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {}
+    public fun onCheckpointError(context: CheckpointListenerEvent.CheckpointError) {}
 }
 
-internal object CheckpointListenerEvent {
+@InviteOnlyCheckpointsAPI
+public object CheckpointListenerEvent {
     @Poko
-    class CheckpointHit(val checkpoint: CheckpointContext)
+    public class CheckpointHit internal constructor(public val checkpoint: CheckpointContext)
 
     @Poko
-    class CheckpointResolved(val checkpoint: CheckpointContext, val outcome: Outcome) {
+    public class CheckpointResolved internal constructor(
+        public val checkpoint: CheckpointContext,
+        public val outcome: Outcome,
+    ) {
         @Poko
-        class Outcome(val value: String) {
-            companion object {
-                val MATCHED_FLOW = Outcome("matched_flow")
-                val MATCHED_OFFERING = Outcome("matched_offering")
-                val MATCHED_AD = Outcome("matched_ad")
-                val NO_MATCH = Outcome("no_match")
-                val UNKNOWN_CHECKPOINT = Outcome("unknown_checkpoint")
+        @Suppress("ForbiddenPublicConstructor")
+        public class Outcome(public val value: String) {
+            public companion object {
+                public val MATCHED_FLOW: Outcome = Outcome("matched_flow")
+                public val MATCHED_OFFERING: Outcome = Outcome("matched_offering")
+                public val MATCHED_AD: Outcome = Outcome("matched_ad")
+                public val NO_MATCH: Outcome = Outcome("no_match")
+                public val UNKNOWN_CHECKPOINT: Outcome = Outcome("unknown_checkpoint")
             }
         }
     }
 
     @Suppress("LongParameterList")
-    class FlowEvent(
-        val checkpoint: CheckpointContext,
-        val type: EventType,
+    public class FlowEvent internal constructor(
+        public val checkpoint: CheckpointContext,
+        public val type: EventType,
         private val timestampMillis: Long,
-        val flowIdentifier: String?,
-        val stepIdentifier: String?,
-        val stepType: String?,
+        public val flowIdentifier: String?,
+        public val stepIdentifier: String?,
+        public val stepType: String?,
         private val source: PaywallFlowEvent,
-        val scope: Scope?,
+        /** What the event applies to, or null for an unrecognized event type. */
+        public val scope: Scope?,
     ) {
-        val timestamp: Date
+        private val screenTypes = source.getProperty(PaywallFlowEvent.Keys.SCREEN_TYPE)?.let {
+            Collections.unmodifiableList(it.toList())
+        }
+
+        public val timestamp: Date
             get() = Date(timestampMillis)
 
-        fun <T : Any> getProperty(key: PaywallFlowEvent.Key<T>): T? =
-            if (key == PaywallFlowEvent.Keys.TRACE_ID) null else source.getProperty(key)
+        @Suppress("UNCHECKED_CAST")
+        public fun <T : Any> getProperty(key: PaywallFlowEvent.Key<T>): T? = when (key) {
+            PaywallFlowEvent.Keys.TRACE_ID -> null
+            PaywallFlowEvent.Keys.SCREEN_TYPE -> screenTypes as T?
+            else -> source.getProperty(key)
+        }
 
+        /** Whether the event applies to the Flow or a paywall session. */
         @Poko
-        class Scope private constructor(val value: String) {
-            companion object {
-                val FLOW = Scope("flow")
-                val PAYWALL = Scope("paywall")
+        public class Scope private constructor(public val value: String) {
+            public companion object {
+                public val FLOW: Scope = Scope("flow")
+                public val PAYWALL: Scope = Scope("paywall")
             }
         }
 
         @Poko
-        class EventType(val value: String) {
-            companion object {
-                val FLOW_STEP_STARTED = EventType("flow_step_started")
-                val FLOW_STEP_COMPLETED = EventType("flow_step_completed")
-                val FLOW_CLOSED = EventType("flow_close")
+        @Suppress("ForbiddenPublicConstructor")
+        public class EventType(public val value: String) {
+            public companion object {
+                public val FLOW_STEP_STARTED: EventType = EventType("flow_step_started")
+                public val FLOW_STEP_COMPLETED: EventType = EventType("flow_step_completed")
+
+                /** A Flow or a paywall session closed. See [FlowEvent.scope]. */
+                public val FLOW_CLOSED: EventType = EventType("flow_close")
             }
         }
     }
 
     @Poko
-    class CheckpointCompleted(val checkpoint: CheckpointContext, val result: CheckpointResult)
+    public class CheckpointCompleted internal constructor(
+        public val checkpoint: CheckpointContext,
+        public val result: CheckpointResult,
+    )
 
-    class CheckpointError(
-        val checkpoint: CheckpointContext,
-        val error: Throwable,
-        val failureKind: CheckpointFailureKind,
+    public class CheckpointError internal constructor(
+        public val checkpoint: CheckpointContext,
+        public val error: Throwable,
+        public val failureKind: CheckpointFailureKind,
     )
 }
