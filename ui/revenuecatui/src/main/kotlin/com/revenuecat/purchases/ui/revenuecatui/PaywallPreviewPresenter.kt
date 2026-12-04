@@ -23,7 +23,16 @@ internal data class WorkflowPreviewContent(
     val workflow: PublishedWorkflow,
     val offerings: Offerings,
     val uiConfig: UiConfig,
-)
+) {
+    fun startingAt(stepId: String?): WorkflowPreviewContent {
+        val step = stepId?.let { workflow.steps[it] } ?: return this
+        return if (step.screenId in workflow.screens) {
+            copy(workflow = workflow.copy(initialStepId = step.id, initialTrigger = null))
+        } else {
+            this
+        }
+    }
+}
 
 // Holds the validated IDs extracted from a preview paywall deep link.
 private data class PreviewLinkParams(
@@ -136,7 +145,7 @@ internal class PaywallPreviewPresenter(
         }
         MainScope().launch {
             try {
-                val preview = loadWorkflow(id, token, selection)
+                val preview = loadWorkflow(id, token, selection).startingAt(uri.getQueryParameter("start"))
                 if (!activity.isFinishing && !activity.isDestroyed) {
                     val args = PaywallActivityNonSerializableArgs(workflowPreview = preview)
                     val key = PaywallActivityNonSerializableArgsStore.store(args)

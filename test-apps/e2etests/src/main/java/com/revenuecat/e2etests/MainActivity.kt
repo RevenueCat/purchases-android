@@ -1,5 +1,6 @@
 package com.revenuecat.e2etests
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,9 +13,11 @@ import com.revenuecat.e2etests.ui.theme.PurchasesandroidTheme
 import com.revenuecat.e2etests.workflow.PaywallViewExitOfferScreen
 import com.revenuecat.e2etests.workflow.PresentedWorkflowScreen
 import com.revenuecat.e2etests.workflow.WorkflowScreen
+import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallActivityLauncher
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResultHandler
+import com.revenuecat.purchases.ui.revenuecatui.presentPaywall
 
 class MainActivity : ComponentActivity(), PaywallResultHandler {
 
@@ -65,6 +68,14 @@ class MainActivity : ComponentActivity(), PaywallResultHandler {
                 }
             }
         }
+        if (savedInstanceState == null && intent.action == Intent.ACTION_VIEW) {
+            Purchases.sharedInstance.presentPaywall(intent, this)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        Purchases.sharedInstance.presentPaywall(intent, this)
     }
 
     override fun onActivityResult(result: PaywallResult) {

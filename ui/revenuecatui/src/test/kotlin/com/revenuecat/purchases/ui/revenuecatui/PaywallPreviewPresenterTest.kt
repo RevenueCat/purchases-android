@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.Offering
+import com.revenuecat.purchases.common.workflows.PublishedWorkflow
+import com.revenuecat.purchases.common.workflows.WorkflowStep
+import com.revenuecat.purchases.common.workflows.WorkflowTriggerAction
 import com.revenuecat.purchases.paywalls.PaywallData
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
 import io.mockk.every
@@ -79,6 +82,27 @@ class PaywallPreviewPresenterTest {
         assertThat(result).isTrue()
         verify { mockActivity.startActivity(any()) }
         assertThat(request).isEqualTo(Triple("wf", "t", mapOf("version" to "published", "variants" to "exp=b")))
+    }
+
+    @Test
+    fun `workflow preview starts at the selected screen when it exists in the returned flow`() {
+        val steps = listOf("first", "second", "missing_screen").associateWith { WorkflowStep(it, "screen", screenId = it) }
+        val workflow = PublishedWorkflow(
+            id = "wf",
+            displayName = "Preview",
+            initialStepId = "first",
+            initialTrigger = WorkflowTriggerAction.Step("first"),
+            steps = steps,
+            screens = mapOf("first" to mockk(), "second" to mockk()),
+        )
+        val preview = WorkflowPreviewContent(workflow, mockk(), mockk())
+
+        val selected = preview.startingAt("second").workflow
+        assertThat(selected.initialStepId).isEqualTo("second")
+        assertThat(selected.initialTrigger).isNull()
+        for (start in listOf("missing_screen", "absent", null)) {
+            assertThat(preview.startingAt(start).workflow).isEqualTo(workflow)
+        }
     }
 
     // region Synchronous guard checks

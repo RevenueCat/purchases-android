@@ -16,7 +16,12 @@ internal fun configurePurchases(
     initialForceServerErrorStrategy: String? = null,
 ) {
     forceServerErrorStrategy.set(initialForceServerErrorStrategy.toForceServerErrorStrategy())
-    Purchases.configureForE2ETests(configuration, forceServerErrorStrategy::get)
+    val fixture = if (initialForceServerErrorStrategy == "workflow_preview_fixture") {
+        configuration.context.assets.open("workflow_preview_start.json").bufferedReader().use { it.readText() }
+    } else {
+        null
+    }
+    Purchases.configureForE2ETests(configuration, fixture, forceServerErrorStrategy::get)
 }
 
 @OptIn(InternalRevenueCatAPI::class)

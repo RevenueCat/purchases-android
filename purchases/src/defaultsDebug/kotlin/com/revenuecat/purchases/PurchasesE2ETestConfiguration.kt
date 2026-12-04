@@ -2,6 +2,8 @@ package com.revenuecat.purchases
 
 import android.annotation.SuppressLint
 import com.revenuecat.purchases.common.networking.Endpoint
+import com.revenuecat.purchases.common.networking.HTTPResult
+import com.revenuecat.purchases.common.verification.SignatureVerificationResult
 import com.revenuecat.purchases.utils.DefaultIsDebugBuildProvider
 import java.net.URL
 
@@ -10,10 +12,24 @@ import java.net.URL
 @JvmSynthetic
 public fun Purchases.Companion.configureForE2ETests(
     configuration: PurchasesConfiguration,
+    workflowPreviewFixture: String? = null,
     currentForceServerErrorStrategy: () -> E2EForceServerErrorStrategy,
 ): Purchases {
     val forceServerErrorStrategy = object : ForceServerErrorStrategy {
         override fun shouldForceServerError(baseURL: URL, endpoint: Endpoint): Boolean = false
+
+        override fun fakeResponseWithoutPerformingRequest(baseURL: URL, endpoint: Endpoint): HTTPResult? {
+            if (endpoint !is Endpoint.GetWorkflowPreview || workflowPreviewFixture == null) return null
+            return HTTPResult(
+                responseCode = 200,
+                payload = workflowPreviewFixture,
+                origin = HTTPResult.Origin.BACKEND,
+                requestDate = null,
+                verificationResult = SignatureVerificationResult.NotRequested,
+                isLoadShedderResponse = false,
+                isFallbackURL = false,
+            )
+        }
 
         override fun modifyRequestURL(url: URL, endpoint: Endpoint): URL {
             return when (currentForceServerErrorStrategy()) {
