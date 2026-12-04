@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -25,6 +27,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.ui.revenuecatui.R
+import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toJavaLocale
 import com.revenuecat.purchases.ui.revenuecatui.components.modifier.background
 import com.revenuecat.purchases.ui.revenuecatui.components.properties.rememberBackgroundStyle
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
@@ -33,6 +36,7 @@ import com.revenuecat.purchases.ui.revenuecatui.data.WorkflowPendingTransition
 import com.revenuecat.purchases.ui.revenuecatui.extensions.conditional
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
 import com.revenuecat.purchases.ui.revenuecatui.helpers.PaywallComponentInteractionTracker
+import com.revenuecat.purchases.ui.revenuecatui.helpers.toLayoutDirection
 import com.revenuecat.purchases.ui.revenuecatui.workflow.NavigationDirection
 
 internal data class WorkflowHeaderStepInfo(
@@ -99,52 +103,68 @@ internal fun LoadedWorkflowPaywall(
         transition = transition,
     )
 
-    // Resolve hero ownership after measuring bounds, before selecting and composing the header.
-    MeasurePaywallBounds(states = stepStates.values.toList(), modifier = modifier) {
-        stepStates.forEach { (stepId, state) ->
-            key(stepId) { resolveHeroInsets(state.stack, state) }
-        }
-        val headerPresentation = workflowHeaderState(
-            currentStepId = currentStepId,
-            stepStates = stepStates,
-            transitionState = transitionState,
-        )
-        val headerState = stepStates[headerPresentation.headerStepId] ?: currentState
-        val headerOnClick: suspend (PaywallAction) -> Unit = { action ->
-            handleClick(action, headerState, clickHandler, componentInteractionTracker)
-        }
+    val layoutDirection = remember(currentState.locale) {
+        currentState.locale.toJavaLocale().toLayoutDirection()
+    }
 
-        // When the header is LEAVING (fading out over an incoming step that has no header), routing it
-        // through OverlayLayout would write its measured height into currentState.headerHeightPx.
-        // The incoming step would then use that height as its hero ZLayer top inset instead of the
-        // status-bar fallback. To avoid this, LEAVING headers are rendered as a Box overlay inside the
-        // mainContent lambda — outside OverlayLayout — so currentState.headerHeightPx stays 0.
-        val isLeavingHeader = headerPresentation.role == WorkflowHeaderTransitionRole.LEAVING
-        val headerComposable: (@Composable () -> Unit)? = headerState.header?.let { headerStyle ->
-            {
-                ComponentView(
-                    style = headerStyle,
-                    state = headerState,
-                    onClick = headerOnClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .workflowHeaderFade(headerPresentation.role, transitionState)
-                        // The scaffold composes the header outside the body's guard, so it needs its own.
-                        // It stays silent: the body already announces the screen as loading.
-                        .conditional(isSkeleton) { blockInput().clearAndSetSemantics {} },
-                )
+    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+        // Resolve hero ownership after measuring bounds, before selecting and composing the header.
+        MeasurePaywallBounds(states = stepStates.values.toList(), modifier = modifier) {
+            stepStates.forEach { (stepId, state) ->
+                key(stepId) { resolveHeroInsets(state.stack, state) }
             }
-        }
+            val headerPresentation = workflowHeaderState(
+                currentStepId = currentStepId,
+                stepStates = stepStates,
+                transitionState = transitionState,
+            )
+            val headerState = stepStates[headerPresentation.headerStepId] ?: currentState
+            val headerOnClick: suspend (PaywallAction) -> Unit = { action ->
+                handleClick(action, headerState, clickHandler, componentInteractionTracker)
+            }
 
-        PaywallComponentsScaffold(
-            state = currentState,
-            background = null,
-            headerContent = if (!isLeavingHeader) headerComposable else null,
-        ) {
-            if (isLeavingHeader && headerComposable != null) {
-                // Box required to overlay the LEAVING header above WorkflowStepsContent.
-                // Only present during a header→no-header transition; not added in the common case.
-                Box(Modifier.fillMaxSize()) {
+            // When the header is LEAVING (fading out over an incoming step that has no header), routing it
+            // through OverlayLayout would write its measured height into currentState.headerHeightPx.
+            // The incoming step would then use that height as its hero ZLayer top inset instead of the
+            // status-bar fallback. To avoid this, LEAVING headers are rendered as a Box overlay inside the
+            // mainContent lambda — outside OverlayLayout — so currentState.headerHeightPx stays 0.
+            val isLeavingHeader = headerPresentation.role == WorkflowHeaderTransitionRole.LEAVING
+            val headerComposable: (@Composable () -> Unit)? = headerState.header?.let { headerStyle ->
+                {
+                    ComponentView(
+                        style = headerStyle,
+                        state = headerState,
+                        onClick = headerOnClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .workflowHeaderFade(headerPresentation.role, transitionState)
+                            // The scaffold composes the header outside the body's guard, so it needs its own.
+                            // It stays silent: the body already announces the screen as loading.
+                            .conditional(isSkeleton) { blockInput().clearAndSetSemantics {} },
+                    )
+                }
+            }
+
+            PaywallComponentsScaffold(
+                state = currentState,
+                background = null,
+                headerContent = if (!isLeavingHeader) headerComposable else null,
+            ) {
+                if (isLeavingHeader && headerComposable != null) {
+                    // Box required to overlay the LEAVING header above WorkflowStepsContent.
+                    // Only present during a header→no-header transition; not added in the common case.
+                    Box(Modifier.fillMaxSize()) {
+                        WorkflowStepsContent(
+                            currentStepId = currentStepId,
+                            stepStates = stepStates,
+                            isSkeleton = isSkeleton,
+                            transitionState = transitionState,
+                            clickHandler = clickHandler,
+                            componentInteractionTracker = componentInteractionTracker,
+                        )
+                        headerComposable()
+                    }
+                } else {
                     WorkflowStepsContent(
                         currentStepId = currentStepId,
                         stepStates = stepStates,
@@ -153,17 +173,7 @@ internal fun LoadedWorkflowPaywall(
                         clickHandler = clickHandler,
                         componentInteractionTracker = componentInteractionTracker,
                     )
-                    headerComposable()
                 }
-            } else {
-                WorkflowStepsContent(
-                    currentStepId = currentStepId,
-                    stepStates = stepStates,
-                    isSkeleton = isSkeleton,
-                    transitionState = transitionState,
-                    clickHandler = clickHandler,
-                    componentInteractionTracker = componentInteractionTracker,
-                )
             }
         }
     }
