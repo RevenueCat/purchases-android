@@ -18,6 +18,8 @@ internal sealed class Endpoint(
      */
     open val expectsRCFormatResponse: Boolean = false
 
+    open val usesETagCache: Boolean get() = !expectsRCFormatResponse
+
     /**
      * Decodes the body of a successful textual response into the text that is handed on and ETag-cached.
      * An endpoint whose responses carry content the SDK never reads overrides this to leave it out.
@@ -38,6 +40,26 @@ internal sealed class Endpoint(
         override fun getPath(useFallback: Boolean, useIAMPath: Boolean) =
             templateFor(useIAMPath).format(Uri.encode(userId))
         override val iamPathTemplate: String? = "/v1/customer"
+    }
+
+    class GetWorkflowPreview(
+        private val userId: String,
+        private val workflowId: String,
+        private val selection: Map<String, String>,
+    ) : Endpoint("/v1/subscribers/%s/workflows/%s", "get_workflow_preview") {
+        override val usesETagCache = false
+        override val iamPathTemplate = "/v1/customer/workflows/%s"
+
+        override fun getPath(useFallback: Boolean, useIAMPath: Boolean): String {
+            val path = if (useIAMPath) {
+                iamPathTemplate.format(Uri.encode(workflowId))
+            } else {
+                pathTemplate.format(Uri.encode(userId), Uri.encode(workflowId))
+            }
+            return Uri.parse(path).buildUpon().apply {
+                selection.forEach { (key, value) -> appendQueryParameter(key, value) }
+            }.build().toString()
+        }
     }
 
     object PostReceipt : Endpoint("/v1/receipts", "post_receipt") {
@@ -240,6 +262,7 @@ internal sealed class Endpoint(
             is PostAttributes,
             PostDiagnostics,
             PostEvents,
+            is GetWorkflowPreview,
             is GetCustomerCenterConfig,
             PostCreateSupportTicket,
             is WebBillingGetProducts,
@@ -269,6 +292,7 @@ internal sealed class Endpoint(
             PostDiagnostics,
             PostEvents,
             GetProductEntitlementMapping,
+            is GetWorkflowPreview,
             is GetCustomerCenterConfig,
             PostCreateSupportTicket,
             is WebBillingGetProducts,
@@ -307,6 +331,7 @@ internal sealed class Endpoint(
             is PostAttributes,
             is GetAmazonReceipt,
             GetProductEntitlementMapping,
+            is GetWorkflowPreview,
             is GetCustomerCenterConfig,
             is GetRemoteConfig,
             PostCreateSupportTicket,

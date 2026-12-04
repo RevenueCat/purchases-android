@@ -13,7 +13,9 @@ import com.revenuecat.purchases.awaitOfferings
  * to a known offering and published paywall. If successful, this method returns `true` and
  * attempts to present that paywall for previewing.
  *
- * Expected deep link format:
+ * A workflow preview link supplies `workflow_id` and `preview_token` with the selected workflow variants.
+ *
+ * Paywall link format:
  * `{yourScheme}://rc-paywall-preview?offering_id={ID}&paywall_id={ID}`
  *
  * Example:
@@ -31,7 +33,14 @@ import com.revenuecat.purchases.awaitOfferings
  */
 @MainThread
 public fun Purchases.presentPaywall(intent: Intent, activity: Activity): Boolean {
-    return PaywallPreviewPresenter().handle(
+    val presenter = PaywallPreviewPresenter(loadWorkflow = { id, token, selection ->
+        WorkflowPreviewContent(
+            workflow = awaitWorkflowPreview(id, token, selection),
+            offerings = awaitOfferings(),
+            uiConfig = awaitGetUiConfig(),
+        )
+    })
+    return presenter.handle(
         locateOffering = { offeringId -> awaitOfferings().getOffering(offeringId) },
         intent = intent,
         activity = activity,

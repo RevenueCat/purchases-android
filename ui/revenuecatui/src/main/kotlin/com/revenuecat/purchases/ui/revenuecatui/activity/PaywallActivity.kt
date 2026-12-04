@@ -69,7 +69,7 @@ internal class PaywallActivity : ComponentActivity() {
         fun createExitOfferArgs(currentArgs: PaywallActivityArgs, exitOffering: Offering): PaywallActivityArgs {
             val exitOfferNonSerializableArgsKey = currentArgs.nonSerializableArgsKey
                 ?.let { PaywallActivityNonSerializableArgsStore.get(it) }
-                ?.let { PaywallActivityNonSerializableArgsStore.store(it.copy()) }
+                ?.let { PaywallActivityNonSerializableArgsStore.store(it.copy(workflowPreview = null)) }
             return currentArgs.copy(
                 offeringIdAndPresentedOfferingContext = OfferingSelection.IdAndPresentedOfferingContext(
                     offeringId = exitOffering.identifier,
@@ -257,6 +257,11 @@ internal class PaywallActivity : ComponentActivity() {
                                 onDismissRequest(exitOffering, result)
                             }
                             .setCustomVariables(args?.customVariables ?: emptyMap())
+                            .apply {
+                                nonSerializableArgs?.workflowPreview?.let {
+                                    injectedWorkflow(it.workflow, it.offerings, it.uiConfig)
+                                }
+                            }
                             .build()
                         val viewModel = getPaywallViewModel(
                             options = paywallOptions,

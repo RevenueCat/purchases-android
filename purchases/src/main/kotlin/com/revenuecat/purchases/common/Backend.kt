@@ -12,6 +12,7 @@ import com.revenuecat.purchases.PostReceiptInitiationSource
 import com.revenuecat.purchases.PurchasesAreCompletedBy
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
+import com.revenuecat.purchases.PurchasesException
 import com.revenuecat.purchases.RewardVerificationError
 import com.revenuecat.purchases.RewardVerificationPollStatus
 import com.revenuecat.purchases.backendName
@@ -35,6 +36,7 @@ import com.revenuecat.purchases.common.remoteconfig.RemoteConfiguration
 import com.revenuecat.purchases.common.responses.CustomerInfoResponseJsonKeys
 import com.revenuecat.purchases.common.verification.SignatureVerificationMode
 import com.revenuecat.purchases.common.verification.SignatureVerificationResult
+import com.revenuecat.purchases.common.workflows.WorkflowJsonParser
 import com.revenuecat.purchases.customercenter.CustomerCenterConfigData
 import com.revenuecat.purchases.customercenter.CustomerCenterRoot
 import com.revenuecat.purchases.interfaces.RedeemWebPurchaseListener
@@ -45,6 +47,9 @@ import com.revenuecat.purchases.utils.asMap
 import com.revenuecat.purchases.utils.filterNotNullValues
 import com.revenuecat.purchases.virtualcurrencies.VirtualCurrencies
 import com.revenuecat.purchases.virtualcurrencies.VirtualCurrenciesFactory
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToJsonElement
@@ -428,6 +433,32 @@ internal class Backend(
         }
         synchronized(this@Backend) {
             postReceiptCallbacks.addCallback(call, dispatcher, cacheKey, onSuccess to onError)
+        }
+    }
+
+    suspend fun getWorkflowPreview(
+        appUserId: String,
+        workflowId: String,
+        token: String,
+        selection: Map<String, String>,
+    ) = withContext(Dispatchers.IO) {
+        try {
+            val result = httpClient.performRequest(
+                appConfig.baseURL,
+                Endpoint.GetWorkflowPreview(appUserId, workflowId, selection),
+                body = null,
+                postFieldsToSign = null,
+                requestHeaders = backendHelper.authenticationHeaders + ("X-RC-Workflow-Preview-Token" to token),
+                iamAppUserID = appUserId,
+            )
+            if (!result.isSuccessful()) throw PurchasesException(result.toPurchasesError())
+            WorkflowJsonParser.parsePublishedWorkflow(result.body.getJSONObject("data").toString())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PurchasesException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            throw PurchasesException(e.toPurchasesError()).apply { initCause(e) }
         }
     }
 

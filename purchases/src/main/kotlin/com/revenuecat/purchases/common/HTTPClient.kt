@@ -624,8 +624,7 @@ internal class HTTPClient(
         }
 
         val isLoadShedderResponse = getLoadShedderHeader(connection)
-        // RC Container Format endpoints are not ETag-cached: build the result directly and skip the cache.
-        return if (endpoint.expectsRCFormatResponse) {
+        return if (!endpoint.usesETagCache) {
             HTTPResult(
                 responseCode,
                 payload,
@@ -765,9 +764,8 @@ internal class HTTPClient(
             "X-Billing-Client-Sdk-Version" to BuildConfig.BILLING_CLIENT_VERSION,
         )
             .plus(authenticationHeaders)
-            // RC Container Format endpoints are not ETag-cached, so they send no If-None-Match header.
             .plus(
-                if (endpoint.expectsRCFormatResponse) {
+                if (!endpoint.usesETagCache) {
                     emptyMap()
                 } else {
                     eTagManager.getETagHeaders(fullURL.toString(), shouldSignResponse, refreshETag)

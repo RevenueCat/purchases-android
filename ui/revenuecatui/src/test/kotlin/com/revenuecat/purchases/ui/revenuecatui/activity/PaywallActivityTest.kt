@@ -259,7 +259,10 @@ class PaywallActivityTest {
 
     @Test
     fun `exit offer args get their own stored non serializable args entry`() {
-        val args = PaywallActivityNonSerializableArgs(listener = mockk<PaywallListener>(relaxed = true))
+        val args = PaywallActivityNonSerializableArgs(
+            listener = mockk<PaywallListener>(relaxed = true),
+            workflowPreview = mockk(),
+        )
         val key = PaywallActivityNonSerializableArgsStore.store(args)
         val currentArgs = PaywallActivityArgs(requiredEntitlementIdentifier = "pro", nonSerializableArgsKey = key)
 
@@ -270,7 +273,7 @@ class PaywallActivityTest {
         assertThat(exitOfferArgs.requiredEntitlementIdentifier).isEqualTo("pro")
         assertThat(exitOfferArgs.offeringIdAndPresentedOfferingContext?.offeringId)
             .isEqualTo(TestData.template2Offering.identifier)
-        assertThat(PaywallActivityNonSerializableArgsStore.get(exitOfferKey)).isEqualTo(args)
+        assertThat(PaywallActivityNonSerializableArgsStore.get(exitOfferKey)).isEqualTo(args.copy(workflowPreview = null))
         assertThat(PaywallActivityNonSerializableArgsStore.get(key)).isSameAs(args)
     }
 

@@ -843,6 +843,9 @@ internal class PurchasesOrchestrator(
         return workflowManager.getWorkflow(workflowId)
     }
 
+    suspend fun getWorkflowPreview(workflowId: String, token: String, selection: Map<String, String>) =
+        backend.getWorkflowPreview(appUserID, workflowId, token, selection)
+
     suspend fun resolveWorkflow(offeringId: String): WorkflowResolution =
         workflowManager.resolveWorkflow(offeringId)
 

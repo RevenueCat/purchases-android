@@ -6,6 +6,7 @@ import com.revenuecat.purchases.PostReceiptInitiationSource
 import com.revenuecat.purchases.PresentedOfferingContext
 import com.revenuecat.purchases.PurchasesAreCompletedBy
 import com.revenuecat.purchases.PurchasesError
+import com.revenuecat.purchases.PurchasesException
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.ReplacementMode
 import com.revenuecat.purchases.Store
@@ -61,6 +62,7 @@ import io.mockk.slot
 import io.mockk.spyk
 import io.mockk.unmockkObject
 import io.mockk.verify
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerializationException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Fail.fail
@@ -68,6 +70,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -255,6 +258,42 @@ class BackendTest {
     }
 
     // region general backend functionality
+    @Test
+    fun workflowPreviewSendsTokenAndReturnsInlineVariant() {
+        val endpoint = slot<Endpoint>()
+        val headers = slot<Map<String, String>>()
+        val response = """{"action":"inline","data":{"id":"wf","display_name":"QA","initial_step_id":"B","steps":{},"screens":{}}}"""
+        every {
+            mockClient.performRequest(mockBaseURL, capture(endpoint), null, null, capture(headers), iamAppUserID = "user")
+        } returns HTTPResult.createResult(200, response)
+
+        val workflow = runBlocking {
+            backend.getWorkflowPreview("user", "wf", "token", mapOf("variants" to "exp=b;second=a"))
+        }
+
+        assertThat(workflow.initialStepId).isEqualTo("B")
+        assertThat(headers.captured["X-RC-Workflow-Preview-Token"]).isEqualTo("token")
+        assertThat(headers.captured["Authorization"]).isEqualTo(defaultAuthHeaders["Authorization"])
+        val url = android.net.Uri.parse(endpoint.captured.getPath())
+        assertThat(url.path).isEqualTo("/v1/subscribers/user/workflows/wf")
+        assertThat(url.getQueryParameter("variants")).isEqualTo("exp=b;second=a")
+        assertThat(url.queryParameterNames).containsExactly("variants")
+        assertThat(android.net.Uri.parse(endpoint.captured.getPath(useIAMPath = true)).path)
+            .isEqualTo("/v1/customer/workflows/wf")
+    }
+
+    @Test
+    fun workflowPreviewReportsNetworkErrors() {
+        every {
+            mockClient.performRequest(mockBaseURL, any(), null, null, any(), iamAppUserID = "user")
+        } throws IOException("offline")
+
+        val error = assertThrows(PurchasesException::class.java) {
+            runBlocking { backend.getWorkflowPreview("user", "wf", "token", emptyMap()) }
+        }
+        assertThat(error.code).isEqualTo(PurchasesErrorCode.NetworkError)
+    }
+
     @Test
     fun canBeCreated() {
         assertThat(backend).isNotNull

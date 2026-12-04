@@ -2,15 +2,28 @@ package com.revenuecat.purchases.ui.revenuecatui
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import com.revenuecat.purchases.Offering
+import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.PresentedOfferingContext
+import com.revenuecat.purchases.UiConfig
+import com.revenuecat.purchases.common.workflows.PublishedWorkflow
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallActivityArgs
+import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallActivityNonSerializableArgs
+import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallActivityNonSerializableArgsStore
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallContract
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
 internal const val PAYWALL_PREVIEW_HOST = "rc-paywall-preview"
+
+internal data class WorkflowPreviewContent(
+    val workflow: PublishedWorkflow,
+    val offerings: Offerings,
+    val uiConfig: UiConfig,
+)
 
 // Holds the validated IDs extracted from a preview paywall deep link.
 private data class PreviewLinkParams(
@@ -28,6 +41,7 @@ private data class PreviewLinkParams(
  * Mirrors iOS's `PreviewPaywallPresenter`.
  */
 internal class PaywallPreviewPresenter(
+    private val loadWorkflow: suspend (String, String, Map<String, String>) -> WorkflowPreviewContent,
     private val launchPaywall: (activity: Activity, offeringId: String) -> Unit = { activity, offeringId ->
         val args = PaywallActivityArgs(
             offeringIdAndPresentedOfferingContext = OfferingSelection.IdAndPresentedOfferingContext(
@@ -58,7 +72,16 @@ internal class PaywallPreviewPresenter(
         intent: Intent,
         activity: Activity,
     ): Boolean {
-        val params = parseLink(intent) ?: return false
+        val uri = intent.data?.takeIf { it.host == PAYWALL_PREVIEW_HOST } ?: return false
+        return handleWorkflowPreview(uri, activity) || handleOfferingPreview(uri, activity, locateOffering)
+    }
+
+    private fun handleOfferingPreview(
+        uri: Uri,
+        activity: Activity,
+        locateOffering: suspend (String) -> Offering?,
+    ): Boolean {
+        val params = parseLink(uri) ?: return false
 
         MainScope().launch {
             val offering = try {
@@ -101,13 +124,48 @@ internal class PaywallPreviewPresenter(
         return true
     }
 
+    private fun handleWorkflowPreview(uri: Uri, activity: Activity): Boolean {
+        val token = uri.getQueryParameter("preview_token")
+        val id = uri.getQueryParameter("workflow_id")
+        if (token.isNullOrBlank() || id.isNullOrBlank()) return false
+        val selection = buildMap {
+            put("version", if (uri.getQueryParameter("draft") == "true") "draft" else "published")
+            for (key in listOf("audience", "variants", "customer")) {
+                uri.getQueryParameter(key)?.let { put(key, it) }
+            }
+        }
+        MainScope().launch {
+            try {
+                val preview = loadWorkflow(id, token, selection)
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    val args = PaywallActivityNonSerializableArgs(workflowPreview = preview)
+                    val key = PaywallActivityNonSerializableArgsStore.store(args)
+                    var launched = false
+                    try {
+                        val intent = PaywallContract().createIntent(
+                            activity,
+                            PaywallActivityArgs(nonSerializableArgsKey = key),
+                        )
+                        activity.startActivity(intent)
+                        launched = true
+                    } finally {
+                        if (!launched) PaywallActivityNonSerializableArgsStore.remove(key)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                Logger.w("Unable to present workflow preview: ${e.javaClass.simpleName}")
+            }
+        }
+        return true
+    }
+
     /**
      * Parses and validates the URL parameters in a preview paywall deep link.
      * Returns [PreviewLinkParams] on success, or null (after logging a warning) on any failure.
      */
-    private fun parseLink(intent: Intent): PreviewLinkParams? {
-        val uri = intent.data?.takeIf { it.host == PAYWALL_PREVIEW_HOST } ?: return null
-
+    private fun parseLink(uri: Uri): PreviewLinkParams? {
         val offeringId = uri.getQueryParameter("offering_id")?.takeIf { it.isNotBlank() }
         val paywallId = uri.getQueryParameter("paywall_id")?.takeIf { it.isNotBlank() }
 

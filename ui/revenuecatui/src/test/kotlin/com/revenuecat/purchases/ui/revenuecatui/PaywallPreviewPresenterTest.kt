@@ -9,6 +9,7 @@ import com.revenuecat.purchases.paywalls.PaywallData
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -59,8 +60,26 @@ class PaywallPreviewPresenterTest {
     private fun presenterFor(
         launched: (offeringId: String) -> Unit = {},
     ) = PaywallPreviewPresenter(
+        loadWorkflow = { _, _, _ -> error("Unexpected workflow request") },
         launchPaywall = { _, offeringId -> launched(offeringId) },
     )
+
+    @Test
+    fun `workflow preview without fallback paywall is handled`() {
+        var request: Triple<String, String, Map<String, String>>? = null
+        val presenter = PaywallPreviewPresenter(loadWorkflow = { id, token, selection ->
+            request = Triple(id, token, selection)
+            WorkflowPreviewContent(mockk(), mockk(), mockk())
+        })
+        val result = presenter.handle(
+            locateOffering = { error("A workflow preview must not resolve the fallback paywall") },
+            intent = intentFor("rc://rc-paywall-preview?workflow_id=wf&variants=exp%3Db&preview_token=t"),
+            activity = mockActivity,
+        )
+        assertThat(result).isTrue()
+        verify { mockActivity.startActivity(any()) }
+        assertThat(request).isEqualTo(Triple("wf", "t", mapOf("version" to "published", "variants" to "exp=b")))
+    }
 
     // region Synchronous guard checks
 
@@ -213,6 +232,20 @@ class PaywallPreviewPresenterTest {
         val result = presenterFor(launched = { launchedOfferingId = it }).handle(
             locateOffering = { offering },
             intent = intentFor("rc://rc-paywall-preview?offering_id=1234&paywall_id=abcd"),
+            activity = mockActivity,
+        )
+
+        assertThat(result).isTrue()
+        assertThat(launchedOfferingId).isEqualTo("1234")
+    }
+
+    @Test
+    fun `paywall link with workflow id and no token launches published paywall`() {
+        var launchedOfferingId: String? = null
+
+        val result = presenterFor(launched = { launchedOfferingId = it }).handle(
+            locateOffering = { offering },
+            intent = intentFor("rc://rc-paywall-preview?offering_id=1234&paywall_id=abcd&workflow_id=wf"),
             activity = mockActivity,
         )
 

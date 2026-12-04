@@ -511,6 +511,15 @@ public class Purchases internal constructor(
     @InternalRevenueCatAPI
     @JvmSynthetic
     @Throws(PurchasesException::class)
+    public suspend fun awaitWorkflowPreview(
+        workflowId: String,
+        token: String,
+        selection: Map<String, String>,
+    ): PublishedWorkflow = purchasesOrchestrator.getWorkflowPreview(workflowId, token, selection)
+
+    @InternalRevenueCatAPI
+    @JvmSynthetic
+    @Throws(PurchasesException::class)
     public suspend fun awaitGetWorkflow(
         workflowId: String,
     ): PublishedWorkflow = purchasesOrchestrator.getWorkflow(workflowId)
