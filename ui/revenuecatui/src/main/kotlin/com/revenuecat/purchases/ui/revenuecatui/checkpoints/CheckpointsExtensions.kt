@@ -3,6 +3,23 @@ package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
 
+internal fun Purchases.addCheckpointListener(listener: CheckpointListener) {
+    checkpointsManager.addCheckpointListener(listener)
+}
+
+internal fun Purchases.removeCheckpointListener(listener: CheckpointListener) {
+    checkpointsManager.removeCheckpointListener(listener)
+}
+
+internal fun Purchases.checkpoint(
+    checkpointIdentifier: String,
+    params: CheckpointParams? = null,
+    listener: CheckpointListener,
+    callback: CheckpointPassedCallback,
+) {
+    checkpointsManager.checkpoint(this, checkpointIdentifier, params, listener, callback)
+}
+
 /**
  * Registers that [checkpointIdentifier] was hit. Depending on the configured targeting rules, this may present a
  * flow or do nothing. [callback] is invoked at most once, on the main thread, when the user goes through the

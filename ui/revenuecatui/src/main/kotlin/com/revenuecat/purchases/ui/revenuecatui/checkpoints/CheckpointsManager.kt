@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Collections
 import java.util.UUID
 
 /**
@@ -131,6 +132,26 @@ internal class CheckpointsManager(
     var adPresenter: AdPresenter? = null
 
     private val slot = PresentationSlot()
+    private val checkpointListeners = mutableListOf<CheckpointListener>()
+
+    fun addCheckpointListener(listener: CheckpointListener) = synchronized(checkpointListeners) {
+        if (checkpointListeners.none { it === listener }) checkpointListeners.add(listener)
+        Unit
+    }
+
+    fun removeCheckpointListener(listener: CheckpointListener) = synchronized(checkpointListeners) {
+        checkpointListeners.removeAll { it === listener }
+        Unit
+    }
+
+    private fun dispatch(local: CheckpointListener?, callback: (CheckpointListener) -> Unit) {
+        val listeners = synchronized(checkpointListeners) { checkpointListeners.toList() }.toMutableList()
+        if (local != null && listeners.none { it === local }) listeners.add(local)
+        listeners.forEach { listener ->
+            runCatching { callback(listener) }
+                .onFailure { Logger.e("CheckpointListener threw: $it") }
+        }
+    }
     private val errorPresentationQueue = ErrorPresentationQueue(scope)
 
     private fun blockedByPresentedFlow(traceId: String) =
@@ -176,14 +197,17 @@ internal class CheckpointsManager(
      * resolution that fails. It comes after resolving so the checkpoint hit is tracked either way, and so the
      * resolver's own read has already warmed the cache for a configured checkpoint.
      */
-    @Suppress("LongMethod")
+    @Suppress("LongMethod", "CyclomaticComplexMethod")
     suspend fun runCheckpoint(
         purchases: Purchases,
         identifier: String,
         params: CheckpointParams?,
+        listener: CheckpointListener? = null,
     ): CheckpointRun = withContext(Dispatchers.Main) {
         val traceId = UUID.randomUUID().toString()
         val customVariables = (params ?: CheckpointParams {}).customVariables
+        val context = CheckpointContext(identifier, traceId, Collections.unmodifiableMap(HashMap(customVariables)))
+        dispatch(listener) { it.onCheckpointHit(CheckpointListenerEvent.CheckpointHit(context)) }
         val presenter = params?.paywallPresenter ?: paywallPresenter
         // Resolved lazily: an app paywall presenter owns its own errors and may never need one. Whichever presenter
         // it is, the queue hands it one error at a time, and the SDK's own stands in for an app presenter that throws.
@@ -218,6 +242,22 @@ internal class CheckpointsManager(
         } catch (e: PurchasesException) {
             Logger.e("Checkpoint '$checkpointId' could not be resolved: ${e.error}")
             return@withContext presentFailure(e.error)
+        }
+        val outcome = when (resolution) {
+            is CheckpointResolution.MatchedOffering ->
+                CheckpointListenerEvent.CheckpointResolved.Outcome.MATCHED_OFFERING
+            is CheckpointResolution.MatchedWorkflow -> CheckpointListenerEvent.CheckpointResolved.Outcome.MATCHED_FLOW
+            is CheckpointResolution.MatchedAd -> CheckpointListenerEvent.CheckpointResolved.Outcome.MATCHED_AD
+            is CheckpointResolution.NoAction -> when (resolution.reason) {
+                CheckpointResolution.NoAction.Reason.NO_MATCH ->
+                    CheckpointListenerEvent.CheckpointResolved.Outcome.NO_MATCH
+                CheckpointResolution.NoAction.Reason.UNKNOWN_CHECKPOINT ->
+                    CheckpointListenerEvent.CheckpointResolved.Outcome.UNKNOWN_CHECKPOINT
+                CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE -> null
+            }
+        }
+        if (outcome != null) {
+            dispatch(listener) { it.onCheckpointResolved(CheckpointListenerEvent.CheckpointResolved(context, outcome)) }
         }
         val customerInfoBefore = purchases.customerInfo(CacheFetchPolicy.CACHED_OR_FETCHED).getOrElse { error ->
             Logger.e("Checkpoint '$checkpointId': the customer's information could not be read: $error")
@@ -309,9 +349,17 @@ internal class CheckpointsManager(
         identifier: String,
         params: CheckpointParams?,
         callback: CheckpointPassedCallback,
+    ) = checkpoint(purchases, identifier, params, null, callback)
+
+    fun checkpoint(
+        purchases: Purchases,
+        identifier: String,
+        params: CheckpointParams?,
+        listener: CheckpointListener?,
+        callback: CheckpointPassedCallback,
     ) {
         scope.launch {
-            val run = runCheckpoint(purchases, identifier, params)
+            val run = runCheckpoint(purchases, identifier, params, listener)
             try {
                 val customerInfoBefore = run.customerInfoBefore
                 when {

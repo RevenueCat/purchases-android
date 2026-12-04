@@ -138,6 +138,143 @@ class CheckpointsManagerTest {
     }
 
     @Test
+    fun `listener cannot mutate custom variables used for targeting`() = runTest(dispatcher) {
+        val variables = mapOf("source" to CustomVariableValue.String("original"))
+        val params = CheckpointParams { customVariables { "source" to "original" } }
+        val contexts = mutableListOf<CheckpointContext>()
+        var mutationFailure: Throwable? = null
+        val listener = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) {
+                contexts.add(context.checkpoint)
+                mutationFailure = runCatching {
+                    @Suppress("UNCHECKED_CAST")
+                    (context.checkpoint.customVariables as MutableMap<String, CustomVariableValue>)["source"] =
+                        CustomVariableValue.String("changed")
+                }.exceptionOrNull()
+            }
+
+            override fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) {
+                contexts.add(context.checkpoint)
+            }
+        }
+        val targeting = slot<Map<String, RulesDimensionValue>>()
+        coEvery { mockPurchases.internalResolveCp(any(), capture(targeting), any()) } answers {
+            NoAction(NoAction.Reason.NO_MATCH, traceId = arg(2))
+        }
+
+        manager.runCheckpoint(mockPurchases, "test", params, listener)
+
+        assertThat(mutationFailure).isInstanceOf(UnsupportedOperationException::class.java)
+        assertThat(targeting.captured).isEqualTo(mapOf("source" to RulesDimensionValue.StringValue("original")))
+        assertThat(contexts).hasSize(2)
+        assertThat(contexts[1]).isSameAs(contexts[0])
+        assertThat(contexts[1].customVariables).isEqualTo(variables)
+        assertThat(params.customVariables).isEqualTo(variables)
+    }
+
+    @Test
+    fun `global and local listener receives each event once in order`() = runTest(dispatcher) {
+        val events = mutableListOf<String>()
+        val contexts = mutableListOf<CheckpointContext>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) {
+                events.add("hit")
+                contexts.add(context.checkpoint)
+            }
+            override fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) {
+                events.add(context.outcome.value)
+                contexts.add(context.checkpoint)
+            }
+        }
+        manager.addCheckpointListener(listener)
+        manager.addCheckpointListener(listener)
+        val resolverTraceId = slot<String>()
+        coEvery { mockPurchases.internalResolveCp(any(), any(), capture(resolverTraceId)) } answers {
+            NoAction(NoAction.Reason.NO_MATCH, traceId = arg(2))
+        }
+        manager.runCheckpoint(mockPurchases, "Test_Checkpoint", null, listener)
+        assertThat(events).containsExactly("hit", "no_match")
+        assertThat(contexts[0]).isSameAs(contexts[1])
+        assertThat(contexts[0].identifier).isEqualTo("Test_Checkpoint")
+        assertThat(contexts[0].traceId).isEqualTo(resolverTraceId.captured)
+        manager.removeCheckpointListener(listener)
+        events.clear()
+        manager.runCheckpoint(mockPurchases, "Test_Checkpoint", null)
+        assertThat(events).isEmpty()
+    }
+
+    @Test
+    fun `invalid identifier emits hit without resolution`() = runTest(dispatcher) {
+        val events = mutableListOf<String>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) { events.add("hit") }
+            override fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) { events.add("resolved") }
+        }
+        manager.runCheckpoint(mockPurchases, "", null, listener)
+        assertThat(events).containsExactly("hit")
+    }
+
+    @Test
+    fun `removal during hit takes effect on resolution and listener failures are isolated`() = runTest(dispatcher) {
+        val events = mutableListOf<String>()
+        val removed = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) {
+                events.add("removed hit")
+            }
+            override fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) {
+                events.add("removed resolved")
+            }
+        }
+        val removing = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) {
+                manager.removeCheckpointListener(removed)
+                throw AssertionError("listener failure")
+            }
+            override fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) {
+                events.add("resolved")
+            }
+        }
+        manager.addCheckpointListener(removing)
+        manager.addCheckpointListener(removed)
+        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } answers {
+            NoAction(NoAction.Reason.UNKNOWN_CHECKPOINT, traceId = arg(2))
+        }
+        manager.runCheckpoint(mockPurchases, "test", null)
+        assertThat(events).containsExactly("removed hit", "resolved")
+    }
+
+    @Test
+    fun `resolution is delivered before customer info failure`() = runTest(dispatcher) {
+        val events = mutableListOf<String>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) { events.add("hit") }
+            override fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) {
+                events.add(context.outcome.value)
+            }
+        }
+        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } answers {
+            NoAction(NoAction.Reason.NO_MATCH, traceId = arg(2))
+        }
+        customerInfoReadFailsWith(PurchasesError(PurchasesErrorCode.NetworkError, "failure"))
+        manager.runCheckpoint(mockPurchases, "test", null, listener)
+        assertThat(events).containsExactly("hit", "no_match")
+    }
+
+    @Test
+    fun `unavailable configuration does not emit resolved`() = runTest(dispatcher) {
+        val events = mutableListOf<String>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) { events.add("hit") }
+            override fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) { events.add("resolved") }
+        }
+        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } answers {
+            NoAction(NoAction.Reason.CONFIGURATION_UNAVAILABLE, traceId = arg(2))
+        }
+        manager.runCheckpoint(mockPurchases, "test", null, listener)
+        assertThat(events).containsExactly("hit")
+    }
+
+    @Test
     fun `valid checkpoint identifier is resolved lowercased`() = runTest(dispatcher) {
         resolvesTo(NoAction(NoAction.Reason.NO_MATCH, traceId = "trace-id"))
 
