@@ -20,6 +20,16 @@ internal fun Purchases.checkpoint(
     checkpointsManager.checkpoint(this, checkpointIdentifier, params, listener, callback)
 }
 
+internal fun Purchases.checkpoint(
+    checkpointIdentifier: String,
+    params: CheckpointParams?,
+    listener: CheckpointListener?,
+    callback: CheckpointPassedCallback,
+    onInvocationEnd: () -> Unit,
+) {
+    checkpointsManager.checkpoint(this, checkpointIdentifier, params, listener, callback, onInvocationEnd)
+}
+
 /**
  * Registers that [checkpointIdentifier] was hit. Depending on the configured targeting rules, this may present a
  * flow or do nothing. [callback] is invoked at most once, on the main thread, when the user goes through the

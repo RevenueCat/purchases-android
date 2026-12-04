@@ -30,6 +30,10 @@ import kotlinx.coroutines.withContext
 import java.util.Collections
 import java.util.UUID
 
+private class PaywallPresenterException(val original: PurchasesException) : PurchasesException(
+    PurchasesError(PurchasesErrorCode.ConfigurationError, "Paywall presenter failed: ${original.error}"),
+)
+
 /**
  * Everything the manager's [CheckpointWorkflowPresenter] needs to build a workflow paywall, read in a single pass
  * so it can't observe a call that was taken between two accessors.
@@ -152,6 +156,26 @@ internal class CheckpointsManager(
                 .onFailure { Logger.e("CheckpointListener threw: $it") }
         }
     }
+
+    internal inner class Invocation(var listener: CheckpointListener?) {
+        lateinit var context: CheckpointContext
+        var lastError: PurchasesError? = null
+        var active = true
+
+        fun error(error: PurchasesError, kind: CheckpointFailureKind, exception: PurchasesException? = null) {
+            if (!active) return
+            lastError = error
+            dispatch(listener) {
+                it.onCheckpointError(
+                    CheckpointListenerEvent.CheckpointError(context, exception ?: PurchasesException(error), kind),
+                )
+            }
+        }
+
+        fun terminalError(error: PurchasesError, kind: CheckpointFailureKind) {
+            if (lastError !== error) error(error, kind)
+        }
+    }
     private val errorPresentationQueue = ErrorPresentationQueue(scope)
 
     private fun blockedByPresentedFlow(traceId: String) =
@@ -202,21 +226,27 @@ internal class CheckpointsManager(
         purchases: Purchases,
         identifier: String,
         params: CheckpointParams?,
-        listener: CheckpointListener? = null,
+        invocation: Invocation = Invocation(null),
     ): CheckpointRun = withContext(Dispatchers.Main) {
         val traceId = UUID.randomUUID().toString()
         val customVariables = (params ?: CheckpointParams {}).customVariables
         val context = CheckpointContext(identifier, traceId, Collections.unmodifiableMap(HashMap(customVariables)))
-        dispatch(listener) { it.onCheckpointHit(CheckpointListenerEvent.CheckpointHit(context)) }
+        invocation.context = context
+        dispatch(invocation.listener) { it.onCheckpointHit(CheckpointListenerEvent.CheckpointHit(context)) }
         val presenter = params?.paywallPresenter ?: paywallPresenter
         // Resolved lazily: an app paywall presenter owns its own errors and may never need one. Whichever presenter
         // it is, the queue hands it one error at a time, and the SDK's own stands in for an app presenter that throws.
         val sdkErrorPresenter = { defaultErrorPresenterFactory(purchases) }
         val appErrorPresenter = appErrorPresenter(purchases, params, sdkErrorPresenter)
-        val errorPresenter: () -> ErrorPresenter = {
-            errorPresentationQueue.serialized(
-                appErrorPresenter?.withFallback(sdkErrorPresenter) ?: sdkErrorPresenter(),
-            )
+        val queuedErrorPresenter = {
+            errorPresentationQueue.serialized(appErrorPresenter?.withFallback(sdkErrorPresenter) ?: sdkErrorPresenter())
+        }
+        val errorPresenter = {
+            val delegate = queuedErrorPresenter()
+            ErrorPresenter { errorParams, completion ->
+                invocation.error(errorParams.error, errorParams.kind)
+                delegate.present(errorParams, completion)
+            }
         }
         val presentationMode = resolvePresentationMode(params?.presentationMode)
         if (!CheckpointIdentifierValidator.isValid(identifier)) {
@@ -231,8 +261,8 @@ internal class CheckpointsManager(
             )
         }
         val checkpointId = identifier.lowercase()
-        val presentFailure: suspend (PurchasesError) -> CheckpointRun =
-            { error -> presentFailure(errorPresenter(), checkpointId, customVariables, error, traceId) }
+        suspend fun presentFailure(error: PurchasesError, presenter: ErrorPresenter = errorPresenter()): CheckpointRun =
+            presentFailure(presenter, checkpointId, customVariables, error, traceId)
         val resolution = try {
             purchases.internalResolveCp(
                 checkpointId,
@@ -241,7 +271,8 @@ internal class CheckpointsManager(
             )
         } catch (e: PurchasesException) {
             Logger.e("Checkpoint '$checkpointId' could not be resolved: ${e.error}")
-            return@withContext presentFailure(e.error)
+            invocation.error(e.error, CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN, e)
+            return@withContext presentFailure(e.error, queuedErrorPresenter())
         }
         val outcome = when (resolution) {
             is CheckpointResolution.MatchedOffering ->
@@ -257,7 +288,9 @@ internal class CheckpointsManager(
             }
         }
         if (outcome != null) {
-            dispatch(listener) { it.onCheckpointResolved(CheckpointListenerEvent.CheckpointResolved(context, outcome)) }
+            dispatch(invocation.listener) {
+                it.onCheckpointResolved(CheckpointListenerEvent.CheckpointResolved(context, outcome))
+            }
         }
         val customerInfoBefore = purchases.customerInfo(CacheFetchPolicy.CACHED_OR_FETCHED).getOrElse { error ->
             Logger.e("Checkpoint '$checkpointId': the customer's information could not be read: $error")
@@ -311,7 +344,9 @@ internal class CheckpointsManager(
             }
         } catch (e: PurchasesException) {
             // Already logged by presentationError.
-            presentFailure(e.error)
+            val listenerException = (e as? PaywallPresenterException)?.original ?: e
+            invocation.error(listenerException.error, CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN, listenerException)
+            presentFailure(e.error, queuedErrorPresenter())
         }
         run.withPresentedOfferings(resolution.presentedOfferings)
     }
@@ -357,9 +392,20 @@ internal class CheckpointsManager(
         params: CheckpointParams?,
         listener: CheckpointListener?,
         callback: CheckpointPassedCallback,
+    ) = checkpoint(purchases, identifier, params, listener, callback) { }
+
+    @Suppress("LongParameterList")
+    internal fun checkpoint(
+        purchases: Purchases,
+        identifier: String,
+        params: CheckpointParams?,
+        listener: CheckpointListener?,
+        callback: CheckpointPassedCallback,
+        onInvocationEnd: () -> Unit,
     ) {
-        scope.launch {
-            val run = runCheckpoint(purchases, identifier, params, listener)
+        val invocation = Invocation(listener)
+        val job = scope.launch {
+            val run = runCheckpoint(purchases, identifier, params, invocation)
             try {
                 val customerInfoBefore = run.customerInfoBefore
                 when {
@@ -367,8 +413,12 @@ internal class CheckpointsManager(
                         "Checkpoint '$identifier': another checkpoint flow is already being presented, so this " +
                             "call is ignored and its callback is not invoked.",
                     )
-                    run.failed || run.flowOutcome is CheckpointFlowOutcome.Error ->
+                    run.failed || run.flowOutcome is CheckpointFlowOutcome.Error -> {
+                        (run.flowOutcome as? CheckpointFlowOutcome.Error)?.let {
+                            invocation.terminalError(it.error, CheckpointFailureKind.FLOW_ACTION_FAILED)
+                        }
                         Logger.d("Checkpoint '$identifier': it could not be served, so the callback is not invoked.")
+                    }
                     run.backedOut ->
                         Logger.d("Checkpoint '$identifier': the user backed out, so the callback is not invoked.")
                     // Unreachable: every run that gets here was built with one. Logged rather than thrown so a
@@ -379,14 +429,24 @@ internal class CheckpointsManager(
                     )
                     else -> {
                         val customer = run.customerInfoAfter(purchases, customerInfoBefore)
-                        callback.onCheckpointPassed(
-                            CheckpointResult(flow = run.toResult(customerInfoBefore, customer), customer = customer),
-                        )
+                        val result =
+                            CheckpointResult(flow = run.toResult(customerInfoBefore, customer), customer = customer)
+                        dispatch(invocation.listener) {
+                            it.onCheckpointCompleted(
+                                CheckpointListenerEvent.CheckpointCompleted(invocation.context, result),
+                            )
+                        }
+                        callback.onCheckpointPassed(result)
                     }
                 }
             } finally {
                 run.finishPresentation()
             }
+        }
+        job.invokeOnCompletion {
+            invocation.active = false
+            invocation.listener = null
+            onInvocationEnd()
         }
     }
 
@@ -558,7 +618,9 @@ internal class CheckpointsManager(
             throw e
         } catch (e: PurchasesException) {
             abandon(call.callId)
-            presentationError(PurchasesErrorCode.ConfigurationError, "Paywall presenter failed: ${e.error}")
+            val failure = PaywallPresenterException(e)
+            Logger.e(failure.error.toString())
+            throw failure
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             abandon(call.callId)
             presentationError(PurchasesErrorCode.ConfigurationError, "Paywall presenter failed: $e")

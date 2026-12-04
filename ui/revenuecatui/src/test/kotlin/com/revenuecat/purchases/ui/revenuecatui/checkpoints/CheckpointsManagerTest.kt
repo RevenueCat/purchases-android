@@ -162,7 +162,7 @@ class CheckpointsManagerTest {
             NoAction(NoAction.Reason.NO_MATCH, traceId = arg(2))
         }
 
-        manager.runCheckpoint(mockPurchases, "test", params, listener)
+        manager.runCheckpoint(mockPurchases, "test", params, manager.Invocation(listener))
 
         assertThat(mutationFailure).isInstanceOf(UnsupportedOperationException::class.java)
         assertThat(targeting.captured).isEqualTo(mapOf("source" to RulesDimensionValue.StringValue("original")))
@@ -192,7 +192,7 @@ class CheckpointsManagerTest {
         coEvery { mockPurchases.internalResolveCp(any(), any(), capture(resolverTraceId)) } answers {
             NoAction(NoAction.Reason.NO_MATCH, traceId = arg(2))
         }
-        manager.runCheckpoint(mockPurchases, "Test_Checkpoint", null, listener)
+        manager.runCheckpoint(mockPurchases, "Test_Checkpoint", null, manager.Invocation(listener))
         assertThat(events).containsExactly("hit", "no_match")
         assertThat(contexts[0]).isSameAs(contexts[1])
         assertThat(contexts[0].identifier).isEqualTo("Test_Checkpoint")
@@ -210,7 +210,7 @@ class CheckpointsManagerTest {
             override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) { events.add("hit") }
             override fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) { events.add("resolved") }
         }
-        manager.runCheckpoint(mockPurchases, "", null, listener)
+        manager.runCheckpoint(mockPurchases, "", null, manager.Invocation(listener))
         assertThat(events).containsExactly("hit")
     }
 
@@ -256,7 +256,7 @@ class CheckpointsManagerTest {
             NoAction(NoAction.Reason.NO_MATCH, traceId = arg(2))
         }
         customerInfoReadFailsWith(PurchasesError(PurchasesErrorCode.NetworkError, "failure"))
-        manager.runCheckpoint(mockPurchases, "test", null, listener)
+        manager.runCheckpoint(mockPurchases, "test", null, manager.Invocation(listener))
         assertThat(events).containsExactly("hit", "no_match")
     }
 
@@ -270,7 +270,7 @@ class CheckpointsManagerTest {
         coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } answers {
             NoAction(NoAction.Reason.CONFIGURATION_UNAVAILABLE, traceId = arg(2))
         }
-        manager.runCheckpoint(mockPurchases, "test", null, listener)
+        manager.runCheckpoint(mockPurchases, "test", null, manager.Invocation(listener))
         assertThat(events).containsExactly("hit")
     }
 

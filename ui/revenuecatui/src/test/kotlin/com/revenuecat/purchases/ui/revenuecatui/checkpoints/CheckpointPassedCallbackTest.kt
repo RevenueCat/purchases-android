@@ -40,7 +40,10 @@ import io.mockk.runs
 import io.mockk.unmockkObject
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -114,6 +117,179 @@ class CheckpointPassedCallbackTest {
     fun tearDown() {
         unmockkObject(Logger)
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `presenter exception reports original to listener and legacy error to presenter`() = runTest(dispatcher) {
+        val original = PurchasesException(PurchasesError(PurchasesErrorCode.NetworkError, "network failure"))
+        resolvesTo(CheckpointResolution.MatchedOffering(offering(), checkpointRuleId = null, traceId = "trace"))
+        manager.paywallPresenter = PaywallPresenter { _, _ -> throw original }
+        manager.errorPresenter = errorPresenter
+        val events = mutableListOf<String>()
+        val reportedErrors = mutableListOf<Throwable>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointError(context: CheckpointListenerEvent.CheckpointError) {
+                events += "error"
+                reportedErrors += context.error
+            }
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {
+                events += "completed"
+            }
+        }
+
+        manager.checkpoint(mockPurchases, checkpointId, null, listener, { events += "passed" }) { events += "end" }
+
+        assertThat(events).containsExactly("error")
+        assertThat(errorPresenter.errors).hasSize(1)
+        assertThat(errorPresenter.errors.single().code).isEqualTo(PurchasesErrorCode.ConfigurationError)
+        assertThat(errorPresenter.errors.single().underlyingErrorMessage)
+            .isEqualTo("Paywall presenter failed: ${original.error}")
+        errorPresenter.complete()
+        assertThat(events).containsExactly("error", "end")
+        assertThat(reportedErrors.single()).isSameAs(original)
+    }
+
+    @Test
+    fun `sync failure reports error before completion and passed`() = runTest(dispatcher) {
+        syncFails()
+        val completion = presentThroughRegisteredPresenter()
+        val order = mutableListOf<String>()
+        val reportedKinds = mutableListOf<CheckpointFailureKind>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointError(context: CheckpointListenerEvent.CheckpointError) {
+                order += "error"
+                reportedKinds += context.failureKind
+            }
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {
+                order += "completed"
+            }
+        }
+        manager.checkpoint(mockPurchases, checkpointId, null, listener, { order += "passed" }) { order += "end" }
+        completion()!!.complete(PaywallPresenter.Completion.Result.Closed)
+        assertThat(order).containsExactly("error", "completed", "passed", "end")
+        assertThat(reportedKinds).containsExactly(CheckpointFailureKind.FLOW_RESULT_SYNC_FAILED)
+    }
+
+    @Test
+    fun `recoverable error does not end invocation before the flow passes`() = runTest(dispatcher) {
+        resolvesToWorkflow()
+        val order = mutableListOf<String>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointError(context: CheckpointListenerEvent.CheckpointError) { order += "error" }
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) { order += "completed" }
+        }
+        manager.checkpoint(mockPurchases, checkpointId, null, listener, { order += "passed" }) { order += "end" }
+        val error = PurchasesError(PurchasesErrorCode.StoreProblemError, "failed")
+        manager.paywallOptions(presentedCallIds.last()) {}!!.errorPresenter!!.present(
+            error, CheckpointFailureKind.FLOW_ACTION_FAILED, {},
+        )
+        assertThat(order).containsExactly("error")
+        finishPaywall(outcome = null)
+        assertThat(order).containsExactly("error", "completed", "passed", "end")
+    }
+
+    @Test
+    fun `cancellation during presentation ends invocation and ignores late result`() = runTest(dispatcher) {
+        val job = SupervisorJob()
+        val scopedManager = CheckpointsManager(scope = CoroutineScope(job + dispatcher))
+        var completion: PaywallPresenter.Completion? = null
+        scopedManager.paywallPresenter = PaywallPresenter { _, value -> completion = value }
+        resolvesTo(CheckpointResolution.MatchedOffering(offering(), checkpointRuleId = null, traceId = "trace"))
+        val events = mutableListOf<String>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) { events += "hit" }
+            override fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) { events += "resolved" }
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) { events += "completed" }
+        }
+        scopedManager.checkpoint(mockPurchases, checkpointId, null, listener, { events += "passed" }) { events += "end" }
+        assertThat(completion).isNotNull
+        job.cancel()
+        completion!!.complete(PaywallPresenter.Completion.Result.Closed)
+        assertThat(events).containsExactly("hit", "resolved", "end")
+    }
+
+    @Test
+    fun `cancellation during evaluation ends invocation without passing`() = runTest(dispatcher) {
+        val job = SupervisorJob()
+        val scopedManager = CheckpointsManager(scope = CoroutineScope(job + dispatcher))
+        val waiting = CompletableDeferred<CheckpointResolution>()
+        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } coAnswers { waiting.await() }
+        val order = mutableListOf<String>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) { order += "hit" }
+            override fun onCheckpointError(context: CheckpointListenerEvent.CheckpointError) { order += "error" }
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) { order += "completed" }
+        }
+        scopedManager.checkpoint(mockPurchases, checkpointId, null, listener, { order += "passed" }) { order += "end" }
+        job.cancel()
+        assertThat(order).containsExactly("hit", "end")
+    }
+
+    @Test
+    fun `invalid identifier reports wrapped error and ends without resolution`() = runTest(dispatcher) {
+        val order = mutableListOf<String>()
+        val reportedErrors = mutableListOf<Throwable>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) { order += "hit" }
+            override fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) { order += "resolved" }
+            override fun onCheckpointError(context: CheckpointListenerEvent.CheckpointError) {
+                order += "error"
+                reportedErrors += context.error
+            }
+        }
+        manager.checkpoint(mockPurchases, "", null, listener, { order += "passed" }) { order += "end" }
+        assertThat(order).containsExactly("hit", "error", "end")
+        assertThat((reportedErrors.single() as PurchasesException).error.code)
+            .isEqualTo(PurchasesErrorCode.ConfigurationError)
+    }
+
+    @Test
+    fun `listener completion precedes passed and invocation end with the same result`() = runTest(dispatcher) {
+        resolvesTo(NoAction(NoAction.Reason.NO_MATCH, traceId = "trace-id"))
+        val order = mutableListOf<String>()
+        var listenerResult: CheckpointResult? = null
+        val contexts = mutableListOf<CheckpointContext>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) {
+                order += "hit"
+                contexts += context.checkpoint
+            }
+            override fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) {
+                order += "resolved"
+                contexts += context.checkpoint
+            }
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {
+                order += "completed"
+                contexts += context.checkpoint
+                listenerResult = context.result
+            }
+        }
+        manager.checkpoint(mockPurchases, checkpointId, null, listener, { result ->
+            order += "passed"
+            assertThat(result).isSameAs(listenerResult)
+        }) { order += "end" }
+        assertThat(order).containsExactly("hit", "resolved", "completed", "passed", "end")
+        assertThat(contexts).hasSize(3)
+        assertThat(contexts[1]).isSameAs(contexts[0])
+        assertThat(contexts[2]).isSameAs(contexts[0])
+    }
+
+    @Test
+    fun `resolution exception is delivered once and invocation ends`() = runTest(dispatcher) {
+        val exception = PurchasesException(PurchasesError(PurchasesErrorCode.ConfigurationError, "failure"))
+        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } throws exception
+        val order = mutableListOf<String>()
+        val reportedErrors = mutableListOf<Throwable>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) { order += "hit" }
+            override fun onCheckpointError(context: CheckpointListenerEvent.CheckpointError) {
+                order += "error"
+                reportedErrors += context.error
+            }
+        }
+        manager.checkpoint(mockPurchases, checkpointId, null, listener, { order += "passed" }) { order += "end" }
+        assertThat(order).containsExactly("hit", "error", "end")
+        assertThat(reportedErrors.single()).isSameAs(exception)
     }
 
     @Test
