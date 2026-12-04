@@ -12,10 +12,12 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.Date
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 @RunWith(AndroidJUnit4::class)
@@ -179,5 +181,62 @@ internal class SourceHealthCheckerTest {
         assertThat(firstResult).isTrue()
         assertThat(secondResult).isTrue()
         assertThat(factory.createdConnections).hasSize(1)
+    }
+
+    @Test
+    fun `interrupting a check waiting on another one fails it with an InterruptedIOException`() {
+        val (thrown, interruptFlagRestored) = interruptCheckWaitingOnAnotherOne(interruptBeforeWaiting = false)
+        assertThat(thrown).isInstanceOf(InterruptedIOException::class.java)
+        assertThat(interruptFlagRestored).isTrue()
+    }
+
+    @Test
+    fun `an already interrupted thread fails with an InterruptedIOException when waiting on another check`() {
+        val (thrown, interruptFlagRestored) = interruptCheckWaitingOnAnotherOne(interruptBeforeWaiting = true)
+        assertThat(thrown).isInstanceOf(InterruptedIOException::class.java)
+        assertThat(interruptFlagRestored).isTrue()
+    }
+
+    private fun interruptCheckWaitingOnAnotherOne(interruptBeforeWaiting: Boolean): Pair<Throwable?, Boolean> {
+        val checkStarted = CountDownLatch(1)
+        val releaseCheck = CountDownLatch(1)
+        val factory = TestUrlConnectionFactory(
+            connectionProvider = {
+                checkStarted.countDown()
+                releaseCheck.await(5, TimeUnit.SECONDS)
+                connection(200)
+            },
+        )
+        val checker = checker(factory)
+        val ownerCheck = thread { checker.isHealthy(sourceBaseUrl) }
+        assertThat(checkStarted.await(5, TimeUnit.SECONDS)).isTrue()
+
+        val thrown = AtomicReference<Throwable?>()
+        var interruptFlagRestored = false
+        val waitingCheck = thread {
+            if (interruptBeforeWaiting) Thread.currentThread().interrupt()
+            try {
+                checker.isHealthy(sourceBaseUrl)
+            } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+                thrown.set(e)
+            }
+            interruptFlagRestored = Thread.currentThread().isInterrupted
+        }
+        if (!interruptBeforeWaiting) {
+            waitUntilWaiting(waitingCheck)
+            waitingCheck.interrupt()
+        }
+        waitingCheck.join(5_000)
+        releaseCheck.countDown()
+        ownerCheck.join(5_000)
+        return thrown.get() to interruptFlagRestored
+    }
+
+    private fun waitUntilWaiting(thread: Thread) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (thread.state != Thread.State.WAITING && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10)
+        }
+        assertThat(thread.state).isEqualTo(Thread.State.WAITING)
     }
 }

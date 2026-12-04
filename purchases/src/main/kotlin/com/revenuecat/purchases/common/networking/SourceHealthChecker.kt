@@ -7,6 +7,7 @@ import com.revenuecat.purchases.common.verboseLog
 import com.revenuecat.purchases.utils.UrlConnection
 import com.revenuecat.purchases.utils.UrlConnectionFactory
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.CountDownLatch
 
 /**
@@ -17,7 +18,8 @@ import java.util.concurrent.CountDownLatch
  * [isHealthy] performs blocking network I/O on the calling thread, so it must always be called from
  * a background thread. Thread-safe: concurrent checks for the same source share a single request
  * (joiners block until the owner's result arrives), and results are cached briefly so a burst of
- * failing requests fires one probe.
+ * failing requests fires one probe. A joiner interrupted while waiting (e.g. the SDK instance being
+ * closed) fails with an [InterruptedIOException], like interrupted network I/O would.
  */
 @OptIn(InternalRevenueCatAPI::class)
 internal class SourceHealthChecker(
@@ -51,8 +53,19 @@ internal class SourceHealthChecker(
         return if (isOwner) {
             performOwnedCheck(healthUrl, check)
         } else {
-            check.latch.await()
+            awaitOwnedCheck(healthUrl, check)
             check.isHealthy
+        }
+    }
+
+    private fun awaitOwnedCheck(healthUrl: String, check: PendingCheck) {
+        try {
+            check.latch.await()
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException("Interrupted while waiting for the health check of $healthUrl").apply {
+                initCause(e)
+            }
         }
     }
 

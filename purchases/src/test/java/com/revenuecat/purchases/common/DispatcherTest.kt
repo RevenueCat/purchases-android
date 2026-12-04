@@ -5,12 +5,16 @@
 
 package com.revenuecat.purchases.common
 
+import android.os.Handler
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.common.networking.HTTPResult
 import com.revenuecat.purchases.common.networking.NullPointerReadingErrorStreamException
+import com.revenuecat.purchases.common.networking.SourceHealthChecker
 import com.revenuecat.purchases.common.verification.SignatureVerificationException
+import com.revenuecat.purchases.utils.TestUrlConnection
+import com.revenuecat.purchases.utils.TestUrlConnectionFactory
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
@@ -22,7 +26,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -244,6 +251,79 @@ class DispatcherTest {
                 TimeUnit.MILLISECONDS,
             )
         }
+    }
+
+    @Test
+    fun `interruptedExceptions are converted to purchase errors and keep the thread interrupted`() {
+        var interruptedAfterCall = false
+        dispatcher.enqueue(object : Dispatcher.AsyncCall() {
+            override fun call(): HTTPResult {
+                throw InterruptedException()
+            }
+
+            override fun onError(error: PurchasesError) {
+                errorCalled = true
+                interruptedAfterCall = Thread.interrupted()
+            }
+        })
+
+        assertThat(errorCalled).isTrue()
+        assertThat(interruptedAfterCall).isTrue()
+    }
+
+    @Test
+    fun `closing while a call waits on another health check errors the call without throwing on the main thread`() {
+        val sourceBaseUrl = "https://api.revenuecat.com/"
+        val checkStarted = CountDownLatch(1)
+        val releaseCheck = CountDownLatch(1)
+        val healthChecker = SourceHealthChecker(
+            TestUrlConnectionFactory(
+                connectionProvider = {
+                    checkStarted.countDown()
+                    releaseCheck.await(5, TimeUnit.SECONDS)
+                    TestUrlConnection(200, ByteArrayInputStream(ByteArray(0)))
+                },
+            ),
+        )
+        val mainHandler = mockk<Handler>()
+        every { mainHandler.post(any()) } returns true
+        val checkOwnerDispatcher = Dispatcher(Executors.newSingleThreadScheduledExecutor(), mainHandler)
+        val waitingDispatcher = Dispatcher(Executors.newSingleThreadScheduledExecutor(), mainHandler)
+
+        val ownedCheckFinished = CountDownLatch(1)
+        checkOwnerDispatcher.enqueue({
+            healthChecker.isHealthy(sourceBaseUrl)
+            ownedCheckFinished.countDown()
+        })
+        assertThat(checkStarted.await(5, TimeUnit.SECONDS)).isTrue()
+
+        val waitingThread = AtomicReference<Thread>()
+        val receivedError = AtomicReference<PurchasesError>()
+        waitingDispatcher.enqueue(object : Dispatcher.AsyncCall() {
+            override fun call(): HTTPResult {
+                waitingThread.set(Thread.currentThread())
+                healthChecker.isHealthy(sourceBaseUrl)
+                return HTTPResult.createResult()
+            }
+
+            override fun onError(error: PurchasesError) {
+                receivedError.set(error)
+            }
+        })
+        val deadline = System.currentTimeMillis() + 5_000
+        while (waitingThread.get()?.state != Thread.State.WAITING && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10)
+        }
+        assertThat(waitingThread.get()?.state).isEqualTo(Thread.State.WAITING)
+
+        waitingDispatcher.close()
+        waitingThread.get().join(5_000)
+        releaseCheck.countDown()
+        assertThat(ownedCheckFinished.await(5, TimeUnit.SECONDS)).isTrue()
+        checkOwnerDispatcher.close()
+
+        verify(exactly = 0) { mainHandler.post(any()) }
+        assertThat(receivedError.get()?.code).isEqualTo(PurchasesErrorCode.NetworkError)
     }
 
     class CurrentThreadExecutorService(

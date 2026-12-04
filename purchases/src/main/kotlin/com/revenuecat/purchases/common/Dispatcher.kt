@@ -64,6 +64,10 @@ internal open class Dispatcher(
                 onError(e.toPurchasesError().also { errorLog(it) })
             } catch (e: NullPointerReadingErrorStreamException) {
                 onError(e.toPurchasesError().also { errorLog(it) })
+            } catch (e: InterruptedException) {
+                // The executor was shut down while the call was blocked: fail the call instead of crashing.
+                Thread.currentThread().interrupt()
+                onError(e.toPurchasesError().also { errorLog(it) })
             }
         }
     }
