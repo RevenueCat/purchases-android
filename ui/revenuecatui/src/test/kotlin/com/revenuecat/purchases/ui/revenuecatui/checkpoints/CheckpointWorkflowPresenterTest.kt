@@ -36,6 +36,7 @@ import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.just
@@ -82,7 +83,7 @@ class CheckpointWorkflowPresenterTest {
             every { currentActivity } answers { controller.get() }
             every { preferredUILocaleOverride } returns null
             every { internalProductEntitlementMapping() } returns null
-            coEvery { internalResolveCp(any(), any()) } returns
+            coEvery { internalResolveCp(any(), any(), any()) } returns
                 CheckpointResolution.MatchedWorkflow(
                     mockk<PublishedWorkflow> { every { steps } returns emptyMap() },
                     mockk(),
@@ -234,7 +235,7 @@ class CheckpointWorkflowPresenterTest {
     }
 
     @Test
-    fun `the workflow is presented against the offerings the checkpoint resolved to`() {
+    fun `the presenter receives the resolved workflow and invocation trace`() {
         val resolution = CheckpointResolution.MatchedWorkflow(
             mockk<PublishedWorkflow> { every { steps } returns emptyMap() },
             mockk(),
@@ -243,9 +244,14 @@ class CheckpointWorkflowPresenterTest {
             traceId = "trace-id",
             workflowBlobRef = null,
         )
-        coEvery { mockPurchases.internalResolveCp(any(), any()) } returns resolution
+        val traceId = slot<String>()
+        coEvery { mockPurchases.internalResolveCp(any(), any(), capture(traceId)) } answers {
+            resolution.copy(traceId = traceId.captured)
+        }
 
         launchCheckpoint()
+
+        assertThat(lastOptions!!.injectedWorkflowTraceId).isEqualTo(traceId.captured)
 
         assertThat(lastOptions!!.injectedWorkflow).isSameAs(resolution.workflow)
         assertThat(lastOptions!!.injectedWorkflowOfferings).isSameAs(resolution.offerings)

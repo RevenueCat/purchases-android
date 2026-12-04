@@ -78,10 +78,9 @@ public sealed class CheckpointResolution {
     /**
      * Nothing should be served for this checkpoint; the user continues uninterrupted.
      *
-     * [traceId] is set when events were already tracked for the hit before it turned out to be unservable, so the
-     * hit event can be joined to them. It is null otherwise.
+     * [traceId] is the invocation trace, shared with the hit event and any events tracked during resolution.
      */
-    public data class NoAction(val reason: Reason, val traceId: String? = null) : CheckpointResolution() {
+    public data class NoAction(val reason: Reason, val traceId: String) : CheckpointResolution() {
 
         public enum class Reason {
             /** The checkpoint is configured, but no rule matched. */

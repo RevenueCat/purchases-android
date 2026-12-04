@@ -39,7 +39,7 @@ class FlowResultMappingTest {
 
     @Test
     fun `a run that presented nothing has no result`() {
-        val run = CheckpointRun(flowOutcome = null, backedOut = false)
+        val run = CheckpointRun(flowOutcome = null, backedOut = false, traceId = "trace-id")
 
         assertThat(run.toResult(customerInfoWithActive(), customerInfoWithActive())).isNull()
     }
@@ -333,7 +333,8 @@ class FlowResultMappingTest {
         }
 
         assertThat(presented(CheckpointFlowOutcome.Dismissed).customerInfoAfter(purchases, before)).isSameAs(before)
-        assertThat(CheckpointRun(flowOutcome = null, backedOut = false).customerInfoAfter(purchases, before))
+        val run = CheckpointRun(flowOutcome = null, backedOut = false, traceId = "trace-id")
+        assertThat(run.customerInfoAfter(purchases, before))
             .isSameAs(before)
     }
 
@@ -483,7 +484,12 @@ class FlowResultMappingTest {
     )
 
     private fun presented(outcome: CheckpointFlowOutcome, vararg presentedProducts: StoreProduct) =
-        CheckpointRun(outcome, backedOut = false, presentedOfferings = presenting(*presentedProducts))
+        CheckpointRun(
+            outcome,
+            backedOut = false,
+            traceId = "trace-id",
+            presentedOfferings = presenting(*presentedProducts),
+        )
 
     private fun presenting(vararg products: StoreProduct, identifier: String = "default"): List<Offering> =
         listOf(offering(identifier, *products))

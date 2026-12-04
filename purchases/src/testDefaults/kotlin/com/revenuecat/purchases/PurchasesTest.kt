@@ -1632,11 +1632,15 @@ internal class PurchasesTest : BasePurchasesTest() {
             mockCheckpointsConfigProvider.resolveCheckpoint("onboarding_complete")
         } returns CheckpointRulesResolution.NotConfigured
 
-        val resolution = purchases.internalResolveCp("onboarding_complete")
+        val resolution = purchases.internalResolveCp("onboarding_complete", emptyMap(), traceId = "invocation-trace")
 
         assertThat(resolution).isEqualTo(
-            CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.UNKNOWN_CHECKPOINT),
+            CheckpointResolution.NoAction(
+                CheckpointResolution.NoAction.Reason.UNKNOWN_CHECKPOINT,
+                traceId = "invocation-trace",
+            ),
         )
+        assertThat(event.captured.traceId).isEqualTo("invocation-trace")
         assertThat(event.captured.identifier).isEqualTo("onboarding_complete")
         assertThat(event.captured.timestamp).isEqualTo(timestamp)
         assertThat(event.captured.result).isEqualTo(CheckpointHitResult.UNKNOWN_CHECKPOINT)
@@ -1656,7 +1660,7 @@ internal class PurchasesTest : BasePurchasesTest() {
             mockCheckpointsConfigProvider.resolveCheckpoint("onboarding_complete")
         } returns CheckpointRulesResolution.NotConfigured
 
-        purchases.internalResolveCp("Onboarding_Complete")
+        purchases.internalResolveCp("Onboarding_Complete", emptyMap(), traceId = "invocation-trace")
 
         coVerify(exactly = 1) { mockCheckpointsConfigProvider.resolveCheckpoint("onboarding_complete") }
         assertThat(event.captured.identifier).isEqualTo("onboarding_complete")
@@ -1673,7 +1677,7 @@ internal class PurchasesTest : BasePurchasesTest() {
             CheckpointRulesResolution.NotConfigured
         }
 
-        purchases.internalResolveCp("onboarding_complete")
+        purchases.internalResolveCp("onboarding_complete", emptyMap(), traceId = "invocation-trace")
 
         verify(exactly = 1) { mockEventsManager.track(any<CheckpointEvent>()) }
     }
@@ -1685,7 +1689,7 @@ internal class PurchasesTest : BasePurchasesTest() {
 
         // "f0rc3_3rr0r" is the resolver's simulated-error hook, the only path that throws.
         assertThatThrownBy {
-            runBlocking { purchases.internalResolveCp("f0rc3_3rr0r") }
+            runBlocking { purchases.internalResolveCp("f0rc3_3rr0r", emptyMap(), traceId = "invocation-trace") }
         }.isInstanceOf(PurchasesException::class.java)
 
         verify(exactly = 0) { mockEventsManager.track(any<CheckpointEvent>()) }

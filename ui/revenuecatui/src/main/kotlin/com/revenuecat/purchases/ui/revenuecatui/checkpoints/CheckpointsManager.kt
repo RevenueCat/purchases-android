@@ -43,6 +43,8 @@ internal class CheckpointPresentation(
 /**
  * The result of a checkpoint run.
  *
+ * [traceId] is the trace allocated before evaluating the checkpoint, even if the run fails early.
+ *
  * [flowOutcome] is the terminal outcome of the presented flow, or null if no flow appeared.
  * [backedOut] is true when:
  * - The workflow did not pass its gate.
@@ -61,6 +63,7 @@ internal class CheckpointPresentation(
 internal class CheckpointRun(
     val flowOutcome: CheckpointFlowOutcome?,
     val backedOut: Boolean,
+    val traceId: String,
     val blockedByPresentedFlow: Boolean = false,
     val failed: Boolean = false,
     // Releases whatever the SDK still has on screen for this run; invoked once the app has been told.
@@ -74,6 +77,7 @@ internal class CheckpointRun(
     fun withPresentedOfferings(offerings: List<Offering>): CheckpointRun = CheckpointRun(
         flowOutcome = flowOutcome,
         backedOut = backedOut,
+        traceId = traceId,
         blockedByPresentedFlow = blockedByPresentedFlow,
         failed = failed,
         finishPresentation = finishPresentation,
@@ -129,9 +133,8 @@ internal class CheckpointsManager(
     private val slot = PresentationSlot()
     private val errorPresentationQueue = ErrorPresentationQueue(scope)
 
-    private val blockedByPresentedFlow =
-        CheckpointRun(flowOutcome = null, backedOut = false, blockedByPresentedFlow = true)
-    private val failed = CheckpointRun(flowOutcome = null, backedOut = false, failed = true)
+    private fun blockedByPresentedFlow(traceId: String) =
+        CheckpointRun(flowOutcome = null, backedOut = false, traceId = traceId, blockedByPresentedFlow = true)
 
     /**
      * The app's error presenter for a call, or null when the SDK's own should be used. Checked in order, first
@@ -179,6 +182,7 @@ internal class CheckpointsManager(
         identifier: String,
         params: CheckpointParams?,
     ): CheckpointRun = withContext(Dispatchers.Main) {
+        val traceId = UUID.randomUUID().toString()
         val customVariables = (params ?: CheckpointParams {}).customVariables
         val presenter = params?.paywallPresenter ?: paywallPresenter
         // Resolved lazily: an app paywall presenter owns its own errors and may never need one. Whichever presenter
@@ -199,15 +203,17 @@ internal class CheckpointsManager(
                 identifier,
                 customVariables,
                 PurchasesError(PurchasesErrorCode.ConfigurationError, message),
+                traceId,
             )
         }
         val checkpointId = identifier.lowercase()
         val presentFailure: suspend (PurchasesError) -> CheckpointRun =
-            { error -> presentFailure(errorPresenter(), checkpointId, customVariables, error) }
+            { error -> presentFailure(errorPresenter(), checkpointId, customVariables, error, traceId) }
         val resolution = try {
             purchases.internalResolveCp(
                 checkpointId,
                 customVariables.mapValues { (_, value) -> value.asRulesDimensionValue },
+                traceId,
             )
         } catch (e: PurchasesException) {
             Logger.e("Checkpoint '$checkpointId' could not be resolved: ${e.error}")
@@ -225,6 +231,7 @@ internal class CheckpointsManager(
                     presenter ?: defaultPresenterFactory(purchases, errorPresenter()),
                     errorPresenter,
                     customerInfoBefore,
+                    resolution.traceId,
                 )
                 is CheckpointResolution.MatchedWorkflow -> present(
                     purchases,
@@ -246,6 +253,7 @@ internal class CheckpointsManager(
                     customVariables,
                     errorPresenter,
                     customerInfoBefore,
+                    resolution.traceId,
                 )
                 is CheckpointResolution.NoAction -> when (resolution.reason) {
                     CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE -> {
@@ -256,6 +264,7 @@ internal class CheckpointsManager(
                     else -> CheckpointRun(
                         flowOutcome = null,
                         backedOut = false,
+                        traceId = resolution.traceId,
                         customerInfoBefore = customerInfoBefore,
                     )
                 }
@@ -274,6 +283,7 @@ internal class CheckpointsManager(
         identifier: String,
         customVariables: Map<String, CustomVariableValue>,
         error: PurchasesError,
+        traceId: String,
     ): CheckpointRun {
         val done = CompletableDeferred<Unit>()
         errorPresenter.presentOnce(
@@ -285,7 +295,7 @@ internal class CheckpointsManager(
             ),
         ) { done.complete(Unit) }
         done.await()
-        return failed
+        return CheckpointRun(flowOutcome = null, backedOut = false, traceId = traceId, failed = true)
     }
 
     /**
@@ -423,6 +433,7 @@ internal class CheckpointsManager(
                     CheckpointGateOutcome.PASSED -> false
                     CheckpointGateOutcome.NOT_APPLICABLE -> navigatedBack && !recorded.isObtained
                 },
+                traceId = finished.traceId,
                 finishPresentation = finishPresentation,
                 customerInfoBefore = finished.customerInfoBefore,
             ),
@@ -437,7 +448,12 @@ internal class CheckpointsManager(
         val obtained = failed.outcome.takeIf { it.isObtained }
         if (obtained != null) {
             failed.flowFinished.complete(
-                CheckpointRun(obtained, backedOut = gateNotPassed, customerInfoBefore = failed.customerInfoBefore),
+                CheckpointRun(
+                    obtained,
+                    backedOut = gateNotPassed,
+                    traceId = failed.traceId,
+                    customerInfoBefore = failed.customerInfoBefore,
+                ),
             )
             return
         }
@@ -446,6 +462,7 @@ internal class CheckpointsManager(
                 CheckpointRun(
                     CheckpointFlowOutcome.Error(error),
                     backedOut = gateNotPassed,
+                    traceId = failed.traceId,
                     customerInfoBefore = failed.customerInfoBefore,
                 ),
             )
@@ -463,22 +480,25 @@ internal class CheckpointsManager(
      * workflows and resolves through its completion's first report, after the SDK has synced the store purchases
      * made during it. A sync that fails is handed to [errorPresenter]: that step is the SDK's, whoever presented.
      */
+    @Suppress("LongParameterList")
     private suspend fun presentOffering(
         purchases: Purchases,
         params: PaywallPresenter.Params,
         presenter: PaywallPresenter,
         errorPresenter: () -> ErrorPresenter,
         customerInfoBefore: CustomerInfo,
+        traceId: String,
     ): CheckpointRun {
         val call = PendingCall(
             callId = UUID.randomUUID().toString(),
+            traceId = traceId,
             presentation = null,
             activeEntitlementsBefore = customerInfoBefore.activeEntitlementIds,
             presentedEntitlements = { emptySet() },
             customerInfoBefore = customerInfoBefore,
             flowFinished = CompletableDeferred(),
         )
-        if (!slot.claim(call)) return blockedByPresentedFlow
+        if (!slot.claim(call)) return blockedByPresentedFlow(call.traceId)
         try {
             presenter.present(
                 params,
@@ -529,6 +549,7 @@ internal class CheckpointsManager(
                     CheckpointRun(
                         CheckpointFlowOutcome.Dismissed,
                         backedOut = true,
+                        traceId = call.traceId,
                         customerInfoBefore = call.customerInfoBefore,
                     ),
                 )
@@ -542,6 +563,7 @@ internal class CheckpointsManager(
                     CheckpointRun(
                         CheckpointFlowOutcome.Error(error),
                         backedOut = false,
+                        traceId = call.traceId,
                         customerInfoBefore = call.customerInfoBefore,
                     ),
                 )
@@ -560,6 +582,7 @@ internal class CheckpointsManager(
                             CheckpointRun(
                                 CheckpointFlowOutcome.Finished(customerInfo),
                                 backedOut = false,
+                                traceId = call.traceId,
                                 customerInfoBefore = call.customerInfoBefore,
                             ),
                         )
@@ -575,6 +598,7 @@ internal class CheckpointsManager(
                                 CheckpointRun(
                                     CheckpointFlowOutcome.SyncFailed,
                                     backedOut = false,
+                                    traceId = call.traceId,
                                     customerInfoBefore = call.customerInfoBefore,
                                 ),
                             )
@@ -609,23 +633,27 @@ internal class CheckpointsManager(
         customVariables: Map<String, CustomVariableValue>,
         errorPresenter: () -> ErrorPresenter,
         customerInfoBefore: CustomerInfo,
+        traceId: String,
     ): CheckpointRun {
         val presenter = adPresenter ?: run {
             Logger.w(
                 "Checkpoint '${params.checkpointIdentifier}' resolved to an ad step, but no ad presenter is " +
                     "registered. Set Purchases.adPresenter to present it.",
             )
-            return failed
+            return CheckpointRun(flowOutcome = null, backedOut = false, traceId = traceId, failed = true)
         }
         val call = PendingCall(
             callId = UUID.randomUUID().toString(),
+            traceId = traceId,
             presentation = null,
             activeEntitlementsBefore = customerInfoBefore.activeEntitlementIds,
             presentedEntitlements = { emptySet() },
             customerInfoBefore = customerInfoBefore,
             flowFinished = CompletableDeferred(),
         )
-        if (!slot.claim(call)) return blockedByPresentedFlow
+        if (!slot.claim(call)) return blockedByPresentedFlow(call.traceId)
+        suspend fun presentAdFailure(error: PurchasesError): CheckpointRun =
+            presentFailure(errorPresenter(), params.checkpointIdentifier, customVariables, error, traceId)
         val reported = CompletableDeferred<AdPresenter.Completion.Result>()
         try {
             try {
@@ -633,17 +661,18 @@ internal class CheckpointsManager(
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 val error = PurchasesError(PurchasesErrorCode.ConfigurationError, "Ad presenter failed: $e")
                 Logger.e(error.toString())
-                return presentFailure(errorPresenter(), params.checkpointIdentifier, customVariables, error)
+                return presentAdFailure(error)
             }
             return when (val result = reported.await()) {
                 AdPresenter.Completion.Result.Shown -> CheckpointRun(
                     CheckpointFlowOutcome.AdShown,
                     backedOut = false,
+                    traceId = traceId,
                     customerInfoBefore = customerInfoBefore,
                 )
                 is AdPresenter.Completion.Result.Failed -> {
                     Logger.e("Checkpoint '${params.checkpointIdentifier}': the ad could not be shown: ${result.error}")
-                    presentFailure(errorPresenter(), params.checkpointIdentifier, customVariables, result.error)
+                    presentAdFailure(result.error)
                 }
                 // The hierarchy is closed but not sealed; a result this code doesn't know must not let the user
                 // through, so it is treated like a reward that was not earned.
@@ -654,6 +683,7 @@ internal class CheckpointsManager(
                     CheckpointRun(
                         CheckpointFlowOutcome.Dismissed,
                         backedOut = true,
+                        traceId = traceId,
                         customerInfoBefore = customerInfoBefore,
                     )
                 }
@@ -680,6 +710,7 @@ internal class CheckpointsManager(
         val callId = UUID.randomUUID().toString()
         val call = PendingCall(
             callId = callId,
+            traceId = resolution.traceId,
             presentation = CheckpointPresentation(
                 workflow = resolution,
                 checkpointIdentifier = identifier,
@@ -694,7 +725,7 @@ internal class CheckpointsManager(
             customerInfoBefore = customerInfoBefore,
             flowFinished = CompletableDeferred(),
         )
-        if (!slot.claim(call)) return blockedByPresentedFlow
+        if (!slot.claim(call)) return blockedByPresentedFlow(call.traceId)
         try {
             val presenter = presenterFactory(call.callId, this, presentationMode)
             slot.with(call.callId) { it.presenter = presenter }

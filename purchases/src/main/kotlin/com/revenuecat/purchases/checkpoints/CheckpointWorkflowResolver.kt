@@ -15,5 +15,9 @@ internal interface CheckpointWorkflowResolver {
     /**
      * @throws PurchasesException when the checkpoint should be served but can't be resolved.
      */
-    suspend fun resolve(identifier: String, customVariables: Map<String, RulesDimensionValue>): CheckpointResolution
+    suspend fun resolve(
+        identifier: String,
+        customVariables: Map<String, RulesDimensionValue>,
+        traceId: String,
+    ): CheckpointResolution
 }

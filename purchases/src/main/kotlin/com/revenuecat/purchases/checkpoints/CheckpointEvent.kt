@@ -103,7 +103,7 @@ internal fun CheckpointResolution.toCheckpointEvent(identifier: String, timestam
             identifier = identifier,
             checkpointType = CheckpointType.CUSTOM,
             result = reason.toCheckpointHitResult(),
-            traceId = traceId ?: UUID.randomUUID().toString(),
+            traceId = traceId,
             timestamp = timestamp,
         )
     }

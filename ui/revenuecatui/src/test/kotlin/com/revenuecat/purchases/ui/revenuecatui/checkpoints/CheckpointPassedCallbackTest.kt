@@ -17,6 +17,7 @@ import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.PurchasesException
 import com.revenuecat.purchases.checkpoints.CheckpointResolution
+import com.revenuecat.purchases.checkpoints.CheckpointResolution.NoAction
 import com.revenuecat.purchases.common.offlineentitlements.ProductEntitlementMapping
 import com.revenuecat.purchases.common.workflows.PublishedWorkflow
 import com.revenuecat.purchases.common.workflows.WorkflowStep
@@ -117,7 +118,7 @@ class CheckpointPassedCallbackTest {
 
     @Test
     fun `a no-action checkpoint invokes the callback exactly once without a flow`() = runTest(dispatcher) {
-        resolvesTo(CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.UNKNOWN_CHECKPOINT))
+        resolvesTo(NoAction(NoAction.Reason.UNKNOWN_CHECKPOINT, traceId = "trace-id"))
 
         checkpoint()
 
@@ -126,7 +127,7 @@ class CheckpointPassedCallbackTest {
 
     @Test
     fun `an unknown checkpoint invokes the callback without a flow and no error`() = runTest(dispatcher) {
-        resolvesTo(CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.NO_MATCH))
+        resolvesTo(NoAction(NoAction.Reason.NO_MATCH, traceId = "trace-id"))
         manager.errorPresenter = errorPresenter
 
         checkpoint()
@@ -137,7 +138,7 @@ class CheckpointPassedCallbackTest {
 
     @Test
     fun `unavailable configuration is presented and the callback is not invoked`() = runTest(dispatcher) {
-        resolvesTo(CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE))
+        resolvesTo(NoAction(NoAction.Reason.CONFIGURATION_UNAVAILABLE, traceId = "trace-id"))
         manager.errorPresenter = errorPresenter
 
         checkpoint()
@@ -150,7 +151,7 @@ class CheckpointPassedCallbackTest {
     @Test
     fun `a resolution that throws is presented and the callback is not invoked`() = runTest(dispatcher) {
         val error = PurchasesError(PurchasesErrorCode.ConfigurationError, "Simulated.")
-        coEvery { mockPurchases.internalResolveCp(any(), any()) } throws PurchasesException(error)
+        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } throws PurchasesException(error)
         manager.errorPresenter = errorPresenter
 
         checkpoint()
@@ -171,7 +172,7 @@ class CheckpointPassedCallbackTest {
 
             assertThat(results).isEmpty()
             assertThat(errorPresenter.kinds).containsExactly(CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN)
-            coVerify(exactly = 0) { mockPurchases.internalResolveCp(any(), any()) }
+            coVerify(exactly = 0) { mockPurchases.internalResolveCp(any(), any(), any()) }
         }
 
     @Test
@@ -215,7 +216,7 @@ class CheckpointPassedCallbackTest {
                     View(activity)
                 }
             }
-            coEvery { mockPurchases.internalResolveCp(any(), any()) } throws
+            coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } throws
                 PurchasesException(PurchasesError(PurchasesErrorCode.ConfigurationError, "Simulated."))
 
             checkpoint()
@@ -662,7 +663,7 @@ class CheckpointPassedCallbackTest {
 
     @Test
     fun `a result without a flow obtains no entitlement or product`() = runTest(dispatcher) {
-        resolvesTo(CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.NO_MATCH))
+        resolvesTo(NoAction(NoAction.Reason.NO_MATCH, traceId = "trace-id"))
 
         checkpoint()
 
@@ -678,7 +679,7 @@ class CheckpointPassedCallbackTest {
     fun `a no-action checkpoint delivers the customer information read before when the cache is gone`() =
         runTest(dispatcher) {
             noCachedCustomerInfo()
-            resolvesTo(CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.NO_MATCH))
+            resolvesTo(NoAction(NoAction.Reason.NO_MATCH, traceId = "trace-id"))
 
             checkpoint()
 
@@ -814,7 +815,7 @@ class CheckpointPassedCallbackTest {
 
     private fun resolvesTo(resolution: CheckpointResolution) {
         every { mockPresenter.displayedOffering } returns resolution.presentedOfferings.firstOrNull()
-        coEvery { mockPurchases.internalResolveCp(any(), any()) } returns resolution
+        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } returns resolution
     }
 
     private fun resolvesToWorkflow(vararg products: StoreProduct) {

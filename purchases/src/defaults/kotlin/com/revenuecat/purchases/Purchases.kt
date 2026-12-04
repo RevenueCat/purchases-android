@@ -246,8 +246,9 @@ public class Purchases internal constructor(
     @InternalRevenueCatAPI
     public suspend fun internalResolveCp(
         checkpointIdentifier: String,
-        customVariables: Map<String, RulesDimensionValue> = emptyMap(),
-    ): CheckpointResolution = purchasesOrchestrator.resolveCheckpoint(checkpointIdentifier, customVariables)
+        customVariables: Map<String, RulesDimensionValue>,
+        traceId: String,
+    ): CheckpointResolution = purchasesOrchestrator.resolveCheckpoint(checkpointIdentifier, customVariables, traceId)
 
     /**
      * The product-entitlement mapping cached by the SDK, or null when it has not been fetched yet: it is only

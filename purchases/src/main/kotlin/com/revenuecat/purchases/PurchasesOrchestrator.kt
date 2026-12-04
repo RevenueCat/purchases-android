@@ -549,9 +549,10 @@ internal class PurchasesOrchestrator(
     suspend fun resolveCheckpoint(
         checkpointIdentifier: String,
         customVariables: Map<String, RulesDimensionValue>,
+        traceId: String,
     ): CheckpointResolution {
         val identifier = checkpointIdentifier.lowercase()
-        val resolution = checkpointWorkflowResolver.resolve(identifier, customVariables)
+        val resolution = checkpointWorkflowResolver.resolve(identifier, customVariables, traceId)
         track(resolution.toCheckpointEvent(identifier = identifier, timestamp = dateProvider.now))
         return resolution
     }

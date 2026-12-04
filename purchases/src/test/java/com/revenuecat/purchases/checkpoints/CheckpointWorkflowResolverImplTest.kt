@@ -133,7 +133,7 @@ class CheckpointWorkflowResolverImplTest {
     @Test
     fun `simulated error checkpoint throws ConfigurationError`() = runTest {
         val errorCode = try {
-            resolver.resolve("f0rc3_3rr0r", emptyMap())
+            resolver.resolve("f0rc3_3rr0r", emptyMap(), traceId = "invocation-trace")
             null
         } catch (e: PurchasesException) {
             e.code
@@ -191,6 +191,7 @@ class CheckpointWorkflowResolverImplTest {
     fun `checkpoint resolves MatchedWorkflow with the workflow and the fetched offerings`() = runTest {
         val resolution = resolve() as CheckpointResolution.MatchedWorkflow
 
+        assertThat(resolution.traceId).isEqualTo("invocation-trace")
         assertThat(resolution.workflow).isEqualTo(mockWorkflow)
         assertThat(resolution.uiConfig).isEqualTo(mockUiConfig)
         assertThat(resolution.offerings.all.keys).containsExactlyElementsOf(mockOfferings.all.keys)
@@ -618,7 +619,11 @@ class CheckpointWorkflowResolverImplTest {
         configureAudiences(Audience("aud_wf1234", """{"==": [{"var": "custom.source"}, "settings"]}"""))
 
         val resolution =
-            resolver.resolve(checkpointId, mapOf("source" to RulesDimensionValue.StringValue("settings")))
+            resolver.resolve(
+                checkpointId,
+                mapOf("source" to RulesDimensionValue.StringValue("settings")),
+                traceId = "invocation-trace",
+            )
 
         assertThat(resolution).isInstanceOf(CheckpointResolution.MatchedWorkflow::class.java)
     }
@@ -629,7 +634,11 @@ class CheckpointWorkflowResolverImplTest {
 
         assertThat(
             noActionReason(
-                resolver.resolve(checkpointId, mapOf("source" to RulesDimensionValue.StringValue("onboarding"))),
+                resolver.resolve(
+                    checkpointId,
+                    mapOf("source" to RulesDimensionValue.StringValue("onboarding")),
+                    traceId = "invocation-trace",
+                ),
             ),
         )
             .isEqualTo(CheckpointResolution.NoAction.Reason.NO_MATCH)
@@ -639,7 +648,7 @@ class CheckpointWorkflowResolverImplTest {
     fun `a custom variable the audience requires but the app omitted resolves NoAction with NO_MATCH`() = runTest {
         configureAudiences(Audience("aud_wf1234", """{"==": [{"var": "custom.source"}, "settings"]}"""))
 
-        assertThat(noActionReason(resolver.resolve(checkpointId, emptyMap())))
+        assertThat(noActionReason(resolver.resolve(checkpointId, emptyMap(), traceId = "invocation-trace")))
             .isEqualTo(CheckpointResolution.NoAction.Reason.NO_MATCH)
     }
 
@@ -649,7 +658,7 @@ class CheckpointWorkflowResolverImplTest {
         // becomes a match, admitting exactly the customers the audience was written to exclude.
         configureAudiences(Audience("aud_wf1234", """{"!": [{"==": [{"var": "custom.source"}, "settings"]}]}"""))
 
-        val resolution = resolver.resolve(checkpointId, emptyMap())
+        val resolution = resolver.resolve(checkpointId, emptyMap(), traceId = "invocation-trace")
 
         assertThat(resolution).isNotInstanceOf(CheckpointResolution.MatchedWorkflow::class.java)
         assertThat(noActionReason(resolution)).isEqualTo(CheckpointResolution.NoAction.Reason.NO_MATCH)
@@ -762,6 +771,7 @@ class CheckpointWorkflowResolverImplTest {
         val resolution = resolve() as CheckpointResolution.MatchedOffering
 
         assertThat(offeringsFetched).isEqualTo(2)
+        assertThat(resolution.traceId).isEqualTo("invocation-trace")
         assertThat(trackedEvents.map { it::class }).containsExactly(
             WorkflowEvent.StepStarted::class,
             WorkflowEvent.StepCompleted::class,
@@ -1259,7 +1269,8 @@ class CheckpointWorkflowResolverImplTest {
         getOfferings = { mockOfferings },
     )
 
-    private suspend fun resolve(): CheckpointResolution = resolver.resolve(checkpointId, emptyMap())
+    private suspend fun resolve(): CheckpointResolution =
+        resolver.resolve(checkpointId, emptyMap(), traceId = "invocation-trace")
 
     private fun noActionReason(resolution: CheckpointResolution): CheckpointResolution.NoAction.Reason =
         (resolution as CheckpointResolution.NoAction).reason

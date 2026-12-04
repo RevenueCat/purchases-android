@@ -70,6 +70,7 @@ internal class CheckpointWorkflowResolverImpl(
     override suspend fun resolve(
         identifier: String,
         customVariables: Map<String, RulesDimensionValue>,
+        traceId: String,
     ): CheckpointResolution {
         if (identifier == SIMULATED_ERROR_CHECKPOINT_ID) {
             val error = PurchasesError(
@@ -79,12 +80,13 @@ internal class CheckpointWorkflowResolverImpl(
             errorLog(error)
             throw PurchasesException(error)
         }
-        // One id per hit, shared by every event it produces, so a retried attempt keeps it.
-        val traceId = UUID.randomUUID().toString()
         attemptResolve(identifier, customVariables, traceId)?.let { return it }
         verboseLog { "Remote config changed while resolving checkpoint '$identifier'; resolving it again." }
         return attemptResolve(identifier, customVariables, traceId)
-            ?: configurationUnavailable("Remote config kept changing while resolving checkpoint '$identifier'.")
+            ?: configurationUnavailable(
+                "Remote config kept changing while resolving checkpoint '$identifier'.",
+                traceId,
+            )
     }
 
     /**
@@ -100,9 +102,9 @@ internal class CheckpointWorkflowResolverImpl(
     ): CheckpointResolution? {
         val rulesResolution = when (val resolution = checkpointsConfigProvider.resolveCheckpoint(identifier)) {
             is CheckpointRulesResolution.Found -> resolution
-            CheckpointRulesResolution.NotConfigured -> return unknownCheckpoint(identifier)
+            CheckpointRulesResolution.NotConfigured -> return unknownCheckpoint(identifier, traceId)
             CheckpointRulesResolution.Unavailable ->
-                return configurationUnavailable("The rules for checkpoint '$identifier' could not be read.")
+                return configurationUnavailable("The rules for checkpoint '$identifier' could not be read.", traceId)
         }
         val matchResult = matchRule(
             audiencesConfigProvider,
@@ -120,9 +122,10 @@ internal class CheckpointWorkflowResolverImpl(
         val rule = matchResult.getOrElse { error ->
             return configurationUnavailable(
                 "The audiences for checkpoint '$identifier' could not be evaluated: ${error.message}",
+                traceId,
             )
         }
-        if (rule == null) return noMatch(identifier)
+        if (rule == null) return noMatch(identifier, traceId)
         val uiConfig = try {
             uiConfigProvider.getUiConfig()
         } catch (e: CancellationException) {
@@ -130,7 +133,7 @@ internal class CheckpointWorkflowResolverImpl(
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             errorLog(e) { "UI config could not be fetched for checkpoint '$identifier'." }
             null
-        } ?: return configurationUnavailable("UI config is unavailable for checkpoint '$identifier'.")
+        } ?: return configurationUnavailable("UI config is unavailable for checkpoint '$identifier'.", traceId)
         // Held back until the result is known to be current, so a stale attempt that gets retried emits nothing.
         val pendingEvents = mutableListOf<FeatureEvent>()
         return resolveRule(identifier, workflowManager, rule, uiConfig, traceId, pendingEvents)
@@ -373,19 +376,19 @@ internal class CheckpointWorkflowResolverImpl(
         return CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE, traceId)
     }
 
-    private fun configurationUnavailable(message: String): CheckpointResolution.NoAction {
+    private fun configurationUnavailable(message: String, traceId: String): CheckpointResolution.NoAction {
         errorLog { message }
-        return CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+        return CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE, traceId)
     }
 
-    private fun unknownCheckpoint(identifier: String): CheckpointResolution.NoAction {
+    private fun unknownCheckpoint(identifier: String, traceId: String): CheckpointResolution.NoAction {
         infoLog { "Checkpoint '$identifier' is not configured in the dashboard." }
-        return CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.UNKNOWN_CHECKPOINT)
+        return CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.UNKNOWN_CHECKPOINT, traceId)
     }
 
-    private fun noMatch(identifier: String): CheckpointResolution.NoAction {
+    private fun noMatch(identifier: String, traceId: String): CheckpointResolution.NoAction {
         debugLog { "No rule for checkpoint '$identifier' matched." }
-        return CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.NO_MATCH)
+        return CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.NO_MATCH, traceId)
     }
 
     private class AudienceUnavailableException(identifier: String) :

@@ -48,6 +48,7 @@ class PresentationSlotTest {
 
     private fun pendingCall(callId: String) = PresentationSlot.PendingCall(
         callId = callId,
+        traceId = "trace-id",
         presentation = null,
         activeEntitlementsBefore = null,
         presentedEntitlements = { emptySet() },

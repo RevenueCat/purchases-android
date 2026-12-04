@@ -11,8 +11,10 @@ import kotlinx.coroutines.CompletableDeferred
  */
 internal class PresentationSlot {
 
+    @Suppress("LongParameterList")
     class PendingCall(
         val callId: String,
+        val traceId: String,
         // Null for a call whose flow a PaywallPresenter shows: that UI, and what happens in it, is the
         // presenter's, and the manager only learns how it ended.
         val presentation: CheckpointPresentation?,

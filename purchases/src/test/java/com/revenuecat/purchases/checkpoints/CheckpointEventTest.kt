@@ -92,8 +92,9 @@ class CheckpointEventTest {
         )
 
         expectedResults.forEach { (reason, expectedResult) ->
-            val event = CheckpointResolution.NoAction(reason).toEvent()
+            val event = CheckpointResolution.NoAction(reason, traceId = "invocation-trace").toEvent()
 
+            assertThat(event.traceId).isEqualTo("invocation-trace")
             assertThat(event.result).isEqualTo(expectedResult)
             assertThat(event.checkpointType).isEqualTo(CheckpointType.CUSTOM)
             assertThat(event.workflowId).isNull()
@@ -110,19 +111,6 @@ class CheckpointEventTest {
     @Test
     fun `a matched offering reports the trace id its purchases use`() {
         assertThat(matchedOffering(checkpointRuleId = null).toEvent().traceId).isEqualTo("trace_default")
-    }
-
-    @Test
-    fun `every no-action result reports its own trace id`() {
-        val resolutions = CheckpointResolution.NoAction.Reason.values().map { CheckpointResolution.NoAction(it) }
-
-        resolutions.forEach { resolution ->
-            val first = resolution.toEvent().traceId
-            val second = resolution.toEvent().traceId
-
-            assertThat(first).isNotNull
-            assertThat(first).isNotEqualTo(second)
-        }
     }
 
     private fun CheckpointResolution.toEvent(): CheckpointEvent =

@@ -11,7 +11,7 @@ import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
-import com.revenuecat.purchases.checkpoints.CheckpointResolution
+import com.revenuecat.purchases.checkpoints.CheckpointResolution.NoAction
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
@@ -95,8 +95,8 @@ class CheckpointsManagerFactoryTest {
                 }.also { defaultErrorPresenters += it }
             },
         )
-        coEvery { mockPurchases.internalResolveCp(any(), any()) } returns
-            CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } returns
+            NoAction(NoAction.Reason.CONFIGURATION_UNAVAILABLE, traceId = "trace-id")
     }
 
     @After

@@ -1927,7 +1927,7 @@ class PaywallViewModelWorkflowTest {
             every { getCustomerInfo(any(), any()) } answers {
                 secondArg<ReceiveCustomerInfoCallback>().onReceived(customer)
             }
-            coEvery { internalResolveCp(any(), any()) } returns CheckpointResolution.MatchedWorkflow(
+            coEvery { internalResolveCp(any(), any(), any()) } returns CheckpointResolution.MatchedWorkflow(
                 branchedWorkflow, uiConfig, testOfferings, checkpointRuleId = null,
                 traceId = "trace-id", workflowBlobRef = null,
             )
