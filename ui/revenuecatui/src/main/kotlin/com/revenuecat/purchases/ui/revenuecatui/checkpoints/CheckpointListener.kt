@@ -42,13 +42,16 @@ internal object CheckpointListenerEvent {
     class FlowEvent(
         val checkpoint: CheckpointContext,
         val type: EventType,
-        val timestamp: Date,
+        private val timestampMillis: Long,
         val flowIdentifier: String?,
         val stepIdentifier: String?,
         val stepType: String?,
         private val source: PaywallFlowEvent,
         val scope: Scope?,
     ) {
+        val timestamp: Date
+            get() = Date(timestampMillis)
+
         fun <T : Any> getProperty(key: PaywallFlowEvent.Key<T>): T? =
             if (key == PaywallFlowEvent.Keys.TRACE_ID) null else source.getProperty(key)
 

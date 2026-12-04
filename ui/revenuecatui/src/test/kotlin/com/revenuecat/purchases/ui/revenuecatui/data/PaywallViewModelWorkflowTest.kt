@@ -14,6 +14,8 @@ import com.revenuecat.purchases.checkpoints.CheckpointResolution
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointsManager
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointResult
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListener
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListenerEvent
 import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.EntitlementInfo
@@ -1906,6 +1908,62 @@ class PaywallViewModelWorkflowTest {
         runGateRead()
 
         assertThat(results).hasSize(1)
+    }
+
+    @Test
+    fun `closing checkpoint workflow emits flow close before completion and passed`() {
+        val customer = gatedCustomerInfo()
+        every { customer.getPurchaseDateForProductId(any()) } returns null
+        val corePurchases = mockk<Purchases> {
+            every { currentActivity } returns mockk(relaxed = true)
+            every { getCustomerInfo(any(), any()) } answers {
+                secondArg<ReceiveCustomerInfoCallback>().onReceived(customer)
+            }
+            coEvery { internalResolveCp(any(), any(), any()) } answers {
+                CheckpointResolution.MatchedWorkflow(
+                    workflow, uiConfig, testOfferings, checkpointRuleId = null,
+                    traceId = thirdArg(), workflowBlobRef = null,
+                )
+            }
+        }
+        lateinit var callId: String
+        val manager = CheckpointsManager(presenterFactory = { id, _, _ ->
+            callId = id
+            mockk(relaxed = true)
+        })
+        val events = mutableListOf<String>()
+        val listener = object : CheckpointListener {
+            override fun onFlowEvent(context: CheckpointListenerEvent.FlowEvent) {
+                events.add(context.type.value)
+            }
+
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {
+                events.add("completed")
+            }
+        }
+        manager.checkpoint(corePurchases, "test_checkpoint", null, listener, { events.add("passed") }) {
+            events.add("end")
+        }
+        runGateRead()
+        val options = manager.paywallOptions(callId) { navigatedBack ->
+            manager.onPresentationFinished(callId, navigatedBack)
+        }!!
+        val vm = PaywallViewModelImpl(
+            resourceProvider = MockResourceProvider(),
+            purchases = purchases,
+            options = options,
+            colorScheme = TestData.Constants.currentColorScheme,
+            isDarkMode = false,
+            shouldDisplayBlock = null,
+            backgroundDispatcher = testDispatcher,
+        )
+        runGateRead()
+        events.clear()
+
+        vm.closePaywall(result = null)
+        runGateRead()
+
+        assertThat(events).containsExactly("flow_step_completed", "flow_close", "completed", "passed", "end")
     }
 
     private fun startBranchedCheckpoint(

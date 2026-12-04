@@ -12,6 +12,7 @@ import com.revenuecat.purchases.checkpoints.CheckpointResolution
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.models.StoreTransaction
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
+import com.revenuecat.purchases.ui.revenuecatui.FlowEvent
 import com.revenuecat.purchases.ui.revenuecatui.PaywallDismissReason
 import com.revenuecat.purchases.ui.revenuecatui.PaywallErrorPresenter
 import com.revenuecat.purchases.ui.revenuecatui.PaywallListener
@@ -43,6 +44,7 @@ internal class CheckpointPresentation(
     val checkpointIdentifier: String,
     val customVariables: Map<String, CustomVariableValue>,
     val errorPresenter: PaywallErrorPresenter?,
+    val invocation: CheckpointsManager.Invocation?,
 )
 
 /**
@@ -314,6 +316,7 @@ internal class CheckpointsManager(
                     errorPresenter(),
                     presentationMode,
                     customerInfoBefore,
+                    invocation,
                 )
                 is CheckpointResolution.MatchedAd -> presentAd(
                     AdPresenter.Params(
@@ -491,6 +494,31 @@ internal class CheckpointsManager(
         }
 
     private inner class OutcomeListener(private val callId: String) : PaywallListener {
+        @Suppress("ReturnCount")
+        override fun onFlowEvent(event: FlowEvent) {
+            val invocation = slot.with(callId) { it.presentation?.invocation } ?: return
+            if (!invocation.active) return
+            val type = event.getProperty(FlowEvent.Keys.EVENT_TYPE) ?: return
+            if (type != FlowEvent.EventTypes.FLOW_STEP_STARTED &&
+                type != FlowEvent.EventTypes.FLOW_STEP_COMPLETED &&
+                type != FlowEvent.EventTypes.FLOW_CLOSE
+            ) {
+                return
+            }
+            val timestamp = event.getProperty(FlowEvent.Keys.TIMESTAMP) ?: return
+            val payload = CheckpointListenerEvent.FlowEvent(
+                checkpoint = invocation.context,
+                type = CheckpointListenerEvent.FlowEvent.EventType(type),
+                scope = CheckpointListenerEvent.FlowEvent.Scope.FLOW,
+                timestampMillis = timestamp,
+                flowIdentifier = event.getProperty(FlowEvent.Keys.FLOW_ID),
+                stepIdentifier = event.getProperty(FlowEvent.Keys.STEP_ID),
+                stepType = event.getProperty(FlowEvent.Keys.STEP_TYPE),
+                source = event,
+            )
+            dispatch(invocation.listener) { it.onFlowEvent(payload) }
+        }
+
         override fun onPurchaseCompleted(customerInfo: CustomerInfo, storeTransaction: StoreTransaction) {
             recordOutcome(callId, CheckpointFlowOutcome.Purchased(customerInfo, storeTransaction))
         }
@@ -812,6 +840,7 @@ internal class CheckpointsManager(
         errorPresenter: ErrorPresenter,
         presentationMode: FlowPresentationMode,
         customerInfoBefore: CustomerInfo,
+        invocation: Invocation?,
     ): CheckpointRun {
         val activity = purchases.currentActivity ?: presentationError(
             PurchasesErrorCode.ConfigurationError,
@@ -826,6 +855,7 @@ internal class CheckpointsManager(
                 checkpointIdentifier = identifier,
                 customVariables = customVariables,
                 errorPresenter = errorPresenter.forCheckpoint(identifier, customVariables),
+                invocation = invocation,
             ),
             activeEntitlementsBefore = customerInfoBefore.activeEntitlementIds,
             presentedEntitlements = {

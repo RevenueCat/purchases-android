@@ -27,6 +27,7 @@ import com.revenuecat.purchases.common.workflows.PublishedWorkflow
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.models.StoreTransaction
 import com.revenuecat.purchases.ui.revenuecatui.PaywallDismissReason
+import com.revenuecat.purchases.ui.revenuecatui.FlowEvent
 import com.revenuecat.purchases.ui.revenuecatui.PaywallOptions
 import com.revenuecat.purchases.ui.revenuecatui.R
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
@@ -107,6 +108,108 @@ class CheckpointWorkflowPresenterTest {
                 }
             },
         )
+    }
+
+    @Test
+    fun `checkpoint forwards workflow events in order before completion and end`() {
+        every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHE_ONLY, any()) } answers {
+            secondArg<ReceiveCustomerInfoCallback>()
+                .onReceived(mockk { every { entitlements.active } returns emptyMap() })
+        }
+        val traceId = slot<String>()
+        val resolution = CheckpointResolution.MatchedWorkflow(
+            mockk<PublishedWorkflow> { every { steps } returns emptyMap() },
+            mockk(),
+            mockk<Offerings> { every { all } returns emptyMap() },
+            checkpointRuleId = null,
+            traceId = "unused",
+            workflowBlobRef = null,
+        )
+        coEvery { mockPurchases.internalResolveCp(any(), any(), capture(traceId)) } answers {
+            resolution.copy(traceId = traceId.captured)
+        }
+        val events = mutableListOf<String>()
+        val contexts = mutableListOf<CheckpointContext>()
+        val listener = object : CheckpointListener {
+            override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) {
+                events.add("hit")
+                contexts.add(context.checkpoint)
+            }
+            override fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) {
+                events.add("resolved")
+                contexts.add(context.checkpoint)
+            }
+            override fun onFlowEvent(context: CheckpointListenerEvent.FlowEvent) {
+                events.add(context.type.value)
+                contexts.add(context.checkpoint)
+                assertThat(context.scope).isEqualTo(CheckpointListenerEvent.FlowEvent.Scope.FLOW)
+                assertThat(context.flowIdentifier).isEqualTo("flow")
+                assertThat(context.stepIdentifier).isEqualTo("step")
+                assertThat(context.getProperty(FlowEvent.Keys.FLOW_NAME)).isEqualTo("Flow name")
+                assertThat(context.getProperty(FlowEvent.Keys.TRACE_ID)).isNull()
+                assertThat(context.timestamp.time).isEqualTo(1234L)
+            }
+            override fun onCheckpointCompleted(context: CheckpointListenerEvent.CheckpointCompleted) {
+                events.add("completed")
+                contexts.add(context.checkpoint)
+            }
+        }
+
+        manager.checkpoint(mockPurchases, "test_checkpoint", null, listener, { events.add("passed") }) {
+            events.add("end")
+        }
+        val sourceListener = lastOptions!!.listener!!
+        listOf("flow_step_started", "flow_step_completed", "flow_close", "paywall_close").forEach { type ->
+            sourceListener.onFlowEvent(
+                FlowEvent(
+                    mapOf(
+                        "event_type" to type, "timestamp" to 1234L, "flow_id" to "flow",
+                        "step_id" to "step", "flow_name" to "Flow name", "trace_id" to traceId.captured,
+                    ),
+                ),
+            )
+        }
+        lastOptions!!.dismissRequest()
+
+        assertThat(events).containsExactly(
+            "hit", "resolved", "flow_step_started", "flow_step_completed", "flow_close",
+            "completed", "passed", "end",
+        )
+        assertThat(contexts).allSatisfy { context ->
+            assertThat(context).isSameAs(contexts.first())
+            assertThat(context.traceId).isEqualTo(traceId.captured)
+        }
+        sourceListener.onFlowEvent(FlowEvent(mapOf("event_type" to "flow_close", "timestamp" to 1234L)))
+        assertThat(events.last()).isEqualTo("end")
+    }
+
+    @Test
+    fun `one listener cannot mutate the timestamp observed by another`() {
+        every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHE_ONLY, any()) } answers {
+            secondArg<ReceiveCustomerInfoCallback>()
+                .onReceived(mockk { every { entitlements.active } returns emptyMap() })
+        }
+        val observed = mutableListOf<Pair<Long, Long?>>()
+        val first = object : CheckpointListener {
+            override fun onFlowEvent(context: CheckpointListenerEvent.FlowEvent) {
+                context.timestamp.time = 9999L
+            }
+        }
+        val second = object : CheckpointListener {
+            override fun onFlowEvent(context: CheckpointListenerEvent.FlowEvent) {
+                observed.add(context.timestamp.time to context.getProperty(FlowEvent.Keys.TIMESTAMP))
+            }
+        }
+        manager.addCheckpointListener(first)
+        manager.addCheckpointListener(second)
+        manager.checkpoint(mockPurchases, "test_checkpoint", null, null, {}) {}
+
+        lastOptions!!.listener!!.onFlowEvent(
+            FlowEvent(mapOf("event_type" to "flow_step_started", "timestamp" to 1234L)),
+        )
+
+        assertThat(observed).containsExactly(1234L to 1234L)
+        lastOptions!!.dismissRequest()
     }
 
     @Test
