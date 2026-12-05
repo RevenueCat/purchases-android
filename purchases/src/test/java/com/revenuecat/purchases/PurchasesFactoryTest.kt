@@ -7,13 +7,22 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.revenuecat.purchases.ads.events.types.AdDisplayedData
+import com.revenuecat.purchases.ads.events.types.AdFormat
+import com.revenuecat.purchases.ads.events.types.AdMediatorName
 import com.revenuecat.purchases.backup.RevenueCatBackupAgent
+import com.revenuecat.purchases.common.AppConfig
 import com.revenuecat.purchases.common.BillingAbstract
 import com.revenuecat.purchases.common.PlatformInfo
 import com.revenuecat.purchases.common.caching.DeviceCache
+import com.revenuecat.purchases.common.createResult
 import com.revenuecat.purchases.common.diagnostics.DiagnosticsFileHelper
+import com.revenuecat.purchases.common.networking.Endpoint
+import com.revenuecat.purchases.common.networking.HTTPResult
 import com.revenuecat.purchases.common.sdksettings.DiagnosticsSettings
 import com.revenuecat.purchases.common.sdksettings.SdkSettings
+import com.revenuecat.purchases.paywalls.events.PaywallEvent
+import com.revenuecat.purchases.paywalls.events.PaywallEventType
 import io.mockk.clearAllMocks
 import io.mockk.every
 import io.mockk.mockk
@@ -28,6 +37,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.net.URL
+import java.util.Date
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(AndroidJUnit4::class)
 class PurchasesFactoryTest {
@@ -46,6 +59,7 @@ class PurchasesFactoryTest {
         const val FILE_DELETION_TIMEOUT_MS = 1_000L
         const val FILE_DELETION_POLL_MS = 20L
         const val BACKGROUND_WRITE_TIMEOUT_MS = 5_000L
+        const val POST_TIMEOUT_MS = 10_000L
     }
 
     @Before
@@ -427,6 +441,34 @@ class PurchasesFactoryTest {
 
     // endregion
 
+    // region proxyURL
+
+    @Test
+    fun `with a proxy URL, paywall events, ad events and diagnostics are posted to the proxy`() {
+        val proxyURL = "https://proxy.example.com/"
+
+        val posted = postPaywallEventAdEventAndDiagnostics(URL(proxyURL))
+
+        assertThat(posted).isEqualTo(
+            PostedBaseURLs(paywallEvents = proxyURL, adEvents = proxyURL, diagnostics = proxyURL),
+        )
+    }
+
+    @Test
+    fun `without a proxy URL, paywall events, ad events and diagnostics are posted to their own hosts`() {
+        val posted = postPaywallEventAdEventAndDiagnostics(proxyURL = null)
+
+        assertThat(posted).isEqualTo(
+            PostedBaseURLs(
+                paywallEvents = AppConfig.paywallEventsURL.toString(),
+                adEvents = AppConfig.adEventsURL.toString(),
+                diagnostics = AppConfig.diagnosticsURL.toString(),
+            ),
+        )
+    }
+
+    // endregion
+
     @Test
     fun `creating purchases migrates the offerings response older versions stored in shared preferences`() {
         val legacyKey = "com.revenuecat.purchases.fakeApiKey.offeringsResponse"
@@ -463,7 +505,95 @@ class PurchasesFactoryTest {
         return !file.exists()
     }
 
-    private fun createPurchases(configure: PurchasesConfiguration.Builder.() -> Unit): Purchases {
+    private data class PostedBaseURLs(val paywallEvents: String, val adEvents: String, val diagnostics: String)
+
+    /**
+     * Posts a paywall event, an ad event and the diagnostics file, one after the other, and returns the base URL
+     * each was posted to. Every request gets a fake response, so nothing reaches the network.
+     */
+    @OptIn(InternalRevenueCatAPI::class)
+    private fun postPaywallEventAdEventAndDiagnostics(proxyURL: URL?): PostedBaseURLs {
+        val requests = CopyOnWriteArrayList<Pair<Endpoint, String>>()
+        val recordingStrategy = object : ForceServerErrorStrategy {
+            override fun shouldForceServerError(baseURL: URL, endpoint: Endpoint) = false
+
+            // Health checks and remote config blobs open their own connections, so fail them instead.
+            override fun shouldForceConnectionFailure(url: String) = true
+
+            override fun fakeResponseWithoutPerformingRequest(baseURL: URL, endpoint: Endpoint): HTTPResult {
+                requests.add(endpoint to baseURL.toString())
+                return HTTPResult.createResult()
+            }
+        }
+        // One stored entry, so the diagnostics sync has something to post.
+        createEmptyDiagnosticsFile().writeText("{\"name\":\"http_request_performed\"}\n")
+        val purchases = createPurchases(
+            proxyURL = proxyURL,
+            forceServerErrorStrategy = recordingStrategy,
+            // Shortens dispatcher delays, so the diagnostics post doesn't wait 5 to 10 seconds.
+            runningIntegrationTests = true,
+        ) { diagnosticsEnabled(true) }
+        try {
+            val orchestrator = purchases.purchasesOrchestrator
+
+            // Both event streams use Endpoint.PostEvents, so each is flushed on its own.
+            orchestrator.track(
+                PaywallEvent(
+                    creationData = PaywallEvent.CreationData(id = UUID.randomUUID(), date = Date()),
+                    data = PaywallEvent.Data(
+                        paywallIdentifier = "paywallID",
+                        presentedOfferingContext = PresentedOfferingContext("offeringID"),
+                        paywallRevision = 5,
+                        sessionIdentifier = UUID.randomUUID(),
+                        displayMode = "footer",
+                        localeIdentifier = "es_ES",
+                        darkMode = true,
+                    ),
+                    type = PaywallEventType.CLOSE,
+                ),
+            )
+            orchestrator.onAppBackgrounded()
+            val paywallEvents = awaitPost(requests, Endpoint.PostEvents, number = 1)
+
+            orchestrator.adTracker.trackAdDisplayed(
+                AdDisplayedData(
+                    networkName = "Google AdMob",
+                    mediatorName = AdMediatorName.AD_MOB,
+                    adFormat = AdFormat.BANNER,
+                    placement = "banner_home",
+                    adUnitId = "ca-app-pub-123456",
+                    impressionId = "impression-id",
+                ),
+            )
+            orchestrator.onAppBackgrounded()
+            val adEvents = awaitPost(requests, Endpoint.PostEvents, number = 2)
+
+            orchestrator.onSdkSettingsChanged(SdkSettings(diagnostics = DiagnosticsSettings(enabled = true)))
+            val diagnostics = awaitPost(requests, Endpoint.PostDiagnostics, number = 1)
+
+            return PostedBaseURLs(paywallEvents = paywallEvents, adEvents = adEvents, diagnostics = diagnostics)
+        } finally {
+            purchases.close()
+        }
+    }
+
+    /** Waits for the [number]th post to [endpoint], which runs on the SDK's events thread, and returns its base URL. */
+    private fun awaitPost(requests: List<Pair<Endpoint, String>>, endpoint: Endpoint, number: Int): String {
+        val deadline = System.currentTimeMillis() + POST_TIMEOUT_MS
+        while (requests.count { it.first == endpoint } < number && System.currentTimeMillis() < deadline) {
+            Thread.sleep(FILE_DELETION_POLL_MS)
+        }
+        val posts = requests.filter { it.first == endpoint }
+        assertThat(posts).describedAs("posts to ${endpoint.getPath()}").hasSizeGreaterThanOrEqualTo(number)
+        return posts[number - 1].second
+    }
+
+    private fun createPurchases(
+        proxyURL: URL? = null,
+        forceServerErrorStrategy: ForceServerErrorStrategy? = null,
+        runningIntegrationTests: Boolean = false,
+        configure: PurchasesConfiguration.Builder.() -> Unit,
+    ): Purchases {
         val application = spyk(ApplicationProvider.getApplicationContext<Application>())
         every { application.applicationContext } returns application
         every { application.checkCallingOrSelfPermission(Manifest.permission.INTERNET) } returns
@@ -476,8 +606,10 @@ class PurchasesFactoryTest {
         return purchasesFactory.createPurchases(
             configuration = configuration,
             platformInfo = PlatformInfo(flavor = "test", version = null),
-            proxyURL = null,
+            proxyURL = proxyURL,
             overrideBillingAbstract = mockk<BillingAbstract>(relaxed = true),
+            forceServerErrorStrategy = forceServerErrorStrategy,
+            runningIntegrationTests = runningIntegrationTests,
         )
     }
 

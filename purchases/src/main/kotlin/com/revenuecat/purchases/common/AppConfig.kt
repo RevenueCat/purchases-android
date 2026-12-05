@@ -58,6 +58,11 @@ internal class AppConfig(
     val baseURL: URL = proxyURL?.also {
         log(LogIntent.INFO) { ConfigureStrings.CONFIGURING_PURCHASES_PROXY_URL_SET }
     } ?: URL(baseUrlString)
+
+    // Like baseURL, these follow proxyURL when one is set.
+    val diagnosticsBaseURL: URL = proxyURL ?: diagnosticsURL
+    val paywallEventsBaseURL: URL = proxyURL ?: paywallEventsURL
+    val adEventsBaseURL: URL = proxyURL ?: adEventsURL
     val fallbackBaseURLs: List<URL> = if (proxyURL != null) {
         emptyList()
     } else {
