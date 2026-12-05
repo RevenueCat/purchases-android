@@ -125,6 +125,7 @@ class BackendTest {
         every { baseURL } returns mockBaseURL
         every { customEntitlementComputation } returns false
         every { fallbackBaseURLs } returns emptyList()
+        every { diagnosticsBaseURL } returns AppConfig.diagnosticsURL
         every { store } returns Store.PLAY_STORE
     }
     private val dispatcher = spyk(SyncDispatcher())
