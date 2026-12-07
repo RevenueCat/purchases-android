@@ -9,6 +9,7 @@ import com.revenuecat.purchases.MainActivity
 import com.revenuecat.purchases.ProductType
 import com.revenuecat.purchases.PurchaseParams
 import com.revenuecat.purchases.Purchases
+import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.common.localrules.CustomerInfoDimensionProvider.Companion.KEY_IS_SYNCED
 import com.revenuecat.purchases.common.localrules.RulesDimensionValue
@@ -259,157 +260,118 @@ abstract class BaseOfflineEntitlementsWithInitialRequestsAndNoInitialPurchasesTe
 
     @Test
     fun sendsOfflinePurchasesAfterForegroundingApp() {
-        val storeProduct = StoreProductFactory.createGoogleStoreProduct()
+        purchaseInOfflineEntitlementsMode()
 
-        ensureBlockFinishes { latch ->
-            forceServerErrorsStrategy = ForceServerErrorStrategy.failAll
+        forceServerErrorsStrategy = ForceServerErrorStrategy.doNotFail
+        mockActivePurchases(initialActivePurchases)
+        onActivityReady { Purchases.sharedInstance.onAppForegrounded() }
 
-            mockPurchaseResult()
-            mockBillingAbstract.mockQueryProductDetails(queryProductDetailsSubsReturn = listOf(storeProduct))
-            Purchases.sharedInstance.purchaseWith(
-                PurchaseParams.Builder(activity, storeProduct).build(),
-                onError = { error, _ ->
-                    fail("Expected success but got error: $error")
-                },
-                onSuccess = { _, customerInfo ->
-                    assertCustomerInfoHasExpectedPurchaseData(customerInfo)
-                    assertAcknowledgePurchaseDidNotHappen()
-                    assertThat(customerInfo.originalSource).isEqualTo(CustomerInfoOriginalSource.OFFLINE_ENTITLEMENTS)
-                    assertThat(customerInfo.loadedFromCache).isFalse
-
-                    forceServerErrorsStrategy = ForceServerErrorStrategy.doNotFail
-                    mockActivePurchases(initialActivePurchases)
-
-                    Purchases.sharedInstance.onAppForegrounded()
-                    assertAcknowledgePurchaseDidHappen()
-
-                    latch.countDown()
-                },
-            )
-        }
+        assertAcknowledgePurchaseDidHappen()
     }
 
     @Test
     fun localRulesReportSyncedAndUnsyncedPurchases() {
-        val storeProduct = StoreProductFactory.createGoogleStoreProduct()
         val productId = Constants.productIdToPurchase
 
-        ensureBlockFinishes { latch ->
-            forceServerErrorsStrategy = ForceServerErrorStrategy.failAll
+        val offlineCustomerInfo = purchaseInOfflineEntitlementsMode()
+        assertThat(offlineCustomerInfo.unsyncedProductIdentifiers).containsExactly(productId)
+        assertThat(localRulesPurchases(offlineCustomerInfo)[productId]?.get(KEY_IS_SYNCED))
+            .isEqualTo(RulesDimensionValue.BoolValue(false))
 
-            mockPurchaseResult()
-            mockBillingAbstract.mockQueryProductDetails(queryProductDetailsSubsReturn = listOf(storeProduct))
-            Purchases.sharedInstance.purchaseWith(
-                PurchaseParams.Builder(activity, storeProduct).build(),
-                onError = { error, _ ->
-                    fail("Expected success but got error: $error")
-                },
-                onSuccess = { _, offlineCustomerInfo ->
-                    assertCustomerInfoHasExpectedPurchaseData(offlineCustomerInfo)
-                    assertAcknowledgePurchaseDidNotHappen()
-                    assertThat(offlineCustomerInfo.originalSource)
-                        .isEqualTo(CustomerInfoOriginalSource.OFFLINE_ENTITLEMENTS)
-                    assertThat(offlineCustomerInfo.loadedFromCache).isFalse
-                    assertThat(offlineCustomerInfo.unsyncedProductIdentifiers).containsExactly(productId)
-                    assertThat(localRulesPurchases(offlineCustomerInfo)[productId]?.get(KEY_IS_SYNCED))
-                        .isEqualTo(RulesDimensionValue.BoolValue(false))
+        forceServerErrorsStrategy = ForceServerErrorStrategy.doNotFail
+        val onlineCustomerInfo = restorePurchases()
 
-                    forceServerErrorsStrategy = ForceServerErrorStrategy.doNotFail
-
-                    Purchases.sharedInstance.restorePurchasesWith(
-                        onError = {
-                            fail("Expected success but got error: $it")
-                        },
-                        onSuccess = { onlineCustomerInfo ->
-                            assertAcknowledgePurchaseDidHappen()
-                            assertThat(onlineCustomerInfo.originalSource).isEqualTo(expectedCustomerInfoOriginalSource)
-                            assertThat(onlineCustomerInfo.loadedFromCache).isFalse
-                            assertThat(onlineCustomerInfo.unsyncedProductIdentifiers).isEmpty()
-                            if (entitlementsToVerify.isNotEmpty()) {
-                                val onlinePurchases = localRulesPurchases(onlineCustomerInfo).values
-                                assertThat(onlinePurchases).isNotEmpty
-                                assertThat(onlinePurchases.map { it[KEY_IS_SYNCED] })
-                                    .containsOnly(RulesDimensionValue.BoolValue(true))
-                            }
-                            latch.countDown()
-                        },
-                    )
-                },
-            )
+        assertAcknowledgePurchaseDidHappen()
+        assertThat(onlineCustomerInfo.originalSource).isEqualTo(expectedCustomerInfoOriginalSource)
+        assertThat(onlineCustomerInfo.loadedFromCache).isFalse
+        assertThat(onlineCustomerInfo.unsyncedProductIdentifiers).isEmpty()
+        if (entitlementsToVerify.isNotEmpty()) {
+            val onlinePurchases = localRulesPurchases(onlineCustomerInfo).values
+            assertThat(onlinePurchases).isNotEmpty
+            assertThat(onlinePurchases.map { it[KEY_IS_SYNCED] })
+                .containsOnly(RulesDimensionValue.BoolValue(true))
         }
     }
 
     @Test
     fun sendsOfflinePurchasesAfterRestartingApp() {
-        val storeProduct = StoreProductFactory.createGoogleStoreProduct()
+        purchaseInOfflineEntitlementsMode()
 
-        ensureBlockFinishes { latch ->
-            forceServerErrorsStrategy = ForceServerErrorStrategy.failAll
-
-            mockPurchaseResult()
-            mockBillingAbstract.mockQueryProductDetails(queryProductDetailsSubsReturn = listOf(storeProduct))
-            Purchases.sharedInstance.purchaseWith(
-                PurchaseParams.Builder(activity, storeProduct).build(),
-                onError = { error, _ ->
-                    fail("Expected success but got error: $error")
-                },
-                onSuccess = { _, customerInfo ->
-                    assertCustomerInfoHasExpectedPurchaseData(customerInfo)
-                    assertAcknowledgePurchaseDidNotHappen()
-                    assertThat(customerInfo.originalSource).isEqualTo(CustomerInfoOriginalSource.OFFLINE_ENTITLEMENTS)
-                    assertThat(customerInfo.loadedFromCache).isFalse
-
-                    Purchases.resetSingleton()
-                    mockActivePurchases(initialActivePurchases)
-                    Purchases.configureSdk(activity, testUserId, mockBillingAbstract, forceServerErrorStrategy = null)
-
-                    assertAcknowledgePurchaseDidHappen()
-
-                    latch.countDown()
-                },
-            )
+        onActivityReady {
+            Purchases.resetSingleton()
+            mockActivePurchases(initialActivePurchases)
+            Purchases.configureSdk(it, testUserId, mockBillingAbstract, forceServerErrorStrategy = null)
         }
+
+        assertAcknowledgePurchaseDidHappen()
     }
 
     @Test
     fun recoversFromOfflineEntitlementsModeIfRestoreSucceeds() {
+        purchaseInOfflineEntitlementsMode()
+
+        forceServerErrorsStrategy = ForceServerErrorStrategy.doNotFail
+        val customerInfo = restorePurchases()
+
+        assertThat(customerInfo.entitlements.active.keys).containsExactlyInAnyOrderElementsOf(entitlementsToVerify)
+        assertAcknowledgePurchaseDidHappen()
+        assertThat(customerInfo.originalSource).isEqualTo(expectedCustomerInfoOriginalSource)
+        assertThat(customerInfo.loadedFromCache).isFalse
+    }
+
+    // region helpers
+
+    // Callbacks run on the main thread: they only hand the result over, and all assertions run on the test
+    // thread, so a failure fails this test instead of crashing the instrumentation process.
+    private fun purchaseInOfflineEntitlementsMode(): CustomerInfo {
         val storeProduct = StoreProductFactory.createGoogleStoreProduct()
+        forceServerErrorsStrategy = ForceServerErrorStrategy.failAll
+        mockPurchaseResult()
+        mockBillingAbstract.mockQueryProductDetails(queryProductDetailsSubsReturn = listOf(storeProduct))
 
+        var receivedCustomerInfo: CustomerInfo? = null
+        var receivedError: PurchasesError? = null
         ensureBlockFinishes { latch ->
-            forceServerErrorsStrategy = ForceServerErrorStrategy.failAll
-
-            mockPurchaseResult()
-            mockBillingAbstract.mockQueryProductDetails(queryProductDetailsSubsReturn = listOf(storeProduct))
             Purchases.sharedInstance.purchaseWith(
                 PurchaseParams.Builder(activity, storeProduct).build(),
                 onError = { error, _ ->
-                    fail("Expected success but got error: $error")
+                    receivedError = error
+                    latch.countDown()
                 },
-                onSuccess = { _, customerInfo1 ->
-                    assertCustomerInfoHasExpectedPurchaseData(customerInfo1)
-                    assertAcknowledgePurchaseDidNotHappen()
-                    assertThat(customerInfo1.originalSource).isEqualTo(CustomerInfoOriginalSource.OFFLINE_ENTITLEMENTS)
-                    assertThat(customerInfo1.loadedFromCache).isFalse
-
-                    forceServerErrorsStrategy = ForceServerErrorStrategy.doNotFail
-
-                    Purchases.sharedInstance.restorePurchasesWith(
-                        onError = {
-                            fail("Expected success but got error: $it")
-                        },
-                        onSuccess = {
-                            assertThat(it.entitlements.active.keys).containsExactlyInAnyOrderElementsOf(
-                                entitlementsToVerify,
-                            )
-                            assertAcknowledgePurchaseDidHappen()
-                            assertThat(it.originalSource).isEqualTo(expectedCustomerInfoOriginalSource)
-                            assertThat(it.loadedFromCache).isFalse
-
-                            latch.countDown()
-                        },
-                    )
+                onSuccess = { _, customerInfo ->
+                    receivedCustomerInfo = customerInfo
+                    latch.countDown()
                 },
             )
         }
+        receivedError?.let { fail<Unit>("Expected success but got error: $it") }
+        val customerInfo = checkNotNull(receivedCustomerInfo)
+
+        assertCustomerInfoHasExpectedPurchaseData(customerInfo)
+        assertAcknowledgePurchaseDidNotHappen()
+        assertThat(customerInfo.originalSource).isEqualTo(CustomerInfoOriginalSource.OFFLINE_ENTITLEMENTS)
+        assertThat(customerInfo.loadedFromCache).isFalse
+        return customerInfo
     }
+
+    private fun restorePurchases(): CustomerInfo {
+        var receivedCustomerInfo: CustomerInfo? = null
+        var receivedError: PurchasesError? = null
+        ensureBlockFinishes { latch ->
+            Purchases.sharedInstance.restorePurchasesWith(
+                onError = {
+                    receivedError = it
+                    latch.countDown()
+                },
+                onSuccess = {
+                    receivedCustomerInfo = it
+                    latch.countDown()
+                },
+            )
+        }
+        receivedError?.let { fail<Unit>("Expected success but got error: $it") }
+        return checkNotNull(receivedCustomerInfo)
+    }
+
+    // endregion helpers
 }
