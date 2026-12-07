@@ -54,15 +54,21 @@ internal class IAMRefreshEndToEndTest : IAMEndToEndTest() {
     fun `a failed refresh reaches the delegate and fails the request`() {
         configure()
         foregroundAndBootstrap()
-        backend.expire(delegate.tokens.single()!!)
-        backend.respondOnce("/auth/token") { MockResponse().setResponseCode(SERVER_ERROR).setBody("{}") }
+        val expiredToken = delegate.tokens.single()!!
+        backend.expire(expiredToken)
+        // Every refresh fails: a request still running after the bootstrap may hit the expired token first.
+        backend.respondAlways("/auth/token") { MockResponse().setResponseCode(SERVER_ERROR).setBody("{}") }
 
         val result = awaitCustomerInfo { purchases.getCustomerInfo(CacheFetchPolicy.FETCH_CURRENT, it) }
         awaitQuiet()
 
-        // The request fails with its own 401; the delegate hears why the refresh failed.
+        // The request fails with its own 401; the delegate hears why each refresh failed.
         assertThat(result.purchasesError?.code).isEqualTo(PurchasesErrorCode.InvalidCredentialsError)
-        assertThat(delegate.errors.map { it.code }).containsExactly(PurchasesErrorCode.UnknownBackendError)
+        assertThat(backend.requests("/v1/customer").last().bearerToken).isEqualTo(expiredToken)
+        assertThat(backend.requests("/auth/token")).isNotEmpty()
+        assertThat(delegate.errors.map { it.code })
+            .hasSameSizeAs(backend.requests("/auth/token"))
+            .containsOnly(PurchasesErrorCode.UnknownBackendError)
     }
 
     @Test

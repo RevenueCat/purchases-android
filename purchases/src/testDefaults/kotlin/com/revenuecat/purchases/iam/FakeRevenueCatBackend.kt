@@ -40,6 +40,7 @@ internal class FakeRevenueCatBackend : Dispatcher() {
     private val refreshOwners = ConcurrentHashMap<String, String>()
     private val rejectedAccessTokens = ConcurrentHashMap.newKeySet<String>()
     private val oneOffResponses = ConcurrentHashMap<String, MutableList<() -> MockResponse>>()
+    private val overriddenResponses = ConcurrentHashMap<String, () -> MockResponse>()
     private val holds = ConcurrentHashMap<String, CountDownLatch>()
     private val delays = ConcurrentHashMap<String, Long>()
     private val subscriptions = ConcurrentHashMap<String, MutableSet<String>>()
@@ -67,6 +68,11 @@ internal class FakeRevenueCatBackend : Dispatcher() {
     /** The next request to [path] gets [response] instead of the default one. */
     fun respondOnce(path: String, response: () -> MockResponse) {
         oneOffResponses.getOrPut(path) { CopyOnWriteArrayList() }.add(response)
+    }
+
+    /** Every request to [path] gets [response] instead of the default one, after any [respondOnce] ones. */
+    fun respondAlways(path: String, response: () -> MockResponse) {
+        overriddenResponses[path] = response
     }
 
     /** Requests to [path] block until [release] is called, so a test can act while they're in flight. */
@@ -110,6 +116,7 @@ internal class FakeRevenueCatBackend : Dispatcher() {
         try {
             holds[path]?.await(HOLD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             oneOffResponses[path]?.let { queue -> if (queue.isNotEmpty()) return queue.removeAt(0)() }
+            overriddenResponses[path]?.let { return it() }
             val response = route(recordedRequest)
             delays.remove(path)?.let { response.setBodyDelay(it, TimeUnit.MILLISECONDS) }
             return response
