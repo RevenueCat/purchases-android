@@ -114,7 +114,7 @@ class CheckpointEventTest {
     }
 
     private fun CheckpointResolution.toEvent(): CheckpointEvent =
-        toCheckpointEvent(identifier = identifier, timestamp = timestamp)
+        toCheckpointEvent(identifier, timestamp, CheckpointType.CUSTOM)
 
     private fun matchedWorkflow(checkpointRuleId: String?) = CheckpointResolution.MatchedWorkflow(
         workflow = workflow("wf1234"),

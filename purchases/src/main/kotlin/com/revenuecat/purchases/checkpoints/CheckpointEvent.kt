@@ -33,12 +33,10 @@ internal enum class CheckpointHitResult {
 
 /**
  * Whether a checkpoint is one RevenueCat defines or one the app declares.
- *
- * Every checkpoint is [CUSTOM] today. [STANDARD] is declared so the backend vocabulary and this one stay in
- * step, and so producing it later is a one-line change rather than a new type.
  */
+@InternalRevenueCatAPI
 @Serializable
-internal enum class CheckpointType {
+public enum class CheckpointType {
     @SerialName("standard")
     STANDARD,
 
@@ -68,11 +66,15 @@ internal data class CheckpointEvent(
  */
 @JvmSynthetic
 @OptIn(InternalRevenueCatAPI::class)
-internal fun CheckpointResolution.toCheckpointEvent(identifier: String, timestamp: Date): CheckpointEvent =
+internal fun CheckpointResolution.toCheckpointEvent(
+    identifier: String,
+    timestamp: Date,
+    checkpointType: CheckpointType,
+): CheckpointEvent =
     when (this) {
         is CheckpointResolution.MatchedWorkflow -> CheckpointEvent(
             identifier = identifier,
-            checkpointType = CheckpointType.CUSTOM,
+            checkpointType = checkpointType,
             result = CheckpointHitResult.PRESENT_UI,
             workflowId = workflow.id,
             checkpointRuleId = checkpointRuleId,
@@ -81,7 +83,7 @@ internal fun CheckpointResolution.toCheckpointEvent(identifier: String, timestam
         )
         is CheckpointResolution.MatchedOffering -> CheckpointEvent(
             identifier = identifier,
-            checkpointType = CheckpointType.CUSTOM,
+            checkpointType = checkpointType,
             result = CheckpointHitResult.RETURN_DATA,
             offeringId = offering.identifier,
             checkpointRuleId = checkpointRuleId,
@@ -91,7 +93,7 @@ internal fun CheckpointResolution.toCheckpointEvent(identifier: String, timestam
         // An ad is handed to the app's registered presenter rather than presented by RevenueCat UI.
         is CheckpointResolution.MatchedAd -> CheckpointEvent(
             identifier = identifier,
-            checkpointType = CheckpointType.CUSTOM,
+            checkpointType = checkpointType,
             result = CheckpointHitResult.RETURN_DATA,
             checkpointRuleId = checkpointRuleId,
             traceId = traceId,
@@ -101,7 +103,7 @@ internal fun CheckpointResolution.toCheckpointEvent(identifier: String, timestam
         // rather than about the rule that matched.
         is CheckpointResolution.NoAction -> CheckpointEvent(
             identifier = identifier,
-            checkpointType = CheckpointType.CUSTOM,
+            checkpointType = checkpointType,
             result = reason.toCheckpointHitResult(),
             traceId = traceId,
             timestamp = timestamp,

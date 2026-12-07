@@ -273,7 +273,7 @@ internal class CheckpointsManager(
         suspend fun presentFailure(error: PurchasesError, presenter: ErrorPresenter = errorPresenter()): CheckpointRun =
             presentFailure(presenter, checkpointId, customVariables, error, traceId)
         val resolution = try {
-            purchases.internalResolveCp(
+            purchases.internalResolveCheckpoint(
                 checkpointId,
                 customVariables.mapValues { (_, value) -> value.asRulesDimensionValue },
                 traceId,

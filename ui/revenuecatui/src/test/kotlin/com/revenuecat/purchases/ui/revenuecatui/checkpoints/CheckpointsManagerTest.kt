@@ -158,7 +158,7 @@ class CheckpointsManagerTest {
             }
         }
         val targeting = slot<Map<String, RulesDimensionValue>>()
-        coEvery { mockPurchases.internalResolveCp(any(), capture(targeting), any()) } answers {
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), capture(targeting), any()) } answers {
             NoAction(NoAction.Reason.NO_MATCH, traceId = arg(2))
         }
 
@@ -189,7 +189,7 @@ class CheckpointsManagerTest {
         manager.addCheckpointListener(listener)
         manager.addCheckpointListener(listener)
         val resolverTraceId = slot<String>()
-        coEvery { mockPurchases.internalResolveCp(any(), any(), capture(resolverTraceId)) } answers {
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), capture(resolverTraceId)) } answers {
             NoAction(NoAction.Reason.NO_MATCH, traceId = arg(2))
         }
         manager.runCheckpoint(mockPurchases, "Test_Checkpoint", null, manager.Invocation(listener))
@@ -236,7 +236,7 @@ class CheckpointsManagerTest {
         }
         manager.addCheckpointListener(removing)
         manager.addCheckpointListener(removed)
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } answers {
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } answers {
             NoAction(NoAction.Reason.UNKNOWN_CHECKPOINT, traceId = arg(2))
         }
         manager.runCheckpoint(mockPurchases, "test", null)
@@ -252,7 +252,7 @@ class CheckpointsManagerTest {
                 events.add(context.outcome.value)
             }
         }
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } answers {
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } answers {
             NoAction(NoAction.Reason.NO_MATCH, traceId = arg(2))
         }
         customerInfoReadFailsWith(PurchasesError(PurchasesErrorCode.NetworkError, "failure"))
@@ -267,7 +267,7 @@ class CheckpointsManagerTest {
             override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) { events.add("hit") }
             override fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) { events.add("resolved") }
         }
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } answers {
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } answers {
             NoAction(NoAction.Reason.CONFIGURATION_UNAVAILABLE, traceId = arg(2))
         }
         manager.runCheckpoint(mockPurchases, "test", null, manager.Invocation(listener))
@@ -280,13 +280,13 @@ class CheckpointsManagerTest {
 
         checkpoint(identifier = "A-1_b")
 
-        coVerify(exactly = 1) { mockPurchases.internalResolveCp("a-1_b", emptyMap(), any()) }
+        coVerify(exactly = 1) { mockPurchases.internalResolveCheckpoint("a-1_b", emptyMap(), any()) }
     }
 
     @Test
     fun `separate invocations keep distinct traces through no-action and early failure`() = runTest(dispatcher) {
         val evaluationTraces = mutableListOf<String>()
-        coEvery { mockPurchases.internalResolveCp(any(), any(), capture(evaluationTraces)) } answers {
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), capture(evaluationTraces)) } answers {
             NoAction(NoAction.Reason.NO_MATCH, traceId = arg(2))
         }
 
@@ -330,7 +330,7 @@ class CheckpointsManagerTest {
                 CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN,
             ),
         )
-        coVerify(exactly = 0) { mockPurchases.internalResolveCp(any(), any(), any()) }
+        coVerify(exactly = 0) { mockPurchases.internalResolveCheckpoint(any(), any(), any()) }
         verify(exactly = 1) { Logger.e(message) }
     }
 
@@ -391,7 +391,7 @@ class CheckpointsManagerTest {
         val call = launch { runCheckpoint() }
 
         coVerifyOrder {
-            mockPurchases.internalResolveCp(any(), any(), any())
+            mockPurchases.internalResolveCheckpoint(any(), any(), any())
             mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED, any())
             mockPresenter.show(any())
         }
@@ -414,7 +414,7 @@ class CheckpointsManagerTest {
         assertThat(defaultPresentedErrors).containsExactly(
             ErrorPresenter.Params(error, checkpointId, emptyMap(), CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN),
         )
-        coVerify(exactly = 1) { mockPurchases.internalResolveCp(any(), any(), any()) }
+        coVerify(exactly = 1) { mockPurchases.internalResolveCheckpoint(any(), any(), any()) }
         verify(exactly = 1) { Logger.e(match { it.contains(error.toString()) }) }
     }
 
@@ -1105,7 +1105,7 @@ class CheckpointsManagerTest {
 
     @Test
     fun `offering checkpoint cannot present while a UI checkpoint is being presented`() = runTest(dispatcher) {
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } returnsMany listOf(
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } returnsMany listOf(
             CheckpointResolution.MatchedWorkflow(
                 workflow("default"),
                 mockk(),
@@ -1129,7 +1129,7 @@ class CheckpointsManagerTest {
     @Test
     fun `resolution failure is presented and does not pass`() = runTest(dispatcher) {
         val error = PurchasesError(PurchasesErrorCode.ConfigurationError, "Simulated.")
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } throws PurchasesException(error)
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } throws PurchasesException(error)
 
         checkpoint()
 
@@ -1187,7 +1187,7 @@ class CheckpointsManagerTest {
         )
 
         val customVariables = slot<Map<String, RulesDimensionValue>>()
-        coVerify { mockPurchases.internalResolveCp(checkpointId, capture(customVariables), any()) }
+        coVerify { mockPurchases.internalResolveCheckpoint(checkpointId, capture(customVariables), any()) }
         assertThat(customVariables.captured).isEqualTo(
             mapOf(
                 "goal" to RulesDimensionValue.StringValue("test"),
@@ -1892,7 +1892,7 @@ class CheckpointsManagerTest {
     @Test
     fun `an app-owned presentation claims the one-presentation slot`() = runTest(dispatcher) {
         manager.paywallPresenter = PaywallPresenter { _, _ -> }
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } returnsMany listOf(
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } returnsMany listOf(
             CheckpointResolution.MatchedOffering(offering(), checkpointRuleId = null, traceId = "trace_id"),
             CheckpointResolution.MatchedWorkflow(
                 workflow("default"),
@@ -2284,7 +2284,7 @@ class CheckpointsManagerTest {
 
     @Test
     fun `an ad step without a registered ad presenter does not claim the presentation slot`() = runTest(dispatcher) {
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } returns matchedAd()
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } returns matchedAd()
         runCheckpoint()
 
         resolvesToWorkflow()
@@ -2329,7 +2329,7 @@ class CheckpointsManagerTest {
         manager.adPresenter = AdPresenter { _, _ -> adPresented = true }
         resolvesToWorkflow()
         val workflowCall = launch { runCheckpoint() }
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } returns matchedAd()
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } returns matchedAd()
 
         val run = runCheckpoint()
 
@@ -2541,7 +2541,7 @@ class CheckpointsManagerTest {
 
     private fun resolvesTo(resolution: CheckpointResolution) {
         displayedOffering = resolution.presentedOfferings.firstOrNull()
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } returns resolution
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } returns resolution
     }
 
     private fun resolvesToWorkflow(vararg products: StoreProduct) {

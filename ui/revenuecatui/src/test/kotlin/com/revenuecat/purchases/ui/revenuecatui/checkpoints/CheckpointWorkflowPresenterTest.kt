@@ -90,7 +90,7 @@ class CheckpointWorkflowPresenterTest {
             every { currentActivity } answers { controller.get() }
             every { preferredUILocaleOverride } returns null
             every { internalProductEntitlementMapping() } returns null
-            coEvery { internalResolveCp(any(), any(), any()) } returns
+            coEvery { internalResolveCheckpoint(any(), any(), any()) } returns
                 CheckpointResolution.MatchedWorkflow(
                     mockk<PublishedWorkflow> { every { steps } returns emptyMap() },
                     mockk(),
@@ -131,7 +131,7 @@ class CheckpointWorkflowPresenterTest {
             traceId = "unused",
             workflowBlobRef = null,
         )
-        coEvery { mockPurchases.internalResolveCp(any(), any(), capture(traceId)) } answers {
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), capture(traceId)) } answers {
             resolution.copy(traceId = traceId.captured)
         }
         val events = mutableListOf<String>()
@@ -382,7 +382,7 @@ class CheckpointWorkflowPresenterTest {
             workflowBlobRef = null,
         )
         val traceId = slot<String>()
-        coEvery { mockPurchases.internalResolveCp(any(), any(), capture(traceId)) } answers {
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), capture(traceId)) } answers {
             resolution.copy(traceId = traceId.captured)
         }
 

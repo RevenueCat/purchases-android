@@ -13,6 +13,7 @@ import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.billingclient.api.Purchase
 import com.revenuecat.purchases.common.Constants
+import com.revenuecat.purchases.common.JsonProvider
 import com.revenuecat.purchases.common.Delay
 import com.revenuecat.purchases.common.currentLogHandler
 import com.revenuecat.purchases.common.CustomerInfoFactory
@@ -26,7 +27,9 @@ import com.revenuecat.purchases.checkpoints.CheckpointHitResult
 import com.revenuecat.purchases.checkpoints.CheckpointResolution
 import com.revenuecat.purchases.checkpoints.CheckpointType
 import com.revenuecat.purchases.common.checkpoints.CheckpointRulesResolution
+import com.revenuecat.purchases.common.events.EventsRequest
 import com.revenuecat.purchases.common.events.FeatureEvent
+import com.revenuecat.purchases.common.events.toBackendStoredEvent
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigFetchContext
 import com.revenuecat.purchases.common.sha1
 import com.revenuecat.purchases.customercenter.CustomerCenterConfigData
@@ -92,6 +95,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
 import java.util.Date
 import org.json.JSONObject
 import org.junit.Assert.fail
@@ -1632,7 +1636,7 @@ internal class PurchasesTest : BasePurchasesTest() {
             mockCheckpointsConfigProvider.resolveCheckpoint("onboarding_complete")
         } returns CheckpointRulesResolution.NotConfigured
 
-        val resolution = purchases.internalResolveCp("onboarding_complete", emptyMap(), traceId = "invocation-trace")
+        val resolution = purchases.internalResolveCheckpoint("onboarding_complete", emptyMap(), traceId = "invocation-trace")
 
         assertThat(resolution).isEqualTo(
             CheckpointResolution.NoAction(
@@ -1653,6 +1657,34 @@ internal class PurchasesTest : BasePurchasesTest() {
 
     @OptIn(InternalRevenueCatAPI::class)
     @Test
+    fun `resolving an unconfigured checkpoint with an explicit type tracks a standard hit`() = runTest {
+        val identifier = "standard_checkpoint"
+        val event = slot<CheckpointEvent>()
+        every { mockEventsManager.track(capture(event)) } just Runs
+        coEvery { mockCheckpointsConfigProvider.resolveCheckpoint(identifier) } returns
+            CheckpointRulesResolution.NotConfigured
+
+        val resolution = purchases.internalResolveCheckpoint(identifier, emptyMap(), "invocation-trace", CheckpointType.STANDARD)
+
+        assertThat(resolution).isEqualTo(
+            CheckpointResolution.NoAction(
+                CheckpointResolution.NoAction.Reason.UNKNOWN_CHECKPOINT,
+                traceId = "invocation-trace",
+            ),
+        )
+        assertThat(event.captured.identifier).isEqualTo(identifier)
+        assertThat(event.captured.checkpointType).isEqualTo(CheckpointType.STANDARD)
+        assertThat(event.captured.result).isEqualTo(CheckpointHitResult.UNKNOWN_CHECKPOINT)
+        val backendEvent = event.captured.toBackendStoredEvent(appUserId, "session").event
+        val request = JsonProvider.defaultJson.encodeToString(EventsRequest(listOf(backendEvent)))
+        assertThat(request)
+            .contains("\"type\":\"checkpoint_hit\"")
+            .contains("\"checkpoint_type\":\"standard\"")
+        verify(exactly = 1) { mockEventsManager.track(any<CheckpointEvent>()) }
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
     fun `resolving checkpoint looks up and tracks the lowercased identifier`() = runTest {
         val event = slot<CheckpointEvent>()
         every { mockEventsManager.track(capture(event)) } just Runs
@@ -1660,7 +1692,7 @@ internal class PurchasesTest : BasePurchasesTest() {
             mockCheckpointsConfigProvider.resolveCheckpoint("onboarding_complete")
         } returns CheckpointRulesResolution.NotConfigured
 
-        purchases.internalResolveCp("Onboarding_Complete", emptyMap(), traceId = "invocation-trace")
+        purchases.internalResolveCheckpoint("Onboarding_Complete", emptyMap(), traceId = "invocation-trace")
 
         coVerify(exactly = 1) { mockCheckpointsConfigProvider.resolveCheckpoint("onboarding_complete") }
         assertThat(event.captured.identifier).isEqualTo("onboarding_complete")
@@ -1677,7 +1709,7 @@ internal class PurchasesTest : BasePurchasesTest() {
             CheckpointRulesResolution.NotConfigured
         }
 
-        purchases.internalResolveCp("onboarding_complete", emptyMap(), traceId = "invocation-trace")
+        purchases.internalResolveCheckpoint("onboarding_complete", emptyMap(), traceId = "invocation-trace")
 
         verify(exactly = 1) { mockEventsManager.track(any<CheckpointEvent>()) }
     }
@@ -1689,7 +1721,7 @@ internal class PurchasesTest : BasePurchasesTest() {
 
         // "f0rc3_3rr0r" is the resolver's simulated-error hook, the only path that throws.
         assertThatThrownBy {
-            runBlocking { purchases.internalResolveCp("f0rc3_3rr0r", emptyMap(), traceId = "invocation-trace") }
+            runBlocking { purchases.internalResolveCheckpoint("f0rc3_3rr0r", emptyMap(), traceId = "invocation-trace") }
         }.isInstanceOf(PurchasesException::class.java)
 
         verify(exactly = 0) { mockEventsManager.track(any<CheckpointEvent>()) }

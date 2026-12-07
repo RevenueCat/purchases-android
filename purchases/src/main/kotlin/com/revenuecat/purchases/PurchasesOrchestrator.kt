@@ -23,6 +23,7 @@ import com.revenuecat.purchases.ads.ConfiguredAdRewardsProvider
 import com.revenuecat.purchases.ads.events.AdTracker
 import com.revenuecat.purchases.blockstore.BlockstoreHelper
 import com.revenuecat.purchases.checkpoints.CheckpointResolution
+import com.revenuecat.purchases.checkpoints.CheckpointType
 import com.revenuecat.purchases.checkpoints.CheckpointWorkflowResolver
 import com.revenuecat.purchases.checkpoints.CheckpointWorkflowResolverImpl
 import com.revenuecat.purchases.checkpoints.toCheckpointEvent
@@ -550,10 +551,17 @@ internal class PurchasesOrchestrator(
         checkpointIdentifier: String,
         customVariables: Map<String, RulesDimensionValue>,
         traceId: String,
+    ): CheckpointResolution = resolveCheckpoint(checkpointIdentifier, customVariables, traceId, CheckpointType.CUSTOM)
+
+    suspend fun resolveCheckpoint(
+        checkpointIdentifier: String,
+        customVariables: Map<String, RulesDimensionValue>,
+        traceId: String,
+        checkpointType: CheckpointType,
     ): CheckpointResolution {
         val identifier = checkpointIdentifier.lowercase()
         val resolution = checkpointWorkflowResolver.resolve(identifier, customVariables, traceId)
-        track(resolution.toCheckpointEvent(identifier = identifier, timestamp = dateProvider.now))
+        track(resolution.toCheckpointEvent(identifier, dateProvider.now, checkpointType))
         return resolution
     }
 

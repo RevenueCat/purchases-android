@@ -1921,7 +1921,7 @@ class PaywallViewModelWorkflowTest {
             every { getCustomerInfo(any(), any()) } answers {
                 secondArg<ReceiveCustomerInfoCallback>().onReceived(customer)
             }
-            coEvery { internalResolveCp(any(), any(), any()) } answers {
+            coEvery { internalResolveCheckpoint(any(), any(), any()) } answers {
                 CheckpointResolution.MatchedWorkflow(
                     workflow, uiConfig, testOfferings, checkpointRuleId = null,
                     traceId = thirdArg(), workflowBlobRef = null,
@@ -1987,7 +1987,7 @@ class PaywallViewModelWorkflowTest {
             every { getCustomerInfo(any(), any()) } answers {
                 secondArg<ReceiveCustomerInfoCallback>().onReceived(customer)
             }
-            coEvery { internalResolveCp(any(), any(), any()) } returns CheckpointResolution.MatchedWorkflow(
+            coEvery { internalResolveCheckpoint(any(), any(), any()) } returns CheckpointResolution.MatchedWorkflow(
                 branchedWorkflow, uiConfig, testOfferings, checkpointRuleId = null,
                 traceId = "trace-id", workflowBlobRef = null,
             )
@@ -4655,7 +4655,7 @@ class PaywallViewModelWorkflowTest {
             every { getCustomerInfo(any(), any()) } answers {
                 secondArg<ReceiveCustomerInfoCallback>().onReceived(customer)
             }
-            coEvery { internalResolveCp(any(), any(), any()) } answers {
+            coEvery { internalResolveCheckpoint(any(), any(), any()) } answers {
                 CheckpointResolution.MatchedWorkflow(flow, uiConfig, testOfferings, null, thirdArg(), null)
             }
         }

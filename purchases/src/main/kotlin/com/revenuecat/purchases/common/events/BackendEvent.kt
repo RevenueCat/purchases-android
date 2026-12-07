@@ -246,6 +246,7 @@ internal sealed class BackendEvent : Event {
      * @property checkpointRuleID The checkpoint rule that was served, when the checkpoint matched one.
      * @property traceID Shared with the events of the workflow run the checkpoint started, if any.
      */
+    @OptIn(InternalRevenueCatAPI::class)
     @Serializable
     @SerialName("checkpoint")
     data class Checkpoint(

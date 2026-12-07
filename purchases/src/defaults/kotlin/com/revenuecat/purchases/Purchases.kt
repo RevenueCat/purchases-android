@@ -24,6 +24,7 @@ import com.revenuecat.purchases.ads.rewardverification.RewardedAdTrackingMetadat
 import com.revenuecat.purchases.ads.rewardverification.VerifiedReward
 import com.revenuecat.purchases.ads.rewardverification.toResult
 import com.revenuecat.purchases.checkpoints.CheckpointResolution
+import com.revenuecat.purchases.checkpoints.CheckpointType
 import com.revenuecat.purchases.common.LogIntent
 import com.revenuecat.purchases.common.PlatformInfo
 import com.revenuecat.purchases.common.errorLog
@@ -244,11 +245,23 @@ public class Purchases internal constructor(
     @JvmSynthetic
     @Throws(PurchasesException::class)
     @InternalRevenueCatAPI
-    public suspend fun internalResolveCp(
+    public suspend fun internalResolveCheckpoint(
         checkpointIdentifier: String,
         customVariables: Map<String, RulesDimensionValue>,
         traceId: String,
     ): CheckpointResolution = purchasesOrchestrator.resolveCheckpoint(checkpointIdentifier, customVariables, traceId)
+
+    /** Resolves a checkpoint and records the explicit source type on its hit event. */
+    @JvmSynthetic
+    @Throws(PurchasesException::class)
+    @InternalRevenueCatAPI
+    public suspend fun internalResolveCheckpoint(
+        checkpointIdentifier: String,
+        customVariables: Map<String, RulesDimensionValue>,
+        traceId: String,
+        checkpointType: CheckpointType,
+    ): CheckpointResolution =
+        purchasesOrchestrator.resolveCheckpoint(checkpointIdentifier, customVariables, traceId, checkpointType)
 
     /**
      * The product-entitlement mapping cached by the SDK, or null when it has not been fetched yet: it is only

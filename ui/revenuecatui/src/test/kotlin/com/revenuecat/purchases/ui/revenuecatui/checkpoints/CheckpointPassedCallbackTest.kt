@@ -255,7 +255,7 @@ class CheckpointPassedCallbackTest {
         val job = SupervisorJob()
         val scopedManager = CheckpointsManager(scope = CoroutineScope(job + dispatcher))
         val waiting = CompletableDeferred<CheckpointResolution>()
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } coAnswers { waiting.await() }
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } coAnswers { waiting.await() }
         val order = mutableListOf<String>()
         val listener = object : CheckpointListener {
             override fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) { order += "hit" }
@@ -431,7 +431,7 @@ class CheckpointPassedCallbackTest {
     @Test
     fun `resolution exception is delivered once and invocation ends`() = runTest(dispatcher) {
         val exception = PurchasesException(PurchasesError(PurchasesErrorCode.ConfigurationError, "failure"))
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } throws exception
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } throws exception
         val order = mutableListOf<String>()
         val reportedErrors = mutableListOf<Throwable>()
         val listener = object : CheckpointListener {
@@ -481,7 +481,7 @@ class CheckpointPassedCallbackTest {
     @Test
     fun `a resolution that throws is presented and the callback is not invoked`() = runTest(dispatcher) {
         val error = PurchasesError(PurchasesErrorCode.ConfigurationError, "Simulated.")
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } throws PurchasesException(error)
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } throws PurchasesException(error)
         manager.errorPresenter = errorPresenter
 
         checkpoint()
@@ -502,7 +502,7 @@ class CheckpointPassedCallbackTest {
 
             assertThat(results).isEmpty()
             assertThat(errorPresenter.kinds).containsExactly(CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN)
-            coVerify(exactly = 0) { mockPurchases.internalResolveCp(any(), any(), any()) }
+            coVerify(exactly = 0) { mockPurchases.internalResolveCheckpoint(any(), any(), any()) }
         }
 
     @Test
@@ -546,7 +546,7 @@ class CheckpointPassedCallbackTest {
                     View(activity)
                 }
             }
-            coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } throws
+            coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } throws
                 PurchasesException(PurchasesError(PurchasesErrorCode.ConfigurationError, "Simulated."))
 
             checkpoint()
@@ -1145,7 +1145,7 @@ class CheckpointPassedCallbackTest {
 
     private fun resolvesTo(resolution: CheckpointResolution) {
         every { mockPresenter.displayedOffering } returns resolution.presentedOfferings.firstOrNull()
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } returns resolution
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } returns resolution
     }
 
     private fun resolvesToWorkflow(vararg products: StoreProduct) {

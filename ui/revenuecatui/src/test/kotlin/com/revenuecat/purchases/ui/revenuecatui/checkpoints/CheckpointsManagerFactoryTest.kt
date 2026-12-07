@@ -95,7 +95,7 @@ class CheckpointsManagerFactoryTest {
                 }.also { defaultErrorPresenters += it }
             },
         )
-        coEvery { mockPurchases.internalResolveCp(any(), any(), any()) } returns
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } returns
             NoAction(NoAction.Reason.CONFIGURATION_UNAVAILABLE, traceId = "trace-id")
     }
 

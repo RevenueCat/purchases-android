@@ -95,6 +95,7 @@ internal fun BackendStoredEvent.toBackendEvent(): BackendEvent {
  * Converts a checkpoint hit into its persisted backend representation.
  */
 @JvmSynthetic
+@OptIn(InternalRevenueCatAPI::class)
 internal fun CheckpointEvent.toBackendStoredEvent(
     appUserID: String,
     appSessionID: String,
