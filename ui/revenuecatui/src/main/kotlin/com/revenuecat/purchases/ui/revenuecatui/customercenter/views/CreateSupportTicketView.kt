@@ -80,13 +80,9 @@ internal fun CreateSupportTicketView(
             ),
             descriptionState = DescriptionInputState(
                 description = description,
-                onDescriptionChange = { newValue ->
-                    if (newValue.length <= MAX_DESCRIPTION_LENGTH) {
-                        description = newValue
-                    }
-                },
+                onDescriptionChange = { description = it },
                 enabled = !isSubmitting,
-                showDone = !isSubmitting && isValidEmail(email.trim()),
+                showDone = !isSubmitting && isValidEmail(email.trim()) && isWithinDescriptionLimit(description),
                 onSubmit = {
                     isSubmitting = true
                     hasError = false
@@ -161,10 +157,15 @@ private fun CreateSupportTicketView_WithDataPreview() {
     }
 }
 
-private const val MAX_DESCRIPTION_LENGTH = 250
+private const val MAX_DESCRIPTION_LENGTH = 1000
+private const val MAX_EMAIL_LENGTH = 254
+
+private fun isWithinDescriptionLimit(description: String): Boolean {
+    return description.codePointCount(0, description.length) <= MAX_DESCRIPTION_LENGTH
+}
 
 private fun isValidEmail(email: String): Boolean {
-    return email.isNotBlank() && Patterns.EMAIL_ADDRESS.matcher(email).matches()
+    return email.length <= MAX_EMAIL_LENGTH && email.isNotBlank() && Patterns.EMAIL_ADDRESS.matcher(email).matches()
 }
 
 private data class EmailInputState(
@@ -277,7 +278,8 @@ private fun DescriptionInputField(
     state: DescriptionInputState,
     localization: CustomerCenterConfigData.Localization,
 ) {
-    val usedChars = state.description.length
+    val usedChars = state.description.codePointCount(0, state.description.length)
+    val isTooLong = usedChars > MAX_DESCRIPTION_LENGTH
     val charsText = "$usedChars / $MAX_DESCRIPTION_LENGTH"
     val remainingCharsText = localization.commonLocalizedString(
         CustomerCenterConfigData.Localization.CommonLocalizedString.CHARACTERS_REMAINING,
@@ -295,6 +297,7 @@ private fun DescriptionInputField(
                 ),
             )
         },
+        isError = isTooLong,
         supportingText = {
             Text(
                 text = remainingCharsText,
@@ -326,7 +329,8 @@ private fun SubmitTicketButton(
     SettingsButton(
         onClick = onSubmit,
         config = SettingsButtonConfig(
-            enabled = !isSubmitting && isValidEmail(email) && description.isNotBlank(),
+            enabled = !isSubmitting && isValidEmail(email) && description.isNotBlank() &&
+                isWithinDescriptionLimit(description),
             loading = isSubmitting,
         ),
         title = localization.commonLocalizedString(

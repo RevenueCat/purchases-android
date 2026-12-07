@@ -353,4 +353,76 @@ class CreateSupportTicketViewTest {
             )
         ).assertExists()
     }
+
+    @Test
+    fun `description longer than max length disables submit`() {
+        val mockOnSubmit = mockk<(String, String, () -> Unit, () -> Unit) -> Unit>(relaxed = true)
+        setContent(mockOnSubmit)
+
+        composeTestRule.onNodeWithTag("email_field").performTextInput("test@example.com")
+        composeTestRule.onNodeWithTag("description_field").performTextInput("a".repeat(1001))
+
+        submitButton().assertIsNotEnabled()
+        submitButton().performClick()
+        verify(exactly = 0) { mockOnSubmit(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `description at max length can be submitted untouched`() {
+        val descriptionSlot = slot<String>()
+        val mockOnSubmit = mockk<(String, String, () -> Unit, () -> Unit) -> Unit>(relaxed = true)
+        setContent(mockOnSubmit)
+
+        composeTestRule.onNodeWithTag("email_field").performTextInput("test@example.com")
+        composeTestRule.onNodeWithTag("description_field").performTextInput("a".repeat(1000))
+
+        submitButton().performClick()
+
+        verify { mockOnSubmit(any(), capture(descriptionSlot), any(), any()) }
+        assert(descriptionSlot.captured.length == 1000)
+    }
+
+    @Test
+    fun `email at max length can be submitted`() {
+        val emailSlot = slot<String>()
+        val mockOnSubmit = mockk<(String, String, () -> Unit, () -> Unit) -> Unit>(relaxed = true)
+        setContent(mockOnSubmit)
+
+        val email = "a".repeat(254 - "@x.co".length) + "@x.co"
+        composeTestRule.onNodeWithTag("email_field").performTextInput(email)
+        composeTestRule.onNodeWithTag("description_field").performTextInput("help")
+
+        submitButton().performClick()
+
+        verify { mockOnSubmit(capture(emailSlot), any(), any(), any()) }
+        assert(emailSlot.captured == email)
+    }
+
+    @Test
+    fun `email longer than max length disables submit`() {
+        val mockOnSubmit = mockk<(String, String, () -> Unit, () -> Unit) -> Unit>(relaxed = true)
+        setContent(mockOnSubmit)
+
+        val email = "a".repeat(255 - "@x.co".length) + "@x.co"
+        composeTestRule.onNodeWithTag("email_field").performTextInput(email)
+        composeTestRule.onNodeWithTag("description_field").performTextInput("help")
+
+        submitButton().assertIsNotEnabled()
+        verify(exactly = 0) { mockOnSubmit(any(), any(), any(), any()) }
+    }
+
+    private fun setContent(onSubmit: (String, String, () -> Unit, () -> Unit) -> Unit) {
+        composeTestRule.setContent {
+            CreateSupportTicketView(
+                data = CreateSupportTicketData(onSubmit = onSubmit, onCancel = { }, onClose = { }),
+                localization = mockLocalization,
+            )
+        }
+    }
+
+    private fun submitButton() = composeTestRule.onNodeWithText(
+        mockLocalization.commonLocalizedString(
+            CustomerCenterConfigData.Localization.CommonLocalizedString.SUBMIT_TICKET
+        )
+    )
 }
