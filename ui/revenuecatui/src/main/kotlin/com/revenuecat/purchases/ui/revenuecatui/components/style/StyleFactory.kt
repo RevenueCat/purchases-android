@@ -43,6 +43,7 @@ import com.revenuecat.purchases.paywalls.components.properties.ThemeVideoUrls
 import com.revenuecat.purchases.ui.revenuecatui.components.LocalizedTextPartial
 import com.revenuecat.purchases.ui.revenuecatui.components.PresentedButtonPartial
 import com.revenuecat.purchases.ui.revenuecatui.components.PresentedCarouselPartial
+import com.revenuecat.purchases.ui.revenuecatui.components.PresentedFooterPartial
 import com.revenuecat.purchases.ui.revenuecatui.components.PresentedIconPartial
 import com.revenuecat.purchases.ui.revenuecatui.components.PresentedImagePartial
 import com.revenuecat.purchases.ui.revenuecatui.components.PresentedPackagePartial
@@ -52,6 +53,7 @@ import com.revenuecat.purchases.ui.revenuecatui.components.PresentedTimelineItem
 import com.revenuecat.purchases.ui.revenuecatui.components.PresentedTimelinePartial
 import com.revenuecat.purchases.ui.revenuecatui.components.PresentedVideoPartial
 import com.revenuecat.purchases.ui.revenuecatui.components.PresentedWebViewPartial
+import com.revenuecat.purchases.ui.revenuecatui.components.isFooterViewportCondition
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.LocalizationDictionary
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.imageForAllLocales
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.stringForAllLocales
@@ -76,7 +78,6 @@ import com.revenuecat.purchases.ui.revenuecatui.composables.OfferEligibility
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState.Loaded.Components.AvailablePackages
 import com.revenuecat.purchases.ui.revenuecatui.errors.PaywallValidationError
 import com.revenuecat.purchases.ui.revenuecatui.extensions.calculateOfferEligibility
-import com.revenuecat.purchases.ui.revenuecatui.extensions.toOrientation
 import com.revenuecat.purchases.ui.revenuecatui.extensions.toPageControlStyles
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
 import com.revenuecat.purchases.ui.revenuecatui.helpers.NonEmptyList
@@ -732,8 +733,22 @@ internal class StyleFactory(
         // tabControlIndex is null because a sticky footer cannot be _inside_ a tab control, which means we'll never
         // have to update the sticky footer based on the tab control being selected.
         withSelectedScope(packageInfo = null, tabControlIndex = null) {
-            createStackComponentStyle(component.stack).map {
-                StickyFooterComponentStyle(stackComponentStyle = it)
+            zipOrAccumulate(
+                first = createStackComponentStyle(component.stack),
+                second = component.overrides
+                    .filter {
+                        it.conditions.isNotEmpty() && it.conditions.all { condition ->
+                            condition.isFooterViewportCondition()
+                        }
+                    }
+                    .toPresentedOverrides(stripRules) { Result.Success(PresentedFooterPartial(layout = it.layout)) }
+                    .mapError { nonEmptyListOf(it) },
+            ) { stack, overrides ->
+                StickyFooterComponentStyle(
+                    stackComponentStyle = stack,
+                    layout = component.layout ?: StickyFooterComponent.Layout.NORMAL,
+                    overrides = overrides,
+                )
             }
         }
 
@@ -1051,8 +1066,7 @@ internal class StyleFactory(
             border = borderStyles,
             shadow = shadowStyles,
             badge = badge,
-            scrollOrientation = component.overflow?.toOrientation(component.dimension),
-            scrollExplicitlyDisabled = component.overflow == StackComponent.Overflow.NONE,
+            overflow = component.overflow,
             rcPackage = rcPackage,
             resolvedOffer = resolvedOffer,
             tabIndex = tabControlIndex,

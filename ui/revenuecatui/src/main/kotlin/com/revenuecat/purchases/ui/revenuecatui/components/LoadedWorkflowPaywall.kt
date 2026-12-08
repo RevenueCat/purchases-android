@@ -6,14 +6,14 @@ package com.revenuecat.purchases.ui.revenuecatui.components
 
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -26,8 +26,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import com.revenuecat.purchases.InternalRevenueCatAPI
+import com.revenuecat.purchases.paywalls.components.StickyFooterComponent
 import com.revenuecat.purchases.ui.revenuecatui.R
-import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toJavaLocale
 import com.revenuecat.purchases.ui.revenuecatui.components.modifier.background
 import com.revenuecat.purchases.ui.revenuecatui.components.properties.rememberBackgroundStyle
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
@@ -36,7 +36,7 @@ import com.revenuecat.purchases.ui.revenuecatui.data.WorkflowPendingTransition
 import com.revenuecat.purchases.ui.revenuecatui.extensions.conditional
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
 import com.revenuecat.purchases.ui.revenuecatui.helpers.PaywallComponentInteractionTracker
-import com.revenuecat.purchases.ui.revenuecatui.helpers.toLayoutDirection
+import com.revenuecat.purchases.ui.revenuecatui.helpers.WithPaywallLayoutDirection
 import com.revenuecat.purchases.ui.revenuecatui.workflow.NavigationDirection
 
 internal data class WorkflowHeaderStepInfo(
@@ -76,6 +76,24 @@ internal fun headerAlpha(role: WorkflowHeaderTransitionRole, progress: Float): F
     WorkflowHeaderTransitionRole.STABLE -> 1f
 }
 
+/** The workflow scaffold owns the header separately from the step's split body and footer. */
+private fun Modifier.workflowHeaderBodyColumn(footerLayout: StickyFooterComponent.Layout): Modifier =
+    layout { measurable, constraints ->
+        val split = constraints.hasBoundedWidth && footerLayout.isSplit
+        val footerWidth = if (split) constraints.maxWidth / 2 else 0
+        val headerWidth = constraints.maxWidth - footerWidth
+        val headerConstraints = if (split) {
+            constraints.copy(minWidth = headerWidth, maxWidth = headerWidth)
+        } else {
+            constraints
+        }
+        val placeable = measurable.measure(headerConstraints)
+        layout(if (split) constraints.maxWidth else placeable.width, placeable.height) {
+            val headerX = if (split && footerLayout == StickyFooterComponent.Layout.SPLIT_LEADING) footerWidth else 0
+            placeable.placeRelative(headerX, 0)
+        }
+    }
+
 @Suppress("LongParameterList", "LongMethod")
 @Composable
 internal fun LoadedWorkflowPaywall(
@@ -103,11 +121,7 @@ internal fun LoadedWorkflowPaywall(
         transition = transition,
     )
 
-    val layoutDirection = remember(currentState.locale) {
-        currentState.locale.toJavaLocale().toLayoutDirection()
-    }
-
-    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+    WithPaywallLayoutDirection(currentState.locale) {
         // Resolve hero ownership after measuring bounds, before selecting and composing the header.
         MeasurePaywallBounds(states = stepStates.values.toList(), modifier = modifier) {
             stepStates.forEach { (stepId, state) ->
@@ -129,19 +143,25 @@ internal fun LoadedWorkflowPaywall(
             // status-bar fallback. To avoid this, LEAVING headers are rendered as a Box overlay inside the
             // mainContent lambda — outside OverlayLayout — so currentState.headerHeightPx stays 0.
             val isLeavingHeader = headerPresentation.role == WorkflowHeaderTransitionRole.LEAVING
+            val headerFooterLayout = headerState.footerLayout
+            val insets = WindowInsets.safeDrawing
             val headerComposable: (@Composable () -> Unit)? = headerState.header?.let { headerStyle ->
                 {
-                    ComponentView(
-                        style = headerStyle,
-                        state = headerState,
-                        onClick = headerOnClick,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .workflowHeaderFade(headerPresentation.role, transitionState)
-                            // The scaffold composes the header outside the body's guard, so it needs its own.
-                            // It stays silent: the body already announces the screen as loading.
-                            .conditional(isSkeleton) { blockInput().clearAndSetSemantics {} },
-                    )
+                    WithPaywallLayoutDirection(headerState.locale) {
+                        ComponentView(
+                            style = headerStyle,
+                            state = headerState,
+                            onClick = headerOnClick,
+                            modifier = Modifier
+                                .workflowHeaderBodyColumn(headerFooterLayout)
+                                .fillMaxWidth()
+                                .consumeSplitInnerHorizontalInset(headerFooterLayout, isFooter = false, insets)
+                                .workflowHeaderFade(headerPresentation.role, transitionState)
+                                // The scaffold composes the header outside the body's guard, so it needs its own.
+                                // It stays silent: the body already announces the screen as loading.
+                                .conditional(isSkeleton) { blockInput().clearAndSetSemantics {} },
+                        )
+                    }
                 }
             }
 
@@ -289,57 +309,62 @@ private fun WorkflowStepContent(
     val background = rememberBackgroundStyle(stepState.background)
     val shouldWrapMainContentInVerticalScroll = shouldWrapMainContentInVerticalScroll(stepState.stack, stepState)
     val mainScrollState = rememberScrollState()
-    val layoutDirection = LocalLayoutDirection.current
+    val transitionLayoutDirection = LocalLayoutDirection.current
+    val footerLayout = stepState.footerLayout
+    val insets = WindowInsets.safeDrawing
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .workflowTransition(transitionState, stepId, layoutDirection)
-            .background(background),
-    ) {
-        WithOptionalBackgroundOverlay(
-            state = stepState,
-            background = background,
-            modifier = Modifier.fillMaxSize(),
+    WithPaywallLayoutDirection(stepState.locale) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .workflowTransition(transitionState, stepId, transitionLayoutDirection)
+                .background(background),
         ) {
-            // The header for a workflow step is rendered by the scaffold, so hasHeader is false here.
-            // A sticky footer, when present, overlays the bottom on top of the full-height content and
-            // reserves clearance via footerBottomPadding (see PaywallComponentsScaffold).
-            OverlayLayout(
+            WithOptionalBackgroundOverlay(
                 state = stepState,
+                background = background,
                 modifier = Modifier.fillMaxSize(),
-                hasFooter = stepState.stickyFooter != null,
             ) {
-                ComponentView(
-                    style = stepState.stack,
+                // The header for a workflow step is rendered by the scaffold, so hasHeader is false here.
+                OverlayLayout(
                     state = stepState,
-                    onClick = onClick,
-                    componentInteractionTracker = tracker,
-                    ancestorScrollOrientations = if (shouldWrapMainContentInVerticalScroll) {
-                        setOf(Orientation.Vertical)
-                    } else {
-                        emptySet()
-                    },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .conditional(shouldWrapMainContentInVerticalScroll) {
-                            verticalScroll(mainScrollState)
-                        }
-                        .conditional(stepState.header != null && !stepState.mainStackHasHeroImage) {
-                            headerTopPadding(stepState)
-                        }
-                        .conditional(stepState.stickyFooter != null) {
-                            footerBottomPadding(stepState)
-                        },
-                )
-                stepState.stickyFooter?.let { footerStyle ->
+                    modifier = Modifier.fillMaxSize(),
+                    hasFooter = stepState.stickyFooter != null,
+                ) {
                     ComponentView(
-                        style = footerStyle,
+                        style = stepState.stack,
                         state = stepState,
                         onClick = onClick,
                         componentInteractionTracker = tracker,
-                        modifier = Modifier.fillMaxWidth(),
+                        ancestorScrollOrientations = if (shouldWrapMainContentInVerticalScroll) {
+                            setOf(Orientation.Vertical)
+                        } else {
+                            emptySet()
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .consumeSplitInnerHorizontalInset(footerLayout, isFooter = false, insets)
+                            .conditional(shouldWrapMainContentInVerticalScroll) {
+                                verticalScroll(mainScrollState)
+                            }
+                            .conditional(stepState.header != null && !stepState.mainStackHasHeroImage) {
+                                headerTopPadding(stepState)
+                            }
+                            .conditional(stepState.stickyFooter != null) {
+                                footerBottomPadding(stepState)
+                            },
                     )
+                    stepState.stickyFooter?.let { footerStyle ->
+                        ComponentView(
+                            style = footerStyle,
+                            state = stepState,
+                            onClick = onClick,
+                            componentInteractionTracker = tracker,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .consumeSplitInnerHorizontalInset(footerLayout, isFooter = true, insets),
+                        )
+                    }
                 }
             }
         }

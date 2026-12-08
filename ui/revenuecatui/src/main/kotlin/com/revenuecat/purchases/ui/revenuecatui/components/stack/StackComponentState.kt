@@ -2,6 +2,7 @@
 
 package com.revenuecat.purchases.ui.revenuecatui.components.stack
 
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -15,6 +16,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowWidthSizeClass
 import com.revenuecat.purchases.paywalls.components.StackComponent
+import com.revenuecat.purchases.paywalls.components.properties.Size
+import com.revenuecat.purchases.paywalls.components.properties.SizeConstraint.Fill
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
 import com.revenuecat.purchases.ui.revenuecatui.components.ComponentVisibilityContext
 import com.revenuecat.purchases.ui.revenuecatui.components.ScreenCondition
@@ -120,10 +123,13 @@ internal class StackComponentState(
     val children = style.children
 
     @get:JvmSynthetic
-    val applyTopWindowInsets = style.applyTopWindowInsets
+    val fillsAvailableHeight = style.isSplitFooter
 
     @get:JvmSynthetic
-    val ignoreHeaderHeight = style.ignoreHeaderHeight
+    val applyTopWindowInsets = style.isSplitFooter || style.applyTopWindowInsets
+
+    @get:JvmSynthetic
+    val ignoreHeaderHeight = style.isSplitFooter || style.ignoreHeaderHeight
 
     @get:JvmSynthetic
     val applyBottomWindowInsets = style.applyBottomWindowInsets
@@ -148,7 +154,16 @@ internal class StackComponentState(
 
     @get:JvmSynthetic
     val size by derivedStateOf {
-        (presentedPartial?.partial?.size ?: style.size).addMargin(margin, layoutDirection)
+        val resolvedSize = presentedPartial?.partial?.size ?: style.size
+        val containerSize = if (fillsAvailableHeight) {
+            Size(
+                width = resolvedSize.width,
+                height = Fill(),
+            )
+        } else {
+            resolvedSize
+        }
+        containerSize.addMargin(margin, layoutDirection)
     }
 
     @get:JvmSynthetic
@@ -165,23 +180,22 @@ internal class StackComponentState(
         presentedPartial?.badgeStyle ?: style.badge
     }
 
+    private val overflowOverride: StackComponent.Overflow?
+        get() = presentedPartial?.partial?.overflow
+
     @get:JvmSynthetic
     val scrollOrientation by derivedStateOf {
-        // An explicit Overflow.NONE in a partial must disable scrolling, not fall
-        // back to the base style — only an absent overflow inherits it.
-        when (val overflow = presentedPartial?.partial?.overflow) {
-            null -> style.scrollOrientation
-            else -> overflow.toOrientation(dimension)
-        }
+        val overrideOverflow = overflowOverride
+        val overflow = overrideOverflow ?: style.overflow
+        // Ordinary stacks keep their authored scroll axis unless a rule explicitly sets overflow.
+        val scrollDimension = if (style.isSplitFooter || overrideOverflow != null) dimension else style.dimension
+        overflow?.toOrientation(scrollDimension)
+            ?: Orientation.Vertical.takeIf { style.isSplitFooter && overflow != StackComponent.Overflow.NONE }
     }
 
     @get:JvmSynthetic
     val scrollExplicitlyDisabled by derivedStateOf {
-        when (presentedPartial?.partial?.overflow) {
-            null -> style.scrollExplicitlyDisabled
-            StackComponent.Overflow.NONE -> true
-            StackComponent.Overflow.SCROLL -> false
-        }
+        (overflowOverride ?: style.overflow) == StackComponent.Overflow.NONE
     }
 
     @JvmSynthetic

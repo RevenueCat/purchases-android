@@ -327,7 +327,6 @@ private fun previewStackComponentStyle(
         border = border,
         shadow = shadow,
         badge = null,
-        scrollOrientation = null,
         rcPackage = null,
         tabIndex = tabIndex,
         countdownDate = null,

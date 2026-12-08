@@ -21,6 +21,7 @@ import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.Store
 import com.revenuecat.purchases.UiConfig.VariableConfig
 import com.revenuecat.purchases.models.SubscriptionOption
+import com.revenuecat.purchases.paywalls.components.StickyFooterComponent
 import com.revenuecat.purchases.paywalls.components.common.LocaleId
 import com.revenuecat.purchases.paywalls.components.common.StateUpdate
 import com.revenuecat.purchases.storage.FileRepository
@@ -37,10 +38,12 @@ import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toComposeLocale
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toJavaLocale
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toLocaleId
 import com.revenuecat.purchases.ui.revenuecatui.components.properties.BackgroundStyles
+import com.revenuecat.purchases.ui.revenuecatui.components.resolveLayout
 import com.revenuecat.purchases.ui.revenuecatui.components.state.PackageContext
 import com.revenuecat.purchases.ui.revenuecatui.components.style.ComponentStyle
 import com.revenuecat.purchases.ui.revenuecatui.components.style.PackageVisibilityPath
 import com.revenuecat.purchases.ui.revenuecatui.components.style.SheetPresentationKey
+import com.revenuecat.purchases.ui.revenuecatui.components.style.StickyFooterComponentStyle
 import com.revenuecat.purchases.ui.revenuecatui.components.style.TabSelection
 import com.revenuecat.purchases.ui.revenuecatui.components.style.TabsScope
 import com.revenuecat.purchases.ui.revenuecatui.composables.OfferEligibility
@@ -184,6 +187,11 @@ internal sealed interface PaywallState {
              */
             var windowScreenCondition: ScreenCondition by mutableStateOf(ScreenCondition.COMPACT)
                 @JvmSynthetic internal set
+
+            val footerLayout by derivedStateOf {
+                (stickyFooter as? StickyFooterComponentStyle)?.resolveLayout(windowScreenCondition, paywallBoundsDp)
+                    ?: StickyFooterComponent.Layout.NORMAL
+            }
 
             val store: Store get() = purchases.store
             val fileRepositoryOverride: FileRepository? get() = purchases.fileRepositoryOverride

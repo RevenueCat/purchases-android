@@ -1,6 +1,9 @@
 package com.revenuecat.purchases.ui.revenuecatui.components
 
-import androidx.compose.foundation.gestures.Orientation
+import com.revenuecat.purchases.paywalls.components.StackComponent
+import com.revenuecat.purchases.paywalls.components.properties.Dimension
+import com.revenuecat.purchases.paywalls.components.properties.FlexDistribution
+import com.revenuecat.purchases.paywalls.components.properties.VerticalAlignment
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
 
@@ -10,7 +13,7 @@ internal class ShouldWrapMainContentInVerticalScrollTest {
     fun `vertically scrolling root stack is not wrapped`() {
         val stack = previewStackComponentStyle(
             children = emptyList(),
-            scrollOrientation = Orientation.Vertical,
+            overflow = StackComponent.Overflow.SCROLL,
         )
 
         assertThat(shouldWrapMainContentInVerticalScroll(stack)).isFalse()
@@ -20,7 +23,8 @@ internal class ShouldWrapMainContentInVerticalScrollTest {
     fun `horizontally scrolling root stack is wrapped`() {
         val stack = previewStackComponentStyle(
             children = emptyList(),
-            scrollOrientation = Orientation.Horizontal,
+            dimension = Dimension.Horizontal(VerticalAlignment.CENTER, FlexDistribution.START),
+            overflow = StackComponent.Overflow.SCROLL,
         )
 
         assertThat(shouldWrapMainContentInVerticalScroll(stack)).isTrue()
@@ -30,7 +34,6 @@ internal class ShouldWrapMainContentInVerticalScrollTest {
     fun `non-scrolling root stack is wrapped`() {
         val stack = previewStackComponentStyle(
             children = emptyList(),
-            scrollOrientation = null,
         )
 
         assertThat(shouldWrapMainContentInVerticalScroll(stack)).isTrue()
@@ -40,8 +43,7 @@ internal class ShouldWrapMainContentInVerticalScrollTest {
     fun `root stack with scrolling explicitly disabled is not wrapped`() {
         val stack = previewStackComponentStyle(
             children = emptyList(),
-            scrollOrientation = null,
-            scrollExplicitlyDisabled = true,
+            overflow = StackComponent.Overflow.NONE,
         )
 
         assertThat(shouldWrapMainContentInVerticalScroll(stack)).isFalse()

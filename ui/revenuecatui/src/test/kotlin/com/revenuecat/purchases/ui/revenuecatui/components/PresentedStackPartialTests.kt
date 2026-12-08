@@ -35,7 +35,6 @@ import com.revenuecat.purchases.ui.revenuecatui.components.style.StackComponentS
 import com.revenuecat.purchases.ui.revenuecatui.components.style.StyleFactory.Companion.DEFAULT_SHAPE
 import com.revenuecat.purchases.ui.revenuecatui.components.style.toBadgeStyle
 import com.revenuecat.purchases.ui.revenuecatui.errors.PaywallValidationError
-import com.revenuecat.purchases.ui.revenuecatui.extensions.toOrientation
 import com.revenuecat.purchases.ui.revenuecatui.helpers.NonEmptyList
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Result
 import com.revenuecat.purchases.ui.revenuecatui.helpers.errorOrNull
@@ -1311,7 +1310,7 @@ private fun createStackComponentStyle(
             badge = stack.badge
                 ?.toBadgeStyle(createStackComponentStyle = ::createStackComponentStyle)
                 ?.getOrThrow(),
-            scrollOrientation = stack.overflow?.toOrientation(stack.dimension),
+            overflow = stack.overflow,
             rcPackage = null,
             tabIndex = null,
             countdownDate = null,

@@ -1,11 +1,11 @@
 package com.revenuecat.purchases.ui.revenuecatui.components.style
 
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.Dp
 import com.revenuecat.purchases.Package
 import com.revenuecat.purchases.paywalls.components.CountdownComponent
+import com.revenuecat.purchases.paywalls.components.StackComponent
 import com.revenuecat.purchases.paywalls.components.properties.Dimension
 import com.revenuecat.purchases.paywalls.components.properties.Shape
 import com.revenuecat.purchases.paywalls.components.properties.Size
@@ -47,13 +47,9 @@ internal data class StackComponentStyle(
     @get:JvmSynthetic
     val badge: BadgeStyle?,
     @get:JvmSynthetic
-    val scrollOrientation: Orientation?,
-    /**
-     * True for explicit `Overflow.NONE` (default or none). The root then opts out of
-     * its automatic outer vertical scroll. Unknown values keep the existing behavior.
-     */
+    val overflow: StackComponent.Overflow? = null,
     @get:JvmSynthetic
-    val scrollExplicitlyDisabled: Boolean = false,
+    val isSplitFooter: Boolean = false,
     /**
      * If this is non-null and equal to the currently selected package, the `selected` [overrides] will be used if
      * available.

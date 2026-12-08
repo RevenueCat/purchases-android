@@ -3,8 +3,14 @@ package com.revenuecat.purchases.ui.revenuecatui.helpers
 import android.content.Context
 import android.content.res.Configuration
 import android.view.View
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toJavaLocale
 import java.util.Locale
+import androidx.compose.ui.text.intl.Locale as ComposeLocale
 
 /**
  * Creates a [Locale] from a string representation, supporting both "es-ES" and "es_ES" formats.
@@ -38,6 +44,12 @@ internal fun Locale.toLayoutDirection(): LayoutDirection =
 /** Returns the Compose [LayoutDirection] this configuration lays out in. */
 internal fun Configuration.toLayoutDirection(): LayoutDirection =
     if (layoutDirection == View.LAYOUT_DIRECTION_RTL) LayoutDirection.Rtl else LayoutDirection.Ltr
+
+@Composable
+internal fun WithPaywallLayoutDirection(locale: ComposeLocale, content: @Composable () -> Unit) {
+    val layoutDirection = remember(locale) { locale.toJavaLocale().toLayoutDirection() }
+    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection, content = content)
+}
 
 /**
  * This context with its resources localized to [localeOverride] (the SDK's preferred UI locale override), or this

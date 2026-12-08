@@ -663,7 +663,6 @@ private fun previewPage(
         border = null,
         shadow = null,
         badge = null,
-        scrollOrientation = null,
         rcPackage = null,
         tabIndex = null,
         countdownDate = null,

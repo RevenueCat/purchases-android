@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import com.revenuecat.purchases.paywalls.components.CountdownComponent
+import com.revenuecat.purchases.paywalls.components.StackComponent
 import com.revenuecat.purchases.paywalls.components.properties.Badge
 import com.revenuecat.purchases.paywalls.components.properties.ColorInfo
 import com.revenuecat.purchases.paywalls.components.properties.CornerRadiuses
@@ -74,6 +76,7 @@ import com.revenuecat.purchases.ui.revenuecatui.components.ComponentView
 import com.revenuecat.purchases.ui.revenuecatui.components.PaywallAction
 import com.revenuecat.purchases.ui.revenuecatui.components.WithOptionalBackgroundOverlay
 import com.revenuecat.purchases.ui.revenuecatui.components.heroInsetsFor
+import com.revenuecat.purchases.ui.revenuecatui.components.isSplit
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toAlignment
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toHorizontalAlignmentOrNull
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toPaddingValues
@@ -669,7 +672,11 @@ private fun MainStackComponent(
     // see. The clickable plain path moves it onto a wrapper `Box` (so parent-data modifiers like
     // `weight`/`align` reach the parent Row/Column) and passes `Modifier` here.
     val stack: @Composable (Modifier, Modifier) -> Unit = { outerModifier, rootModifier ->
-        val scrollState = scrollOrientation?.let { rememberScrollState() }
+        val scrollModifier = scrollOrientation?.let { orientation ->
+            // Start at the beginning when a viewport rule changes the split footer's scroll axis.
+            val scrollState = key(orientation.takeIf { stackState.fillsAvailableHeight }) { rememberScrollState() }
+            Modifier.scrollable(scrollState, orientation, fillViewport = stackState.fillsAvailableHeight)
+        } ?: Modifier
 
         // Columns and Rows don't draw anything if they don't have any children. A Box does. We want users to be able
         // to draw "boxes" using whatever stack they please, for instance to create dividers.
@@ -680,6 +687,11 @@ private fun MainStackComponent(
                     .then(rootModifier),
             )
         } else {
+            val rootWithScroll = if (stackState.fillsAvailableHeight) {
+                rootModifier.then(scrollModifier)
+            } else {
+                scrollModifier.then(rootModifier)
+            }
             when (val dimension = stackState.dimension) {
                 is Dimension.Horizontal -> {
                     // Skip weight() for a Fill child when this Row's width axis is unbounded (else it
@@ -695,10 +707,7 @@ private fun MainStackComponent(
                         mainAxisUnbounded = mainAxisUnbounded.value,
                         modifier = outerModifier
                             .size(stackState.size, verticalAlignment = dimension.alignment.toAlignment())
-                            .applyIfNotNull(scrollState, scrollOrientation) { state, orientation ->
-                                scrollable(state, orientation)
-                            }
-                            .then(rootModifier)
+                            .then(rootWithScroll)
                             .conditional(hasFillWidthChild) {
                                 trackMainAxisUnbounded(isHorizontal = true, unboundedState = mainAxisUnbounded)
                             },
@@ -733,10 +742,7 @@ private fun MainStackComponent(
                         mainAxisUnbounded = mainAxisUnbounded.value,
                         modifier = outerModifier
                             .size(stackState.size, horizontalAlignment = dimension.alignment.toAlignment())
-                            .applyIfNotNull(scrollState, scrollOrientation) { state, orientation ->
-                                scrollable(state, orientation)
-                            }
-                            .then(rootModifier)
+                            .then(rootWithScroll)
                             .conditional(hasFillHeightChild) {
                                 trackMainAxisUnbounded(isHorizontal = false, unboundedState = mainAxisUnbounded)
                             },
@@ -780,10 +786,7 @@ private fun MainStackComponent(
                                 horizontalAlignment = dimension.alignment.toHorizontalAlignmentOrNull(),
                                 verticalAlignment = dimension.alignment.toVerticalAlignmentOrNull(),
                             )
-                            .applyIfNotNull(scrollState, scrollOrientation) { state, orientation ->
-                                scrollable(state, orientation)
-                            }
-                            .then(rootModifier),
+                            .then(rootWithScroll),
                         contentAlignment = dimension.alignment.toAlignment(),
                     ) {
                         stackState.children.forEach { child ->
@@ -839,9 +842,12 @@ private fun MainStackComponent(
             }
     }
 
+    val isSplitFooterBody = stackState.style === state.stack && state.footerLayout.isSplit
     val innerShapeModifier = remember(stackState, borderStyle) {
         Modifier
             .padding(stackState.padding)
+    }.conditional(isSplitFooterBody) {
+        windowInsetsPadding(safeDrawingInsets.only(WindowInsetsSides.Bottom))
     }
 
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
@@ -1112,7 +1118,6 @@ private fun StackComponentView_Preview_Vertical() {
                     y = 3.dp,
                 ),
                 badge = null,
-                scrollOrientation = null,
                 rcPackage = null,
                 tabIndex = null,
                 countdownDate = null,
@@ -1162,7 +1167,6 @@ private fun StackComponentView_Preview_NegativePaddingAndMarginClamped() {
                     y = 3.dp,
                 ),
                 badge = null,
-                scrollOrientation = null,
                 rcPackage = null,
                 tabIndex = null,
                 countdownDate = null,
@@ -1220,7 +1224,7 @@ private fun StackComponentView_Preview_Scroll_VerticalStack_VerticalScroll() {
                     y = 3.dp,
                 ),
                 badge = null,
-                scrollOrientation = Orientation.Vertical,
+                overflow = StackComponent.Overflow.SCROLL,
                 rcPackage = null,
                 tabIndex = null,
                 countdownDate = null,
@@ -1291,7 +1295,6 @@ private fun StackComponentView_Preview_Overlay_Badge(
                     badgeShape,
                     margin = PaddingValues(horizontal = 8.dp),
                 ),
-                scrollOrientation = null,
                 rcPackage = null,
                 tabIndex = null,
                 countdownDate = null,
@@ -1366,7 +1369,6 @@ private fun StackComponentView_Preview_Pill_EdgeToEdge_Badge(
                     y = 5.dp,
                 ),
                 badge = previewBadge(Badge.Style.EdgeToEdge, alignment, Shape.Pill),
-                scrollOrientation = null,
                 rcPackage = null,
                 tabIndex = null,
                 countdownDate = null,
@@ -1421,7 +1423,6 @@ private fun StackComponentView_Preview_Nested_Badge(
                     y = 5.dp,
                 ),
                 badge = previewBadge(Badge.Style.Nested, alignment, badgeShape),
-                scrollOrientation = null,
                 rcPackage = null,
                 tabIndex = null,
                 countdownDate = null,
@@ -1468,7 +1469,6 @@ private fun StackComponentView_Preview_Horizontal() {
                     y = 5.dp,
                 ),
                 badge = null,
-                scrollOrientation = null,
                 rcPackage = null,
                 tabIndex = null,
                 countdownDate = null,
@@ -1526,7 +1526,6 @@ private fun StackComponentView_Preview_Children_Extend_Over_Parent() {
                 border = null,
                 shadow = null,
                 badge = null,
-                scrollOrientation = null,
                 rcPackage = null,
                 tabIndex = null,
                 countdownDate = null,
@@ -1584,7 +1583,7 @@ private fun StackComponentView_Preview_Scroll_HorizontalStack_HorizontalScroll()
                     y = 5.dp,
                 ),
                 badge = null,
-                scrollOrientation = Orientation.Horizontal,
+                overflow = StackComponent.Overflow.SCROLL,
                 rcPackage = null,
                 tabIndex = null,
                 countdownDate = null,
@@ -1648,7 +1647,6 @@ private fun StackComponentView_Preview_ZLayer() {
                     y = 5.dp,
                 ),
                 badge = null,
-                scrollOrientation = null,
                 rcPackage = null,
                 tabIndex = null,
                 countdownDate = null,
@@ -1691,7 +1689,6 @@ private fun StackComponentView_Preview_HorizontalChildrenFillWidth() {
             shape = Shape.Rectangle(corners = null),
             border = null,
             shadow = null,
-            scrollOrientation = null,
             overrides = emptyList(),
             rcPackage = null,
             tabIndex = null,
@@ -1734,7 +1731,6 @@ private fun StackComponentView_Preview_VerticalChildrenFillHeight() {
             shape = Shape.Rectangle(),
             border = null,
             shadow = null,
-            scrollOrientation = null,
             overrides = emptyList(),
             rcPackage = null,
             tabIndex = null,
@@ -1800,7 +1796,6 @@ private fun StackComponentView_Preview_Distribution_Without_Spacing_Fit_Size(
             border = null,
             shadow = null,
             badge = null,
-            scrollOrientation = null,
             rcPackage = null,
             tabIndex = null,
             countdownDate = null,
@@ -1853,7 +1848,6 @@ private fun StackComponentView_Preview_Distribution_Without_Spacing(
             border = null,
             shadow = null,
             badge = null,
-            scrollOrientation = null,
             rcPackage = null,
             tabIndex = null,
             countdownDate = null,
@@ -1902,7 +1896,6 @@ private fun StackComponentView_Preview_Distribution_SpaceAround_With_Fill_Childr
             border = null,
             shadow = null,
             badge = null,
-            scrollOrientation = null,
             rcPackage = null,
             tabIndex = null,
             countdownDate = null,
@@ -1955,7 +1948,6 @@ private fun StackComponentView_Preview_Distribution_With_Spacing(
             border = null,
             shadow = null,
             badge = null,
-            scrollOrientation = null,
             rcPackage = null,
             tabIndex = null,
             countdownDate = null,
@@ -2219,7 +2211,6 @@ private fun previewBadge(
             border = null,
             shadow = null,
             badge = null,
-            scrollOrientation = null,
             rcPackage = null,
             tabIndex = null,
             countdownDate = null,

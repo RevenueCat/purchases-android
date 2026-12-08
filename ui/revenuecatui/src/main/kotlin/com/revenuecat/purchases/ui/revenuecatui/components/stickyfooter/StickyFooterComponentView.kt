@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
 import com.revenuecat.purchases.paywalls.components.properties.SizeConstraint.Fit
 import com.revenuecat.purchases.ui.revenuecatui.components.PaywallAction
+import com.revenuecat.purchases.ui.revenuecatui.components.isSplit
 import com.revenuecat.purchases.ui.revenuecatui.components.stack.StackComponentView
 import com.revenuecat.purchases.ui.revenuecatui.components.stack.rememberUpdatedStackComponentState
 import com.revenuecat.purchases.ui.revenuecatui.components.style.StickyFooterComponentStyle
@@ -34,10 +35,16 @@ internal fun StickyFooterComponentView(
     componentInteractionTracker: PaywallComponentInteractionTracker = PaywallComponentInteractionTracker { _ -> },
     ancestorScrollOrientations: Set<Orientation> = emptySet(),
 ) {
-    val stack = style.stackComponentStyle
+    val split = state.footerLayout.isSplit
+    val stackStyle = style.stackComponentStyle
+    val stack = if (split) {
+        stackStyle.copy(isSplitFooter = true)
+    } else {
+        stackStyle
+    }
     val stackState = rememberUpdatedStackComponentState(stack, state)
     // A stack with its own vertical scroll already measures its children at their natural height.
-    val measureWithUnboundedHeight = stackState.size.height is Fit &&
+    val measureWithUnboundedHeight = !split && stackState.size.height is Fit &&
         stackState.scrollOrientation != Orientation.Vertical
     // To find the content's natural height, we measure it without a maximum height.
     // Tell nested stacks about that measurement constraint before we know whether the content fits.

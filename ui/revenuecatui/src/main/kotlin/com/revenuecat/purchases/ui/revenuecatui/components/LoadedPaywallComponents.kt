@@ -6,20 +6,19 @@ package com.revenuecat.purchases.ui.revenuecatui.components
 import android.content.res.Configuration
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
@@ -55,7 +54,6 @@ import com.revenuecat.purchases.paywalls.components.properties.SizeConstraint.Fi
 import com.revenuecat.purchases.paywalls.components.properties.SizeConstraint.Fit
 import com.revenuecat.purchases.paywalls.components.properties.TwoDimensionalAlignment
 import com.revenuecat.purchases.paywalls.components.properties.TwoDimensionalAlignment.BOTTOM
-import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toJavaLocale
 import com.revenuecat.purchases.ui.revenuecatui.components.modifier.background
 import com.revenuecat.purchases.ui.revenuecatui.components.modifier.size
 import com.revenuecat.purchases.ui.revenuecatui.components.properties.BackgroundStyle
@@ -73,11 +71,11 @@ import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
 import com.revenuecat.purchases.ui.revenuecatui.extensions.applyIfNotNull
 import com.revenuecat.purchases.ui.revenuecatui.extensions.conditional
 import com.revenuecat.purchases.ui.revenuecatui.helpers.PaywallComponentInteractionTracker
+import com.revenuecat.purchases.ui.revenuecatui.helpers.WithPaywallLayoutDirection
 import com.revenuecat.purchases.ui.revenuecatui.helpers.getOrThrow
 import com.revenuecat.purchases.ui.revenuecatui.helpers.paywallPackageSelectionSheetClose
 import com.revenuecat.purchases.ui.revenuecatui.helpers.paywallPackageSelectionSheetOpen
 import com.revenuecat.purchases.ui.revenuecatui.helpers.toComponentsPaywallState
-import com.revenuecat.purchases.ui.revenuecatui.helpers.toLayoutDirection
 import java.net.URL
 import java.util.Date
 
@@ -97,12 +95,11 @@ internal fun LoadedPaywallComponents(
     }
 
     val mainScrollState = rememberScrollState()
-    val layoutDirection = remember(state.locale) {
-        state.locale.toJavaLocale().toLayoutDirection()
-    }
-
-    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+    WithPaywallLayoutDirection(state.locale) {
         MeasurePaywallBounds(state, modifier) {
+            val footerLayout = state.footerLayout
+            val insets = WindowInsets.safeDrawing
+            val bodyColumn = Modifier.consumeSplitInnerHorizontalInset(footerLayout, isFooter = false, insets)
             resolveHeroInsets(state.stack, state)
             val wrapInVerticalScroll = shouldWrapMainContentInVerticalScroll(state.stack, state)
             PaywallComponentsScaffold(
@@ -113,7 +110,7 @@ internal fun LoadedPaywallComponents(
                             style = headerStyle,
                             state = state,
                             onClick = onClick,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().then(bodyColumn),
                         )
                     }
                 },
@@ -124,7 +121,9 @@ internal fun LoadedPaywallComponents(
                             state = state,
                             onClick = onClick,
                             componentInteractionTracker = componentInteractionTracker,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .consumeSplitInnerHorizontalInset(footerLayout, isFooter = true, insets),
                         )
                     }
                 },
@@ -137,6 +136,7 @@ internal fun LoadedPaywallComponents(
                     ancestorScrollOrientations = setOfNotNull(Orientation.Vertical.takeIf { wrapInVerticalScroll }),
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(bodyColumn)
                         .conditional(wrapInVerticalScroll) {
                             verticalScroll(mainScrollState)
                         }
@@ -223,6 +223,7 @@ internal fun PaywallComponentsScaffold(
  * Children (in emission order): index 0 = main scrollable content, then the optional header overlay
  * (present when [hasHeader]), then the optional footer overlay (present when [hasFooter]).
  */
+@Suppress("CyclomaticComplexMethod")
 @Composable
 internal fun OverlayLayout(
     state: PaywallState.Loaded.Components,
@@ -231,36 +232,41 @@ internal fun OverlayLayout(
     hasFooter: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    Layout(
-        content = content,
-        modifier = modifier,
-    ) { measurables, constraints ->
-        // Measure the overlays first to get their heights before the main content is measured.
-        // Emission order after main content (index 0) is: header (if any), then footer (if any).
+    val footerLayout = state.footerLayout
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val split = hasFooter && constraints.hasBoundedWidth && footerLayout.isSplit
+        val footerWidth = if (split) constraints.maxWidth / 2 else constraints.maxWidth
+        val bodyWidth = if (split) constraints.maxWidth - footerWidth else constraints.maxWidth
+        val bodyConstraints = if (split) {
+            constraints.copy(minWidth = bodyWidth, maxWidth = bodyWidth)
+        } else {
+            constraints
+        }
         val headerMeasurable = if (hasHeader) measurables[1] else null
         val footerMeasurable = if (hasFooter) measurables[if (hasHeader) 2 else 1] else null
-
-        val headerPlaceable = headerMeasurable?.measure(constraints.copy(minHeight = 0))
-        val footerPlaceable = footerMeasurable?.measure(constraints.copy(minHeight = 0))
-
-        // Store overlay heights so child Modifier.layout blocks can read them in this same pass.
-        // Header: both hero (ZLayer reads it) and non-hero (headerTopPadding reads it) cases need this.
-        // Footer: footerBottomPadding reads it to reserve bottom clearance.
-        //
-        // Only publish the height of an overlay this layout actually owns. A nested OverlayLayout
-        // (workflow steps render one inside the scaffold's, sharing the same state) must not clobber a
-        // height set by the outer layout: e.g. an inner layout with hasHeader = false wiping
-        // headerHeightPx to 0 would collapse the step's header clearance.
+        val headerPlaceable = headerMeasurable?.measure(bodyConstraints.copy(minHeight = 0))
+        val footerPlaceable = footerMeasurable?.measure(
+            constraints.copy(
+                minWidth = footerWidth,
+                maxWidth = footerWidth,
+                minHeight = if (split) constraints.maxHeight else 0,
+            ),
+        )
         if (hasHeader) state.headerHeightPx = headerPlaceable?.height ?: 0
-        if (hasFooter) state.footerHeightPx = footerPlaceable?.height ?: 0
-
-        // Measure main content. Its inner Modifier.layout blocks can now read the stored heights.
-        val mainPlaceable = measurables[0].measure(constraints)
-
+        if (hasFooter) state.footerHeightPx = if (split) 0 else footerPlaceable?.height ?: 0
+        val mainPlaceable = measurables[0].measure(bodyConstraints)
+        val bodyX = if (split && footerLayout == StickyFooterComponent.Layout.SPLIT_LEADING) footerWidth else 0
         layout(constraints.maxWidth, constraints.maxHeight) {
-            mainPlaceable.placeRelative(0, 0)
-            headerPlaceable?.placeRelative(0, 0)
-            footerPlaceable?.placeRelative(0, constraints.maxHeight - footerPlaceable.height)
+            mainPlaceable.placeRelative(bodyX, 0)
+            headerPlaceable?.placeRelative(bodyX, 0)
+            footerPlaceable?.placeRelative(
+                x = if (!split || bodyX > 0) 0 else bodyWidth,
+                y = if (split) {
+                    0
+                } else {
+                    constraints.maxHeight - footerPlaceable.height
+                },
+            )
         }
     }
 }
