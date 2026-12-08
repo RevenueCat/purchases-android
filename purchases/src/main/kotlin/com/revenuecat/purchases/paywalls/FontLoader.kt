@@ -179,17 +179,20 @@ internal class FontLoader(
         if (hasCheckedFoldersExist.get()) return true
 
         val success = when {
-            !cacheDir.exists() && !cacheDir.mkdirs() -> {
-                errorLog { "Unable to create cache directory for remote fonts: ${cacheDir.absolutePath}" }
-                false
-            }
-            !cacheDir.isDirectory -> {
+            cacheDir.isDirectory -> true
+            cacheDir.exists() -> {
                 errorLog { "Remote fonts cache path exists but is not a directory: ${cacheDir.absolutePath}" }
                 false
             }
-            else -> true
+            cacheDir.mkdirs() || cacheDir.isDirectory -> true
+            else -> {
+                errorLog { "Unable to create cache directory for remote fonts: ${cacheDir.absolutePath}" }
+                false
+            }
         }
-        hasCheckedFoldersExist.set(success)
+        if (success) {
+            hasCheckedFoldersExist.set(true)
+        }
         return success
     }
 

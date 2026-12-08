@@ -366,6 +366,53 @@ class FontLoaderTest {
         assertEquals(0, urlConnectionFactory.createdConnections.size)
     }
 
+    @Test
+    fun `getCachedFontFamilyOrStartDownload succeeds when cacheDir is created concurrently during mkdirs`() = runTest {
+        mockCacheDir.deleteRecursively()
+        val racingCacheDir = object : File(mockCacheDir.path) {
+            override fun mkdirs(): Boolean {
+                // Simulate another coroutine creating the directory after exists() returned false.
+                super.mkdirs()
+                return false
+            }
+        }
+        createFontLoader(providedCacheDir = racingCacheDir)
+
+        assertNull(fontLoader.getCachedFontFamilyOrStartDownload(fontInfo))
+        testScope.advanceUntilIdle()
+
+        verifyDownloadedFontFamily(fontLoader.getCachedFontFamilyOrStartDownload(fontInfo))
+        assertEquals(listOf(FONT_URL), urlConnectionFactory.createdConnections)
+    }
+
+    @Test
+    fun `getCachedFontFamilyOrStartDownload skips download when cacheDir path is an existing file`() = runTest {
+        mockCacheDir.deleteRecursively()
+        mockCacheDir.createNewFile()
+        createFontLoader()
+
+        assertNull(fontLoader.getCachedFontFamilyOrStartDownload(fontInfo))
+        testScope.advanceUntilIdle()
+
+        assertNull(fontLoader.getCachedFontFamilyOrStartDownload(fontInfo))
+        assertEquals(0, urlConnectionFactory.createdConnections.size)
+    }
+
+    @Test
+    fun `getCachedFontFamilyOrStartDownload skips download when cacheDir creation fails`() = runTest {
+        mockCacheDir.deleteRecursively()
+        val uncreatableCacheDir = object : File(mockCacheDir.path) {
+            override fun mkdirs(): Boolean = false
+        }
+        createFontLoader(providedCacheDir = uncreatableCacheDir)
+
+        assertNull(fontLoader.getCachedFontFamilyOrStartDownload(fontInfo))
+        testScope.advanceUntilIdle()
+
+        assertNull(fontLoader.getCachedFontFamilyOrStartDownload(fontInfo))
+        assertEquals(0, urlConnectionFactory.createdConnections.size)
+    }
+
     private fun createFontInfo(
         value: String = "TestFont",
         url: String = FONT_URL,
@@ -414,6 +461,7 @@ class FontLoaderTest {
             )
         ),
         assetURLResolver: (URL) -> List<URL> = { listOf(it) },
+        providedCacheDir: File? = mockCacheDir,
     ) {
         urlConnectionFactory = TestUrlConnectionFactory(
             mockedConnections = testUrlConnections,
@@ -422,7 +470,7 @@ class FontLoaderTest {
         fontLoader = FontLoader(
             context = mockContext,
             assetURLResolver = assetURLResolver,
-            providedCacheDir = mockCacheDir,
+            providedCacheDir = providedCacheDir,
             ioScope = testScope,
             urlConnectionFactory = urlConnectionFactory,
         )
