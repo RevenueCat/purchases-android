@@ -21,7 +21,6 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
 import java.net.URL
-import java.util.concurrent.atomic.AtomicBoolean
 import com.revenuecat.purchases.utils.Result as RCResult
 
 @OptIn(InternalRevenueCatAPI::class)
@@ -33,8 +32,6 @@ internal class FontLoader(
     private val ioScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val urlConnectionFactory: UrlConnectionFactory = DefaultUrlConnectionFactory(),
 ) {
-    private var hasCheckedFoldersExist: AtomicBoolean = AtomicBoolean(false)
-
     private val cacheDirectory: File? by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         providedCacheDir ?: context.cacheDir?.let { File(it, "rc_paywall_fonts") }
     }
@@ -176,21 +173,19 @@ internal class FontLoader(
     }
 
     private fun ensureFoldersExist(cacheDir: File): Boolean {
-        if (hasCheckedFoldersExist.get()) return true
-
-        val success = when {
-            !cacheDir.exists() && !cacheDir.mkdirs() -> {
-                errorLog { "Unable to create cache directory for remote fonts: ${cacheDir.absolutePath}" }
-                false
-            }
-            !cacheDir.isDirectory -> {
+        return when {
+            cacheDir.isDirectory -> true
+            cacheDir.mkdirs() -> true
+            cacheDir.isDirectory -> true
+            cacheDir.exists() -> {
                 errorLog { "Remote fonts cache path exists but is not a directory: ${cacheDir.absolutePath}" }
                 false
             }
-            else -> true
+            else -> {
+                errorLog { "Unable to create cache directory for remote fonts: ${cacheDir.absolutePath}" }
+                false
+            }
         }
-        hasCheckedFoldersExist.set(success)
-        return success
     }
 
     @Throws(IOException::class)

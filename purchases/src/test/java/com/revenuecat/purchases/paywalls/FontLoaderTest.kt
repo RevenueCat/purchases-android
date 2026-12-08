@@ -6,9 +6,14 @@ import com.revenuecat.purchases.UiConfig.AppConfig.FontsConfig.FontInfo
 import com.revenuecat.purchases.paywalls.components.properties.FontStyle
 import com.revenuecat.purchases.utils.TestUrlConnection
 import com.revenuecat.purchases.utils.TestUrlConnectionFactory
+import com.revenuecat.purchases.utils.UrlConnection
+import com.revenuecat.purchases.utils.UrlConnectionFactory
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -24,6 +29,11 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -207,6 +217,64 @@ class FontLoaderTest {
     }
 
     @Test
+    fun `concurrent font downloads do not skip a font when creating the cache directory`() = runTest {
+        val secondFontUrl = "https://example.com/font2.ttf"
+        val secondFontContent = "Font 2 Content"
+        val fontContents = mapOf(
+            FONT_URL to FONT_FILE_CONTENT,
+            secondFontUrl to secondFontContent,
+        )
+        val requestedUrls = ConcurrentLinkedQueue<String>()
+        val connectionFactory = object : UrlConnectionFactory {
+            override fun createConnection(
+                url: String,
+                connectTimeoutMillis: Int,
+                readTimeoutMillis: Int,
+                requestMethod: String,
+            ): UrlConnection {
+                requestedUrls += url
+                return TestUrlConnection(
+                    responseCode = HttpURLConnection.HTTP_OK,
+                    inputStream = ByteArrayInputStream(fontContents.getValue(url).toByteArray()),
+                )
+            }
+        }
+        val secondFont = createFontInfo(
+            value = "TestFont2",
+            url = secondFontUrl,
+            hash = calculateMd5(secondFontContent),
+            weight = 700,
+        )
+        mockCacheDir.deleteRecursively()
+        mockCacheDir = RacingCacheDirectory(mockCacheDir.path)
+
+        Executors.newFixedThreadPool(2).asCoroutineDispatcher().use { dispatcher ->
+            val scopeJob = SupervisorJob()
+            val ioScope = CoroutineScope(scopeJob + dispatcher)
+            fontLoader = FontLoader(
+                context = mockContext,
+                assetURLResolver = { listOf(it) },
+                providedCacheDir = mockCacheDir,
+                ioScope = ioScope,
+                urlConnectionFactory = connectionFactory,
+            )
+
+            assertNull(fontLoader.getCachedFontFamilyOrStartDownload(fontInfo))
+            assertNull(fontLoader.getCachedFontFamilyOrStartDownload(secondFont))
+            scopeJob.children.toList().forEach { it.join() }
+            scopeJob.cancel()
+
+            assertEquals(setOf(FONT_URL, secondFontUrl), requestedUrls.toSet())
+            val fontFamily = fontLoader.getCachedFontFamilyOrStartDownload(fontInfo)
+            assertEquals(fontFamily, fontLoader.getCachedFontFamilyOrStartDownload(secondFont))
+            val downloadedFontsByWeight = fontFamily!!.fonts.associateBy { it.weight }
+            assertEquals(setOf(400, 700), downloadedFontsByWeight.keys)
+            assertEquals(FONT_FILE_CONTENT, downloadedFontsByWeight.getValue(400).file.readText())
+            assertEquals(secondFontContent, downloadedFontsByWeight.getValue(700).file.readText())
+        }
+    }
+
+    @Test
     fun `getCachedFontFileOrStartDownload adds fonts to existing font family`() = runTest {
         val url2 = "https://example.com/font2.ttf"
         val font2Content = "Font 2 Content"
@@ -387,6 +455,20 @@ class FontLoaderTest {
         val style: FontStyle,
         val content: String = FONT_FILE_CONTENT
     )
+
+    private class RacingCacheDirectory(path: String) : File(path) {
+        private val initialExistenceChecks = AtomicInteger(0)
+        private val initialExistenceBarrier = CyclicBarrier(2)
+
+        override fun exists(): Boolean {
+            if (initialExistenceChecks.incrementAndGet() <= 2) {
+                val exists = super.exists()
+                initialExistenceBarrier.await(5, TimeUnit.SECONDS)
+                return exists
+            }
+            return super.exists()
+        }
+    }
 
     private fun verifyDownloadedFontFamily(
         fontFamily: DownloadedFontFamily?,
