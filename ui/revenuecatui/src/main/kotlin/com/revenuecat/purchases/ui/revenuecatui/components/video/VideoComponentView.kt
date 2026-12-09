@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.models.Checksum
 import com.revenuecat.purchases.paywalls.components.properties.VideoUrls
@@ -37,10 +38,12 @@ import com.revenuecat.purchases.ui.revenuecatui.components.style.VideoComponentS
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
 import com.revenuecat.purchases.ui.revenuecatui.extensions.applyIfNotNull
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
+import com.revenuecat.purchases.ui.revenuecatui.helpers.isInPreviewMode
 import kotlinx.coroutines.launch
 import java.net.URI
 import java.net.URL
 
+@OptIn(InternalRevenueCatAPI::class)
 @Suppress("CyclomaticComplexMethod", "LongMethod", "ModifierNotUsedAtRoot", "ModifierReused")
 @JvmSynthetic
 @Composable
@@ -48,7 +51,11 @@ internal fun VideoComponentView(
     style: VideoComponentStyle,
     state: PaywallState.Loaded.Components,
     modifier: Modifier = Modifier,
-    repository: FileRepository = state.fileRepositoryOverride ?: Purchases.sharedInstance.fileRepository,
+    repository: FileRepository? = if (isInPreviewMode()) {
+        null
+    } else {
+        state.fileRepositoryOverride ?: Purchases.sharedInstanceOrNull?.fileRepository
+    },
 ) {
     val videoState = rememberUpdatedVideoComponentState(style, state)
 
@@ -86,7 +93,7 @@ internal fun VideoComponentView(
         }
 
         // Get video URL - only when visible to avoid initializing all videos at once
-        val videoUrl = if (isVisible) {
+        val videoUrl = if (isVisible && repository != null) {
             rememberVideoContentState(videoState.videoUrls, repository)
         } else {
             null
