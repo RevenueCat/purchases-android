@@ -159,6 +159,21 @@ internal abstract class BaseBackendIntegrationTest {
         )
     }
 
+    /**
+     * The base prefs mock does not persist, so back it with a real map: otherwise the stored ETag is never read
+     * back and a second request could not send `X-RevenueCat-ETag`. Must run after [setupTest], which recreates
+     * the mocks.
+     */
+    protected fun backSharedPreferencesWithMap(): MutableMap<String, String?> {
+        val prefsBacking = mutableMapOf<String, String?>()
+        every { sharedPreferences.getString(any(), any()) } answers { prefsBacking[firstArg()] ?: secondArg() as String? }
+        every { sharedPreferencesEditor.putString(any(), any()) } answers {
+            prefsBacking[firstArg()] = secondArg()
+            sharedPreferencesEditor
+        }
+        return prefsBacking
+    }
+
     protected fun ensureBlockFinishes(block: (CountDownLatch) -> Unit) {
         val latch = CountDownLatch(1)
         block(latch)

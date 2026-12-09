@@ -13,11 +13,15 @@ import com.revenuecat.purchases.common.events.BackendEvent
 import com.revenuecat.purchases.common.events.BackendStoredEvent
 import com.revenuecat.purchases.common.events.EventsRequest
 import com.revenuecat.purchases.common.events.toBackendEvent
+import com.revenuecat.purchases.common.networking.ETagCacheMetadata
 import com.revenuecat.purchases.common.networking.Endpoint
+import com.revenuecat.purchases.common.networking.HTTPResult
 import com.revenuecat.purchases.common.offlineentitlements.ProductEntitlementMapping
 import com.revenuecat.purchases.common.verification.SignatureVerificationMode
+import com.revenuecat.purchases.common.verification.SignatureVerificationResult
 import com.revenuecat.purchases.customercenter.CustomerCenterConfigData
 import com.revenuecat.purchases.paywalls.events.PaywallEventType
+import io.mockk.every
 import io.mockk.verify
 import kotlinx.serialization.json.Json
 import org.assertj.core.api.Assertions.assertThat
@@ -329,6 +333,60 @@ internal class ProductionBackendIntegrationTest: BaseBackendIntegrationTest() {
         assertThat(deserialized.id).isEqualTo("id")
         assertThat(deserialized.adFormat).isEqualTo("banner")
         assertThat(deserialized.networkName).isEqualTo("networkName")
+    }
+
+    @Test
+    fun `a verified 304 is served from the cache when the cached entry has its eTag`() {
+        setupTest(SignatureVerificationMode.Enforced())
+        backSharedPreferencesWithMap()
+        val endpoint = Endpoint.GetCustomerInfo("test-user-id")
+
+        val firstResult = performGetRequest(endpoint)
+        val secondResult = performGetRequest(endpoint)
+
+        assertThat(recordedResponseCodes.drop(1)).containsExactly(304)
+        assertThat(secondResult.origin).isEqualTo(HTTPResult.Origin.CACHE)
+        assertThat(secondResult.payloadText).isEqualTo(firstResult.payloadText)
+        assertThat(secondResult.verificationResult).isEqualTo(SignatureVerificationResult.Verified)
+    }
+
+    @Test
+    fun `a verified 304 is not served from the cache when the cached entry has a different eTag`() {
+        setupTest(SignatureVerificationMode.Enforced())
+        val prefsBacking = backSharedPreferencesWithMap()
+        val endpoint = Endpoint.GetCustomerInfo("test-user-id")
+        val urlString = URL(appConfig.baseURL, endpoint.getPath()).toString()
+
+        performGetRequest(endpoint)
+
+        // The request goes out with the stored eTag, so the entry can only differ from the 304 if it changes
+        // once the response is in. Verification runs between receiving the response and reading the cache,
+        // and only a 304 is verified with an empty body.
+        every {
+            signingManager.verifyResponse(any(), any(), any(), any(), any(), any(), any(), any())
+        } answers {
+            if (arg<ByteArray?>(3)?.isEmpty() == true) {
+                val metadata = ETagCacheMetadata.deserialize(prefsBacking.getValue(urlString)!!)!!
+                prefsBacking[urlString] = metadata.copy(eTagData = metadata.eTagData.copy(eTag = "other-etag")).serialize()
+            }
+            callOriginal()
+        }
+
+        val result = performGetRequest(endpoint)
+
+        assertThat(recordedResponseCodes.drop(1)).containsExactly(304, 200)
+        assertThat(result.origin).isEqualTo(HTTPResult.Origin.BACKEND)
+        assertThat(result.verificationResult).isEqualTo(SignatureVerificationResult.Verified)
+    }
+
+    private fun performGetRequest(endpoint: Endpoint): HTTPResult {
+        return httpClient.performRequest(
+            appConfig.baseURL,
+            endpoint,
+            body = null,
+            postFieldsToSign = null,
+            requestHeaders = backendHelper.authenticationHeaders,
+        )
     }
 
     @Test

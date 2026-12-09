@@ -1,7 +1,10 @@
 package com.revenuecat.purchases.common
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.common.diagnostics.DiagnosticsTracker
+import com.revenuecat.purchases.common.networking.ETagManager
 import com.revenuecat.purchases.common.networking.Endpoint
 import com.revenuecat.purchases.common.networking.HTTPRequest
 import com.revenuecat.purchases.common.networking.HTTPResult
@@ -607,6 +610,73 @@ internal class HTTPClientVerificationTest: BaseHTTPClientTest() {
         assertThat(result.verificationResult).isEqualTo(SignatureVerificationResult.Verified)
     }
 
+    // region ETag cache
+
+    @Test
+    fun `performRequest refetches when a verified 304 carries a different eTag than the cached one`() {
+        val endpoint = Endpoint.GetCustomerInfo("test-user-id")
+        val cachedPayload = "{\"cached\":true}"
+        val updatedPayload = "{\"cached\":false}"
+        client = createClient(eTagManager = createRealETagManager())
+        mockSigningResult(SignatureVerificationResult.Verified)
+
+        enqueueSigned(RCHTTPStatusCodes.SUCCESS, cachedPayload, eTag = "cachedETag")
+        assertThat(performGetRequest(endpoint).payloadText).isEqualTo(cachedPayload)
+
+        enqueueSigned(RCHTTPStatusCodes.NOT_MODIFIED, "", eTag = "updatedETag")
+        enqueueSigned(RCHTTPStatusCodes.SUCCESS, updatedPayload, eTag = "updatedETag")
+        val result = performGetRequest(endpoint)
+
+        assertThat(result.payloadText).isEqualTo(updatedPayload)
+        assertThat(result.origin).isEqualTo(HTTPResult.Origin.BACKEND)
+        assertThat(result.verificationResult).isEqualTo(SignatureVerificationResult.Verified)
+        assertThat(server.requestCount).isEqualTo(3)
+        server.takeRequest()
+        assertThat(server.takeRequest().getHeader(HTTPRequest.ETAG_HEADER_NAME)).isEqualTo("cachedETag")
+        assertThat(server.takeRequest().getHeader(HTTPRequest.ETAG_HEADER_NAME)).isNullOrEmpty()
+    }
+
+    @Test
+    fun `performRequest does not serve the cached response when verified 304s keep carrying a different eTag`() {
+        val endpoint = Endpoint.GetCustomerInfo("test-user-id")
+        val cachedPayload = "{\"cached\":true}"
+        client = createClient(eTagManager = createRealETagManager())
+        mockSigningResult(SignatureVerificationResult.Verified)
+
+        enqueueSigned(RCHTTPStatusCodes.SUCCESS, cachedPayload, eTag = "cachedETag")
+        assertThat(performGetRequest(endpoint).payloadText).isEqualTo(cachedPayload)
+
+        enqueueSigned(RCHTTPStatusCodes.NOT_MODIFIED, "", eTag = "updatedETag")
+        enqueueSigned(RCHTTPStatusCodes.NOT_MODIFIED, "", eTag = "updatedETag")
+        val result = performGetRequest(endpoint)
+
+        assertThat(result.payloadText).isNotEqualTo(cachedPayload)
+        assertThat(result.origin).isEqualTo(HTTPResult.Origin.BACKEND)
+        assertThat(result.responseCode).isEqualTo(RCHTTPStatusCodes.NOT_MODIFIED)
+        assertThat(server.requestCount).isEqualTo(3)
+    }
+
+    @Test
+    fun `performRequest serves the cached response when a verified 304 carries the cached eTag`() {
+        val endpoint = Endpoint.GetCustomerInfo("test-user-id")
+        val cachedPayload = "{\"cached\":true}"
+        client = createClient(eTagManager = createRealETagManager())
+        mockSigningResult(SignatureVerificationResult.Verified)
+
+        enqueueSigned(RCHTTPStatusCodes.SUCCESS, cachedPayload, eTag = "cachedETag")
+        assertThat(performGetRequest(endpoint).payloadText).isEqualTo(cachedPayload)
+
+        enqueueSigned(RCHTTPStatusCodes.NOT_MODIFIED, "", eTag = "cachedETag")
+        val result = performGetRequest(endpoint)
+
+        assertThat(result.payloadText).isEqualTo(cachedPayload)
+        assertThat(result.origin).isEqualTo(HTTPResult.Origin.CACHE)
+        assertThat(result.verificationResult).isEqualTo(SignatureVerificationResult.Verified)
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    // endregion
+
     // region RC Container Format verification
 
     @Test
@@ -720,6 +790,33 @@ internal class HTTPClientVerificationTest: BaseHTTPClientTest() {
     }
 
     // endregion
+
+    private fun createRealETagManager(): ETagManager {
+        val eTagManager = ETagManager(ApplicationProvider.getApplicationContext<Context>())
+        eTagManager.clearCaches()
+        return eTagManager
+    }
+
+    private fun performGetRequest(endpoint: Endpoint): HTTPResult {
+        return client.performRequest(
+            baseURL,
+            endpoint,
+            body = null,
+            postFieldsToSign = null,
+            requestHeaders = emptyMap(),
+        )
+    }
+
+    private fun enqueueSigned(responseCode: Int, body: String, eTag: String) {
+        server.enqueue(
+            MockResponse()
+                .setBody(body)
+                .setResponseCode(responseCode)
+                .setHeader(HTTPResult.SIGNATURE_HEADER_NAME, "test-signature")
+                .setHeader(HTTPResult.REQUEST_TIME_HEADER_NAME, 1234567890L)
+                .setHeader(HTTPResult.ETAG_HEADER_NAME, eTag),
+        )
+    }
 
     private fun mockSigningResult(result: SignatureVerificationResult) {
         every {

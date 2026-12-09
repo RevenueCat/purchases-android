@@ -183,7 +183,7 @@ internal class ETagManager(
         )
         eTagHeader?.let { eTagInResponse ->
             if (shouldUseCachedVersion(responseCode)) {
-                val storedResult = getStoredResult(urlString)?.let { storedResult ->
+                val storedResult = getStoredResultForETag(urlString, eTagInResponse)?.let { storedResult ->
                     storedResult.copy(
                         // This assumes we won't store verification failures in the cache and we will clear the cache
                         // when enabling verification.
@@ -207,10 +207,19 @@ internal class ETagManager(
 
     internal fun shouldUseCachedVersion(responseCode: Int) = responseCode == RCHTTPStatusCodes.NOT_MODIFIED
 
-    @Suppress("ReturnCount")
     internal fun getStoredResult(urlString: String): HTTPResult? {
-        val serialized = prefs.value.getString(urlString, null) ?: return null
-        val metadata = ETagCacheMetadata.deserialize(serialized) ?: return null
+        return getStoredMetadata(urlString)?.let { readStoredResult(urlString, it) }
+    }
+
+    // A 304 only vouches for the eTag it carries, so the stored payload is used only when it was stored
+    // under that same eTag. Anything else reads as a miss.
+    private fun getStoredResultForETag(urlString: String, eTag: String): HTTPResult? {
+        return getStoredMetadata(urlString)
+            ?.takeIf { it.eTagData.eTag == eTag }
+            ?.let { readStoredResult(urlString, it) }
+    }
+
+    private fun readStoredResult(urlString: String, metadata: ETagCacheMetadata): HTTPResult? {
         // Lock-free read: a store racing this fails the checksum, costing one spurious miss plus its
         // refresh retry. Without that check a bad entry never heals, because HTTPResult.body swallows
         // the parse failure and the server keeps answering 304 for its eTag.

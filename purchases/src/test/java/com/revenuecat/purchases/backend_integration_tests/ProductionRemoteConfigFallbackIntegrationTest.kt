@@ -152,20 +152,6 @@ internal class ProductionRemoteConfigFallbackIntegrationTest : BaseBackendIntegr
     }
 
     /**
-     * The base prefs mock does not persist, so back it with a real map: otherwise the stored ETag is never read
-     * back and a second request could not send `X-RevenueCat-ETag`. Must run after [setupTest], which recreates
-     * the mocks.
-     */
-    private fun backSharedPreferencesWithMap() {
-        val prefsBacking = mutableMapOf<String, String?>()
-        every { sharedPreferences.getString(any(), any()) } answers { prefsBacking[firstArg()] ?: secondArg() as String? }
-        every { sharedPreferencesEditor.putString(any(), any()) } answers {
-            prefsBacking[firstArg()] = secondArg()
-            sharedPreferencesEditor
-        }
-    }
-
-    /**
      * Performs a single fallback request and blocks until it completes, returning the error (or `null`), the
      * parsed [RemoteConfiguration] (or `null` on error), and the [SignatureVerificationResult] (or `null` on error).
      */

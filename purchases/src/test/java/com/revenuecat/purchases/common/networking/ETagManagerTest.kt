@@ -645,6 +645,62 @@ class ETagManagerTest {
     }
 
     @Test
+    fun `getHTTPResultFromCacheOrBackend on 304 with a different eTag than the stored one is treated as a miss`() {
+        val urlString = "http://localhost:100/v1/subscribers/appUserID"
+        val cachedHttpResult = HTTPResult.createResult(
+            payload = "{\"cached\":true}",
+            origin = HTTPResult.Origin.CACHE,
+            verificationResult = SignatureVerificationResult.Verified,
+        )
+        mockCachedHTTPResult("storedETag", urlString, httpResult = cachedHttpResult)
+
+        val result = underTest.getHTTPResultFromCacheOrBackend(
+            responseCode = RCHTTPStatusCodes.NOT_MODIFIED,
+            payload = "",
+            eTagHeader = "otherETag",
+            urlString = urlString,
+            refreshETag = false,
+            requestDate = null,
+            verificationResult = SignatureVerificationResult.Verified,
+            isLoadShedderResponse = false,
+            isFallbackURL = false,
+        )
+
+        assertThat(result).isNull()
+        assertThat(putStringKeys).isEmpty()
+    }
+
+    @Test
+    fun `getHTTPResultFromCacheOrBackend on 304 with a different eTag uses the backend result when already retried`() {
+        val urlString = "http://localhost:100/v1/subscribers/appUserID"
+        val cachedPayload = "{\"cached\":true}"
+        val cachedHttpResult = HTTPResult.createResult(
+            payload = cachedPayload,
+            origin = HTTPResult.Origin.CACHE,
+            verificationResult = SignatureVerificationResult.Verified,
+        )
+        mockCachedHTTPResult("storedETag", urlString, httpResult = cachedHttpResult)
+
+        val result = underTest.getHTTPResultFromCacheOrBackend(
+            responseCode = RCHTTPStatusCodes.NOT_MODIFIED,
+            payload = "",
+            eTagHeader = "otherETag",
+            urlString = urlString,
+            refreshETag = true,
+            requestDate = null,
+            verificationResult = SignatureVerificationResult.Verified,
+            isLoadShedderResponse = false,
+            isFallbackURL = false,
+        )
+
+        assertThat(result).isNotNull
+        assertThat(result!!.responseCode).isEqualTo(RCHTTPStatusCodes.NOT_MODIFIED)
+        assertThat(result.origin).isEqualTo(HTTPResult.Origin.BACKEND)
+        assertThat(result.payloadText).isNotEqualTo(cachedPayload)
+        assertThat(putStringKeys).isEmpty()
+    }
+
+    @Test
     fun `verificationResults are expected between cache and backend`() {
         data class TestCase(
             val cachedVerificationResult: SignatureVerificationResult,
