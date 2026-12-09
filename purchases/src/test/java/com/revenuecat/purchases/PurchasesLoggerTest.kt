@@ -12,6 +12,7 @@ import com.revenuecat.purchases.common.errorLog
 import com.revenuecat.purchases.common.infoLog
 import com.revenuecat.purchases.common.verboseLog
 import com.revenuecat.purchases.common.warnLog
+import com.revenuecat.purchases.strings.Emojis
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
 import org.junit.Before
@@ -154,5 +155,19 @@ class PurchasesLoggerTest {
         test.invoke()
 
         Purchases.logLevel = level
+    }
+
+    @Test
+    fun `errorLog reports a store error as a store error`() {
+        errorLog(PurchasesError(PurchasesErrorCode.StoreProblemError))
+
+        assertThat(handler.errorMessage).startsWith(Emojis.ROBOT)
+    }
+
+    @Test
+    fun `errorLog reports a non-store error as a RevenueCat error`() {
+        errorLog(PurchasesError(PurchasesErrorCode.NetworkError))
+
+        assertThat(handler.errorMessage).startsWith(Emojis.SAD_CAT_EYES)
     }
 }

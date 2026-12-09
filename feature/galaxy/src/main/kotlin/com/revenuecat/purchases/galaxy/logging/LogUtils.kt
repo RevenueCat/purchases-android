@@ -3,8 +3,8 @@ package com.revenuecat.purchases.galaxy.logging
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.LogLevel
 import com.revenuecat.purchases.PurchasesError
-import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.common.Config
+import com.revenuecat.purchases.isStoreError
 
 /**
  * Whether debug logs are enabled
@@ -59,39 +59,8 @@ private inline fun logIfEnabled(
 
 private const val PURCHASES_LOG_TAG: String = "[Purchases]"
 
+@OptIn(InternalRevenueCatAPI::class)
 @JvmSynthetic
 internal fun errorLog(error: PurchasesError) {
-    when (error.code) {
-        PurchasesErrorCode.UnknownError,
-        PurchasesErrorCode.NetworkError,
-        PurchasesErrorCode.ReceiptAlreadyInUseError,
-        PurchasesErrorCode.UnexpectedBackendResponseError,
-        PurchasesErrorCode.InvalidAppUserIdError,
-        PurchasesErrorCode.OperationAlreadyInProgressError,
-        PurchasesErrorCode.UnknownBackendError,
-        PurchasesErrorCode.LogOutWithAnonymousUserError,
-        PurchasesErrorCode.ConfigurationError,
-        PurchasesErrorCode.UnsupportedError,
-        PurchasesErrorCode.EmptySubscriberAttributesError,
-        PurchasesErrorCode.CustomerInfoError,
-        PurchasesErrorCode.SignatureVerificationError,
-        PurchasesErrorCode.InvalidSubscriberAttributesError,
-        PurchasesErrorCode.TestStoreSimulatedPurchaseError,
-        -> log(LogIntent.RC_ERROR) { error.toString() }
-
-        PurchasesErrorCode.PurchaseCancelledError,
-        PurchasesErrorCode.StoreProblemError,
-        PurchasesErrorCode.PurchaseNotAllowedError,
-        PurchasesErrorCode.PurchaseInvalidError,
-        PurchasesErrorCode.ProductNotAvailableForPurchaseError,
-        PurchasesErrorCode.ProductAlreadyPurchasedError,
-        PurchasesErrorCode.InvalidReceiptError,
-        PurchasesErrorCode.MissingReceiptFileError,
-        PurchasesErrorCode.InvalidAppleSubscriptionKeyError,
-        PurchasesErrorCode.IneligibleError,
-        PurchasesErrorCode.InsufficientPermissionsError,
-        PurchasesErrorCode.PaymentPendingError,
-        PurchasesErrorCode.InvalidCredentialsError,
-        -> log(LogIntent.GOOGLE_ERROR) { error.toString() }
-    }
+    log(if (error.code.isStoreError) LogIntent.GOOGLE_ERROR else LogIntent.RC_ERROR) { error.toString() }
 }

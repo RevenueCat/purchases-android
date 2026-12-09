@@ -99,7 +99,10 @@ if grown_baselines.any?
   end
 end
 
-fail_on_generated_edits(["purchases/src/main/kotlin/generated/"])
+fail_on_generated_edits([
+  "purchases/src/main/kotlin/generated/",
+  "api-tester/src/main/java/com/revenuecat/apitester/kotlin/PurchasesErrorCodeAPI.kt",
+])
 
 # Report the public API this PR changes. The SDK API feed is announced from main instead, by
 # danger/announce_api_changes.rb.
