@@ -21,6 +21,7 @@ import com.revenuecat.purchases.common.errorLog
 import com.revenuecat.purchases.common.events.FeatureEvent
 import com.revenuecat.purchases.common.infoLog
 import com.revenuecat.purchases.common.localrules.LocalRulesEvaluator
+import com.revenuecat.purchases.common.localrules.RulesDimensionSnapshot
 import com.revenuecat.purchases.common.localrules.RulesDimensionValue
 import com.revenuecat.purchases.common.uiconfig.UiConfigProvider
 import com.revenuecat.purchases.common.verboseLog
@@ -31,16 +32,20 @@ import com.revenuecat.purchases.common.workflows.WorkflowStep
 import com.revenuecat.purchases.common.workflows.WorkflowStepGating
 import com.revenuecat.purchases.common.workflows.events.WorkflowEvent
 import com.revenuecat.purchases.common.workflows.events.WorkflowStepEntryReason
+import com.revenuecat.purchases.rules.EventCountSource
+import com.revenuecat.purchases.rules.RulesEngine
 import com.revenuecat.purchases.withPresentedCheckpointIdentifier
 import com.revenuecat.purchases.withPresentedWorkflowContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.Date
 import java.util.UUID
 
 /**
  * Resolves a checkpoint through the `checkpoint_rules` topic: the checkpoint's rules are read from remote config
- * and evaluated in order against locally collected dimensions, and the first rule whose audience matches wins.
+ * and evaluated in order against locally collected dimensions. The first rule matching its audience and optional
+ * timing/frequency predicate wins.
  *
  * The winner is final. If its workflow turns out to be unservable — its body unavailable, a step's gate
  * unreadable, or the offerings its steps present unfetchable — the checkpoint resolves to
@@ -64,6 +69,7 @@ internal class CheckpointWorkflowResolverImpl(
     private val audiencesConfigProvider: AudiencesConfigProvider,
     private val localRulesEvaluator: LocalRulesEvaluator,
     private val getOfferings: suspend () -> Offerings,
+    private val eventCountSourceAt: (Date) -> EventCountSource? = { null },
     private val track: (FeatureEvent) -> Unit = {},
 ) : CheckpointWorkflowResolver {
 
@@ -121,7 +127,7 @@ internal class CheckpointWorkflowResolverImpl(
         // dimension this SDK does not supply is the latter: the evaluator already counts it as a non-match.
         val rule = matchResult.getOrElse { error ->
             return configurationUnavailable(
-                "The audiences for checkpoint '$identifier' could not be evaluated: ${error.message}",
+                "The rules for checkpoint '$identifier' could not be evaluated: ${error.message}",
                 traceId,
             )
         }
@@ -160,10 +166,31 @@ internal class CheckpointWorkflowResolverImpl(
             customVariables = CustomVariableKeyValidator.validateAndFilter(customVariables),
             entryCheckpointIdentifier = null,
             logPrefix = "[Checkpoint '$identifier'] ",
+            additionalCondition = ::matchesEventPredicate,
         ) { rule ->
             audiences[rule.audienceId]
                 ?.let { audience -> Result.success(audience.rules) }
                 ?: Result.failure(AudienceUnavailableException(rule.audienceId))
+        }
+    }
+
+    private fun matchesEventPredicate(rule: CheckpointRule, snapshot: RulesDimensionSnapshot): Result<Boolean> {
+        val predicate = rule.timingFrequencyPredicate ?: return Result.success(true)
+        return if (predicate is JsonObject && predicate.size == 1) {
+            try {
+                val source = eventCountSourceAt(snapshot.evaluationDate)
+                RulesEngine.evaluate(predicate.toString(), snapshot.values, source)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                Result.failure(e)
+            }
+        } else {
+            Result.failure(
+                RulesEngine.EvaluationException.TypeMismatch(
+                    "timing_frequency_predicate expected one operator",
+                ),
+            )
         }
     }
 

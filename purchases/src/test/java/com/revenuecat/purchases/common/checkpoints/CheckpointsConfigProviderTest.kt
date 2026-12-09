@@ -18,6 +18,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
 import org.junit.Before
@@ -102,6 +104,25 @@ internal class CheckpointsConfigProviderTest {
                 ),
             ),
         )
+    }
+
+    @Test
+    fun `checkpoint rules retain compiled timing frequency predicates independently of other rules`() {
+        val predicate = """{"===":[{"rc.eventCount":["rule_delivered","first","period",300]},0]}"""
+        val response = JsonTools.json.decodeFromString<CheckpointResponse>(
+            """
+            {"rules":[
+              {"id":"first","audience_id":"aud","workflow_id":"wf","timing_frequency_predicate":$predicate},
+              {"id":"second","audience_id":"aud","workflow_id":"wf"},
+              {"id":"third","audience_id":"aud","workflow_id":"wf","timing_frequency_predicate":"malformed"},
+              {"id":"fourth","audience_id":"aud","workflow_id":"wf","timing_frequency_predicate":null}
+            ]}
+            """.trimIndent(),
+        )
+
+        assertThat(response.rules.map { it.id }).containsExactly("first", "second", "third", "fourth")
+        assertThat(response.rules.map { it.timingFrequencyPredicate })
+            .containsExactly(JsonTools.json.parseToJsonElement(predicate), null, JsonPrimitive("malformed"), JsonNull)
     }
 
     @Test

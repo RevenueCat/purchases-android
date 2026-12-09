@@ -46,6 +46,8 @@ import com.revenuecat.purchases.models.Price
 import com.revenuecat.purchases.models.TestStoreProduct
 import com.revenuecat.purchases.paywalls.events.CustomPaywallEvent
 import com.revenuecat.purchases.paywalls.events.CustomPaywallImpressionParams
+import com.revenuecat.purchases.rules.EventCountMode
+import com.revenuecat.purchases.rules.EventCountSource
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -88,6 +90,7 @@ class CheckpointWorkflowResolverImplTest {
     private lateinit var mockOfferings: Offerings
     private var offeringsFetchError: PurchasesError? = null
     private val trackedEvents = mutableListOf<FeatureEvent>()
+    private var eventCountSource: EventCountSource? = null
     private var offeringsFetched = 0
 
     private lateinit var resolver: CheckpointWorkflowResolverImpl
@@ -126,6 +129,7 @@ class CheckpointWorkflowResolverImplTest {
                 offeringsFetchError?.let { throw PurchasesException(it) }
                 mockOfferings
             },
+            eventCountSourceAt = { eventCountSource },
             track = { trackedEvents.add(it) },
         )
     }
@@ -254,6 +258,96 @@ class CheckpointWorkflowResolverImplTest {
     @Test
     fun `a matched workflow reports the rule that was served`() = runTest {
         assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
+    }
+
+    private fun cappedRule(workflowId: String, event: String = "rule_delivered"): CheckpointRule {
+        val rule = rule(workflowId)
+        val predicate = """{"===":[{"rc.eventCount":["$event","${rule.id}","period",300]},0]}"""
+        return rule.copy(timingFrequencyPredicate = Json.parseToJsonElement(predicate))
+    }
+
+    @Test
+    fun `a capped first rule falls through and the next eligible rule wins`() = runTest {
+        configureRules(cappedRule("wf5678"), cappedRule("wf1234"))
+        val snapshotDate = Date(1_000_000L)
+        val sourceDates = mutableListOf<Date>()
+        val reads = mutableListOf<String>()
+        val source = EventCountSource { id, mode ->
+            reads += id
+            assertThat(mode).isEqualTo(EventCountMode.Period(300))
+            if (id == "rule_wf5678") 1 else 0
+        }
+        resolver = CheckpointWorkflowResolverImpl(
+            workflowManager = mockWorkflowManager,
+            uiConfigProvider = mockUiConfigProvider,
+            checkpointsConfigProvider = mockCheckpointsConfigProvider,
+            audiencesConfigProvider = mockAudiencesConfigProvider,
+            localRulesEvaluator = LocalRulesEvaluator(
+                providers = emptyList(),
+                currentAppUserId = { "user" },
+                dateProvider = mockk { every { now } returns snapshotDate },
+            ),
+            getOfferings = { mockOfferings },
+            eventCountSourceAt = { date ->
+                sourceDates += date
+                source
+            },
+        )
+
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
+        assertThat(reads).containsExactly("rule_wf5678", "rule_wf1234")
+        assertThat(sourceDates).containsExactly(snapshotDate, snapshotDate)
+    }
+
+    @Test
+    fun `a false audience short circuits its timing frequency predicate`() = runTest {
+        configureRules(cappedRule("wf5678"), rule("wf1234"))
+        configureAudiences(Audience("aud_wf5678", "false"), alwaysMatching("aud_wf1234"))
+        eventCountSource = EventCountSource { _, _ -> throw AssertionError("unexpected count read") }
+
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
+    }
+
+    @Test
+    fun `cancelling a count read cancels checkpoint resolution before fallback`() = runTest {
+        configureRules(cappedRule("wf5678"), rule("wf1234"))
+        val cancellation = CancellationException("count cancelled")
+        eventCountSource = EventCountSource { _, _ -> throw cancellation }
+
+        assertThat(runCatching { resolve() }.exceptionOrNull()).isSameAs(cancellation)
+        coVerify(exactly = 0) { mockWorkflowManager.getWorkflowBody(any()) }
+    }
+
+    @Test
+    fun `unavailable counts or malformed timing frequency predicates cannot select a fallback workflow`() = runTest {
+        val first = cappedRule("wf5678")
+        configureRules(first, rule("wf1234"))
+        val unavailable = CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE
+        assertThat(noActionReason(resolve())).isEqualTo(unavailable)
+
+        eventCountSource = EventCountSource { _, _ -> error("count unavailable") }
+        assertThat(noActionReason(resolve())).isEqualTo(unavailable)
+
+        eventCountSource = EventCountSource { _, _ -> 0 }
+        configureRules(cappedRule("wf5678", "unknown"), rule("wf1234"))
+        assertThat(noActionReason(resolve())).isEqualTo(unavailable)
+        configureRules(first.copy(timingFrequencyPredicate = JsonPrimitive("invalid")), rule("wf1234"))
+        assertThat(noActionReason(resolve())).isEqualTo(unavailable)
+        coVerify(exactly = 0) { mockWorkflowManager.getWorkflowBody(any()) }
+    }
+
+    @Test
+    fun `a timing frequency predicate error from a stale generation is retried`() = runTest {
+        configureRules(cappedRule("wf1234"))
+        every { mockCheckpointsConfigProvider.isCurrent(any()) } returnsMany listOf(false, true, true)
+        var reads = 0
+        eventCountSource = EventCountSource { _, _ ->
+            if (++reads == 1) error("stale read")
+            0
+        }
+
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
+        assertThat(reads).isEqualTo(2)
     }
 
     @Test

@@ -64,12 +64,29 @@ internal class LocalRulesEvaluator(
         entryCheckpointIdentifier = null,
     ) { rule -> Result.success(rule.predicate) }
 
-    @Suppress("ReturnCount")
     suspend fun <Rule> match(
         rules: List<Rule>,
         customVariables: Map<String, RulesDimensionValue> = emptyMap(),
         logPrefix: String = "",
         entryCheckpointIdentifier: String?,
+        predicateFor: suspend (Rule) -> Result<String>,
+    ): Result<Rule?> = match(
+        rules = rules,
+        customVariables = customVariables,
+        logPrefix = logPrefix,
+        entryCheckpointIdentifier = entryCheckpointIdentifier,
+        additionalCondition = { _, _ -> Result.success(true) },
+        predicateFor = predicateFor,
+    )
+
+    /** A matched audience's additional condition may decline the rule, or fail the ordered match. */
+    @Suppress("ReturnCount", "LongParameterList")
+    suspend fun <Rule> match(
+        rules: List<Rule>,
+        customVariables: Map<String, RulesDimensionValue>,
+        logPrefix: String,
+        entryCheckpointIdentifier: String?,
+        additionalCondition: (Rule, RulesDimensionSnapshot) -> Result<Boolean>,
         predicateFor: suspend (Rule) -> Result<String>,
     ): Result<Rule?> {
         if (rules.isEmpty()) {
@@ -104,7 +121,10 @@ internal class LocalRulesEvaluator(
                 }
                 false
             }
-            if (matches) {
+            val ruleMatches = matches && additionalCondition(rule, snapshot).getOrElse { error ->
+                return Result.failure(LocalRulesEvaluationException.PredicateEvaluation(index, error))
+            }
+            if (ruleMatches) {
                 verboseLog { "${logPrefix}Rule ${index + 1} matched." }
                 return Result.success(rule)
             }

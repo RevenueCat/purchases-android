@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.SerializationException as JsonSerializationException
 
@@ -28,6 +29,9 @@ internal data class CheckpointRule(
     val audienceId: String,
     @SerialName("workflow_id")
     val workflowId: String,
+    // Retain the wire value so a malformed predicate reports an evaluation failure when its audience matches.
+    @SerialName("timing_frequency_predicate")
+    val timingFrequencyPredicate: JsonElement? = null,
 )
 
 private val checkpointRuleListSerializer = ListSerializer(CheckpointRule.serializer())
@@ -58,7 +62,10 @@ internal object CheckpointRulesSerializer : KSerializer<List<CheckpointRule>> {
 
     private fun decodeRule(decoder: JsonDecoder, element: JsonElement): CheckpointRule? =
         try {
-            validateRule(decoder.json.decodeFromJsonElement<CheckpointRule>(element))
+            val rule = decoder.json.decodeFromJsonElement<CheckpointRule>(element)
+            // Nullable field decoding collapses explicit null and omission. Only omission means uncapped.
+            val explicitNull = element is JsonObject && element["timing_frequency_predicate"] === JsonNull
+            validateRule(if (explicitNull) rule.copy(timingFrequencyPredicate = JsonNull) else rule)
         } catch (_: JsonSerializationException) {
             skipRule("invalid structure")
         }
