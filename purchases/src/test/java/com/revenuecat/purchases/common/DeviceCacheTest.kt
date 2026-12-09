@@ -349,7 +349,6 @@ class DeviceCacheTest {
         every {
             mockEditor.apply()
         } just runs
-        mockString(cache.appUserIDCacheKey, null)
         cache.cacheAppUserID(appUserID)
         verify {
             mockEditor.putString(cache.appUserIDCacheKey, any())
@@ -455,7 +454,7 @@ class DeviceCacheTest {
         mockString(cache.customerInfoCacheKey(appUserID), null)
         mockString(cache.virtualCurrenciesCacheKey(appUserID), null)
 
-        cache.clearCachesForAppUserID("appUserID", "nextUserID")
+        cache.clearCachesForAppUserID("appUserID")
 
         verify { mockEditor.remove(cache.appUserIDCacheKey) }
         verify { mockEditor.remove(cache.legacyAppUserIDCacheKey) }
@@ -481,7 +480,7 @@ class DeviceCacheTest {
         mockString(cache.legacyAppUserIDCacheKey, "legacyAppUserID")
         mockString(cache.customerInfoCacheKey(appUserID), null)
 
-        cache.clearCachesForAppUserID("appUserID", "nextUserID")
+        cache.clearCachesForAppUserID("appUserID")
         verify {
             mockEditor.remove(cache.customerInfoLastUpdatedCacheKey("appUserID"))
         }

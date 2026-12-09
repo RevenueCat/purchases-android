@@ -296,7 +296,7 @@ class EntitlementInfoHelperTest {
         )
         verify(exactly = 1) { callbackMock.onError(error) }
         // This is not currently used, but we want to make sure we don't call it by mistake
-        verify(exactly = 0) { mockCache.clearCachesForAppUserID(any(), any()) }
+        verify(exactly = 0) { mockCache.clearCachesForAppUserID(any()) }
     }
 
     // region offline entitlements customer info

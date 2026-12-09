@@ -6,52 +6,58 @@ import android.content.Context
 import android.database.SQLException
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.common.DateProvider
-import com.revenuecat.purchases.common.caching.DeviceCache
 import com.revenuecat.purchases.common.errorLog
 import com.revenuecat.purchases.common.events.EventsManager
+import com.revenuecat.purchases.common.warnLog
 import com.revenuecat.purchases.models.Checksum
 import com.revenuecat.purchases.rules.EventCountMode
 import com.revenuecat.purchases.rules.EventCountSource
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Date
 import java.util.concurrent.TimeUnit
 
+/**
+ * Holds the delivery history of the current App User ID, in a database file named after a hash of that ID.
+ * Opening one user's file deletes every other user's, so switching users starts from zero.
+ */
 internal class CheckpointDeliveryHistory(
     private val context: Context,
-    private val cache: DeviceCache,
+    // Read under the lock identity switches hold, so it never sees the ID missing while one clears and rewrites it.
+    private val currentAppUserID: () -> String?,
     private val clock: DateProvider,
-    projectKey: String,
     private val appSessionId: String = EventsManager.appSessionID.toString(),
     private val createStore: (Context, String) -> CheckpointRuleDeliveryStore = ::CheckpointRuleDeliveryStore,
-) {
-    // Shared across SDK instances so a read after reconfigure also follows confirmed writes.
-    internal companion object {
-        val io = Dispatchers.IO.limitedParallelism(1)
-    }
+) : CheckpointDeliveries {
 
-    private val store = lazy {
-        val projectHash = Checksum.generate(projectKey.toByteArray(), Checksum.Algorithm.SHA256).value
-        createStore(context, "revenuecat_checkpoint_$projectHash.db")
-    }
+    private var active: Pair<String, CheckpointRuleDeliveryStore>? = null
 
+    // Rejects new calls right away.
     @Volatile
     private var closed = false
 
-    @Synchronized
-    fun close() {
-        closed = true
-        CoroutineScope(io).launch {
-            if (store.isInitialized()) store.value.close()
+    // Set from the queue, so writes accepted before close still run, like iOS.
+    @Volatile
+    private var storeClosed = false
+
+    // Orders record() against close() without the monitor that SQLite work holds: record() runs on the main thread.
+    private val enqueueLock = Any()
+
+    override fun close() {
+        synchronized(enqueueLock) {
+            closed = true
+            CoroutineScope(CheckpointDeliveries.io).launch {
+                storeClosed = true
+                closeActive()
+            }
         }
     }
 
-    fun sourceAt(reference: Date): EventCountSource {
-        val identity = checkNotNull(cache.checkpointIdentity) { "Checkpoint delivery history has no identity" }
+    override fun sourceAt(reference: Date): EventCountSource {
+        val appUserID = checkNotNull(currentAppUserID()) { "Checkpoint delivery history has no App User ID" }
         return EventCountSource { rule, mode ->
             check(!closed) { "Checkpoint delivery history is closed" }
-            val count = store.value.forGeneration(identity, { !closed && identity == cache.checkpointIdentity }) {
+            val count = forUser(appUserID) {
                 when (mode) {
                     is EventCountMode.Period -> {
                         val window = TimeUnit.SECONDS.toMillis(mode.windowSeconds)
@@ -62,22 +68,48 @@ internal class CheckpointDeliveryHistory(
                     EventCountMode.Ever -> countDeliveriesEver(rule, reference.time)
                 }
             }
-            checkNotNull(count) { "Checkpoint delivery identity changed" }
+            checkNotNull(count) { "Checkpoint delivery App User ID changed" }
         }
     }
 
-    @Synchronized
-    fun record(identity: String, rule: String) {
-        if (closed || identity != cache.checkpointIdentity) return
+    // Only queues the write, like iOS: the user check runs on the queue, in forUser.
+    override fun record(appUserID: String, rule: String) {
         val timestamp = clock.now.time
-        CoroutineScope(io).launch {
-            try {
-                store.value.forGeneration(identity, { identity == cache.checkpointIdentity }) {
-                    recordDelivery(rule, timestamp, appSessionId)
+        synchronized(enqueueLock) {
+            if (closed) return
+            CoroutineScope(CheckpointDeliveries.io).launch {
+                try {
+                    forUser(appUserID) { recordDelivery(rule, timestamp, appSessionId) }
+                } catch (e: SQLException) {
+                    errorLog(e) { "Could not record checkpoint rule delivery." }
                 }
-            } catch (e: SQLException) {
-                errorLog(e) { "Could not record checkpoint rule delivery." }
             }
         }
+    }
+
+    // A late write for the previous user lands in a file the next user's first access deletes.
+    @Synchronized
+    private fun <T : Any> forUser(appUserID: String, operation: CheckpointRuleDeliveryStore.() -> T): T? {
+        if (storeClosed || appUserID != currentAppUserID()) return null
+        return storeFor(appUserID).operation().takeIf { appUserID == currentAppUserID() }
+    }
+
+    private fun storeFor(appUserID: String): CheckpointRuleDeliveryStore {
+        active?.let { (user, store) -> if (user == appUserID) return store }
+        closeActive()
+        // The file name is a hash, so the raw App User ID is never stored.
+        val name = Checksum.generate(appUserID.toByteArray(), Checksum.Algorithm.SHA256).value
+        val directory = CheckpointRuleDeliveryStore.directory(context)
+        // Includes SQLite's journal files: a leftover journal would be applied to that user's next database.
+        directory.listFiles()?.filterNot { it.name.startsWith(name) }?.forEach { other ->
+            if (!other.deleteRecursively()) warnLog { "Could not remove another user's checkpoint delivery history." }
+        }
+        return createStore(context, "$name.db").also { active = appUserID to it }
+    }
+
+    @Synchronized
+    private fun closeActive() {
+        active?.second?.close()
+        active = null
     }
 }

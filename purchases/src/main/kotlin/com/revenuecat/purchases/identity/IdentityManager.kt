@@ -187,7 +187,7 @@ internal class IdentityManager(
                         log(LogIntent.USER) {
                             IdentityStrings.LOG_IN_SUCCESSFUL.format(newAppUserID, created)
                         }
-                        deviceCache.clearCachesForAppUserID(oldAppUserID, newAppUserID)
+                        deviceCache.clearCachesForAppUserID(oldAppUserID)
                         clearRemoteConfigThenOfferingsCaches(newAppUserID)
                         subscriberAttributesCache.clearSubscriberAttributesIfSyncedForSubscriber(oldAppUserID)
 
@@ -349,7 +349,7 @@ internal class IdentityManager(
     @Synchronized
     private fun switchToIAMUserIfStillCurrent(oldAppUserID: String, newAppUserID: String): Boolean {
         if (currentAppUserID != oldAppUserID) return false
-        deviceCache.clearCachesForAppUserID(oldAppUserID, newAppUserID)
+        deviceCache.clearCachesForAppUserID(oldAppUserID)
         clearRemoteConfigThenOfferingsCaches(newAppUserID)
         subscriberAttributesCache.clearSubscriberAttributesIfSyncedForSubscriber(oldAppUserID)
         commitAppUserID(newAppUserID)
@@ -521,7 +521,7 @@ internal class IdentityManager(
     @Synchronized
     private fun resetAndSaveUserID(newUserID: String) {
         clearPaywallWebViewStorageIfUserChanged(currentAppUserID, newUserID)
-        deviceCache.clearCachesForAppUserID(currentAppUserID, newUserID)
+        deviceCache.clearCachesForAppUserID(currentAppUserID)
         clearRemoteConfigThenOfferingsCaches(newUserID)
         subscriberAttributesCache.clearSubscriberAttributesIfSyncedForSubscriber(currentAppUserID)
         offlineEntitlementsManager.resetOfflineCustomerInfoCache()

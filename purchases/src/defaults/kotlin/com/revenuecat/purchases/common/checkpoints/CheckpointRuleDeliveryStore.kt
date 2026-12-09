@@ -10,11 +10,6 @@ import java.io.File
 import java.io.IOException
 
 private object DeliverySql {
-    val createGeneration by lazy { load("create_history_generation") }
-    val matchesGeneration by lazy { load("matches_history_generation") }
-    val setGeneration by lazy { load("set_history_generation") }
-    val clearEvents by lazy { load("clear_history_events") }
-    val addAppSessionId by lazy { load("add_app_session_id") }
     val createTable by lazy { load("create_events") }
     val createIndex by lazy { load("create_events_index") }
     val createSessionIndex by lazy { load("create_events_session_index") }
@@ -39,57 +34,26 @@ private object DeliverySql {
 internal class CheckpointRuleDeliveryStore(context: Context, databaseName: String) :
     SQLiteOpenHelper(
         context.applicationContext,
-        File(directory(context), databaseName).absolutePath,
+        File(directory(context).apply { mkdirs() }, databaseName).absolutePath,
         null,
         DATABASE_VERSION,
     ) {
 
     internal companion object {
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 1
 
-        fun directory(context: Context) = File(context.applicationContext.noBackupFilesDir, "RevenueCat")
+        fun directory(context: Context) =
+            File(context.applicationContext.noBackupFilesDir, "RevenueCat/checkpoint-deliveries")
     }
 
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL(DeliverySql.createGeneration)
         db.execSQL(DeliverySql.createTable)
         db.execSQL(DeliverySql.createIndex)
         db.execSQL(DeliverySql.createSessionIndex)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 2) {
-            db.execSQL(DeliverySql.addAppSessionId)
-            db.execSQL(DeliverySql.createSessionIndex)
-        }
-        db.execSQL(DeliverySql.createGeneration)
-    }
-
-    fun <T : Any> forGeneration(
-        generation: String,
-        isCurrent: () -> Boolean,
-        operation: CheckpointRuleDeliveryStore.() -> T,
-    ): T? {
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            // Validate under the writer lock so a stale callback cannot reset a successor's history.
-            if (!isCurrent()) return null
-            if (DatabaseUtils.longForQuery(db, DeliverySql.matchesGeneration, arrayOf(generation)) == 0L) {
-                db.execSQL(DeliverySql.clearEvents)
-                db.execSQL(DeliverySql.setGeneration, arrayOf(generation))
-            }
-            val result = operation()
-            return if (isCurrent()) {
-                db.setTransactionSuccessful()
-                result
-            } else {
-                null
-            }
-        } finally {
-            db.endTransaction()
-        }
-    }
+    // Each database belongs to one App User ID and is created at the current schema, so there is nothing to upgrade.
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
     fun recordDelivery(ruleId: String, timestampMillis: Long, appSessionId: String) {
         writableDatabase.execSQL(DeliverySql.recordDelivery, arrayOf<Any>(ruleId, timestampMillis, appSessionId))
