@@ -2,10 +2,18 @@
 
 package com.revenuecat.purchases.iam
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.InternalRevenueCatAPI
+import com.revenuecat.purchases.common.DefaultDateProvider
+import com.revenuecat.purchases.common.SharedPreferencesManager
+import com.revenuecat.purchases.common.caching.DeviceCache
+import com.revenuecat.purchases.common.checkpoints.CheckpointDeliveryHistory
 import com.revenuecat.purchases.identity.Identity
 import com.revenuecat.purchases.logInWith
+import com.revenuecat.purchases.rules.EventCountMode
+import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
@@ -14,6 +22,31 @@ import org.junit.Test
 internal class IAMLoginEndToEndTest : IAMEndToEndTest() {
 
     private val oidc = Identity.oidc("oidc-id-token".toByteArray())
+
+    @Test
+    fun `signing in twice to the same account keeps its delivery count`() {
+        configure()
+        foregroundAndBootstrap()
+        awaitCustomerInfo { purchases.authentication.logIn(oidc, it) }.getOrThrow()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cache = DeviceCache(SharedPreferencesManager(context).getSharedPreferences(), API_KEY)
+        val clock = DefaultDateProvider()
+        val history = CheckpointDeliveryHistory(context, cache, clock, API_KEY)
+        fun count() = runBlocking(CheckpointDeliveryHistory.io) {
+            history.sourceAt(clock.now).countRuleDeliveries("rule", EventCountMode.Ever)
+        }
+
+        try {
+            history.record(checkNotNull(cache.checkpointIdentity), "rule")
+            assertThat(count()).isEqualTo(1L)
+            awaitCustomerInfo { purchases.authentication.logIn(oidc, it) }.getOrThrow()
+            assertThat(currentAppUserID).isEqualTo(IDENTIFIED)
+            assertThat(count()).isEqualTo(1L)
+        } finally {
+            history.close()
+            runBlocking(CheckpointDeliveryHistory.io) { /* Drain close before teardown. */ }
+        }
+    }
 
     @Test
     fun `logging in links the anonymous identity and switches to the identified user`() {

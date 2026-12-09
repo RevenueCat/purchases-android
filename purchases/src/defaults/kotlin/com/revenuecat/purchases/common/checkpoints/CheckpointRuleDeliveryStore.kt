@@ -10,6 +10,10 @@ import java.io.File
 import java.io.IOException
 
 private object DeliverySql {
+    val createGeneration by lazy { load("create_history_generation") }
+    val matchesGeneration by lazy { load("matches_history_generation") }
+    val setGeneration by lazy { load("set_history_generation") }
+    val clearEvents by lazy { load("clear_history_events") }
     val addAppSessionId by lazy { load("add_app_session_id") }
     val createTable by lazy { load("create_events") }
     val createIndex by lazy { load("create_events_index") }
@@ -33,24 +37,57 @@ private object DeliverySql {
 }
 
 internal class CheckpointRuleDeliveryStore(context: Context, databaseName: String) :
-    SQLiteOpenHelper(context.applicationContext, File(directory(context), databaseName).absolutePath, null, 2) {
+    SQLiteOpenHelper(
+        context.applicationContext,
+        File(directory(context), databaseName).absolutePath,
+        null,
+        DATABASE_VERSION,
+    ) {
 
     internal companion object {
+        private const val DATABASE_VERSION = 3
+
         fun directory(context: Context) = File(context.applicationContext.noBackupFilesDir, "RevenueCat")
     }
 
     override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(DeliverySql.createGeneration)
         db.execSQL(DeliverySql.createTable)
         db.execSQL(DeliverySql.createIndex)
         db.execSQL(DeliverySql.createSessionIndex)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion == 1 && newVersion == 2) {
+        if (oldVersion < 2) {
             db.execSQL(DeliverySql.addAppSessionId)
             db.execSQL(DeliverySql.createSessionIndex)
-        } else {
-            error("Missing checkpoint delivery database migration from $oldVersion to $newVersion")
+        }
+        db.execSQL(DeliverySql.createGeneration)
+    }
+
+    fun <T : Any> forGeneration(
+        generation: String,
+        isCurrent: () -> Boolean,
+        operation: CheckpointRuleDeliveryStore.() -> T,
+    ): T? {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            // Validate under the writer lock so a stale callback cannot reset a successor's history.
+            if (!isCurrent()) return null
+            if (DatabaseUtils.longForQuery(db, DeliverySql.matchesGeneration, arrayOf(generation)) == 0L) {
+                db.execSQL(DeliverySql.clearEvents)
+                db.execSQL(DeliverySql.setGeneration, arrayOf(generation))
+            }
+            val result = operation()
+            return if (isCurrent()) {
+                db.setTransactionSuccessful()
+                result
+            } else {
+                null
+            }
+        } finally {
+            db.endTransaction()
         }
     }
 

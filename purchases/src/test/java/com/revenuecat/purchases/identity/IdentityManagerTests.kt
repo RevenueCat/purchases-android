@@ -286,7 +286,7 @@ class IdentityManagerTests {
 
         identityManager.logIn(newAppUserID, { _, _ -> }, { })
 
-        verify(exactly = 1) { mockDeviceCache.clearCachesForAppUserID(oldAppUserID) }
+        verify(exactly = 1) { mockDeviceCache.clearCachesForAppUserID(oldAppUserID, newAppUserID) }
         verify(exactly = 1) {
             mockSubscriberAttributesCache.clearSubscriberAttributesIfSyncedForSubscriber(oldAppUserID)
         }
@@ -502,7 +502,7 @@ class IdentityManagerTests {
         identityManager.logOut { error = it }
 
         assertThat(error).isNull()
-        verify(exactly = 1) { mockDeviceCache.clearCachesForAppUserID(identifiedUserID) }
+        verify(exactly = 1) { mockDeviceCache.clearCachesForAppUserID(identifiedUserID, any()) }
         verify(exactly = 1) {
             mockSubscriberAttributesCache.clearSubscriberAttributesIfSyncedForSubscriber(
                 identifiedUserID
@@ -559,7 +559,7 @@ class IdentityManagerTests {
     fun testMigrationFromRandomIDConfiguringAnonymously() {
         every { mockDeviceCache.getCachedAppUserID() } returns null
         every { mockDeviceCache.getLegacyCachedAppUserID() } returns "an_old_random"
-        every { mockDeviceCache.clearCachesForAppUserID("an_old_random") } just Runs
+        every { mockDeviceCache.clearCachesForAppUserID("an_old_random", any()) } just Runs
         every { mockSubscriberAttributesCache.cleanUpSubscriberAttributeCache("an_old_random", any()) } just Runs
         identityManager.configure(null)
         assertCorrectlyIdentifiedWithAnonymous(oldID = "an_old_random")
@@ -569,7 +569,7 @@ class IdentityManagerTests {
     fun testMigrationFromRandomIDConfiguringWithUser() {
         every { mockDeviceCache.getCachedAppUserID() } returns null
         every { mockDeviceCache.getLegacyCachedAppUserID() } returns "an_old_random"
-        every { mockDeviceCache.clearCachesForAppUserID("an_old_random") } just Runs
+        every { mockDeviceCache.clearCachesForAppUserID("an_old_random", any()) } just Runs
         every { mockSubscriberAttributesCache.cleanUpSubscriberAttributeCache("cesar", any()) } just Runs
         identityManager.configure("cesar")
         assertCorrectlyIdentified("cesar")
@@ -734,7 +734,7 @@ class IdentityManagerTests {
 
         identityManager.switchUser(newAppUserID)
 
-        verify(exactly = 1) { mockDeviceCache.clearCachesForAppUserID(oldAppUserID) }
+        verify(exactly = 1) { mockDeviceCache.clearCachesForAppUserID(oldAppUserID, newAppUserID) }
         verify(exactly = 1) { mockOfferingsCache.clearCache() }
         verify(exactly = 1) { mockRemoteConfigManager.clearCache(newAppUserID) }
         verify(exactly = 1) {
@@ -835,7 +835,7 @@ class IdentityManagerTests {
 
         identityManager.switchUser("other-user")
 
-        verify(exactly = 0) { mockDeviceCache.clearCachesForAppUserID(any()) }
+        verify(exactly = 0) { mockDeviceCache.clearCachesForAppUserID(any(), any()) }
         assertThat(identityManager.currentAppUserID).isEqualTo(IdentityManager.UI_PREVIEW_MODE_APP_USER_ID)
     }
 
@@ -1029,7 +1029,7 @@ class IdentityManagerTests {
     private fun mockIdentifiedUser(identifiedUserID: String) {
         every { mockDeviceCache.getCachedAppUserID() } returns identifiedUserID
         every { mockDeviceCache.getLegacyCachedAppUserID() } returns null
-        every { mockDeviceCache.clearCachesForAppUserID(identifiedUserID) } just Runs
+        every { mockDeviceCache.clearCachesForAppUserID(identifiedUserID, any()) } just Runs
         every { mockSubscriberAttributesCache.clearSubscriberAttributesIfSyncedForSubscriber(identifiedUserID) } just Runs
         every { mockSubscriberAttributesCache.cleanUpSubscriberAttributeCache(identifiedUserID, any()) } just Runs
         every { mockBackend.clearCaches() } just Runs
@@ -1057,7 +1057,7 @@ class IdentityManagerTests {
     private fun mockCachedAnonymousUser() {
         every { mockDeviceCache.getCachedAppUserID() } returns stubAnonymousID
         every { mockDeviceCache.getLegacyCachedAppUserID() } returns null
-        every { mockDeviceCache.clearCachesForAppUserID(stubAnonymousID) } just Runs
+        every { mockDeviceCache.clearCachesForAppUserID(stubAnonymousID, any()) } just Runs
         every { mockSubscriberAttributesCache.clearSubscriberAttributesIfSyncedForSubscriber(stubAnonymousID) } just Runs
         every { mockBackend.clearCaches() } just Runs
     }

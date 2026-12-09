@@ -493,7 +493,7 @@ internal class PurchasesTest : BasePurchasesTest() {
         lock.await(200, TimeUnit.MILLISECONDS)
         assertThat(lock.count).isZero()
         // This is not currently used, but we want to make sure we don't call it by mistake
-        verify(exactly = 0) { mockCache.clearCachesForAppUserID(any()) }
+        verify(exactly = 0) { mockCache.clearCachesForAppUserID(any(), any()) }
     }
 
     @Test

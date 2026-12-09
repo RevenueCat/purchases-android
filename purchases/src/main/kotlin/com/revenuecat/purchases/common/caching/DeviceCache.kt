@@ -38,6 +38,7 @@ import kotlinx.serialization.json.Json
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.Date
+import java.util.UUID
 import kotlin.time.Duration.Companion.hours
 
 private val PRODUCT_ENTITLEMENT_MAPPING_CACHE_REFRESH_PERIOD = 25.hours
@@ -79,6 +80,11 @@ public open class DeviceCache(
 
     @VisibleForTesting
     internal val appUserIDCacheKey: String by lazy { "$apiKeyPrefix.new" }
+    private val checkpointIdentityKey: String by lazy { "${SHARED_PREFERENCES_PREFIX}checkpointIdentity.$apiKey" }
+
+    internal val checkpointIdentity: String?
+        get() = preferences.getString(checkpointIdentityKey, null)
+
     internal val attributionCacheKey = "$SHARED_PREFERENCES_PREFIX.attribution"
 
     /**
@@ -169,14 +175,18 @@ public open class DeviceCache(
         appUserID: String,
         cacheEditor: SharedPreferences.Editor,
     ): SharedPreferences.Editor {
+        // Persist the generation atomically with the ID, including configure and A -> B -> A transitions.
+        if (getCachedAppUserID() != appUserID || checkpointIdentity == null) {
+            cacheEditor.putString(checkpointIdentityKey, UUID.randomUUID().toString())
+        }
         return cacheEditor.putString(appUserIDCacheKey, appUserID)
     }
 
     @Synchronized
-    internal fun clearCachesForAppUserID(appUserID: String) {
+    internal fun clearCachesForAppUserID(appUserID: String, nextAppUserID: String) {
         preferences.edit()
             .clearCustomerInfo()
-            .clearAppUserID()
+            .clearAppUserID(nextAppUserID)
             .clearCustomerInfoCacheTimestamp(appUserID)
             .clearVirtualCurrenciesCacheTimestamp(appUserID)
             .clearVirtualCurrenciesCache(appUserID)
@@ -194,8 +204,12 @@ public open class DeviceCache(
         return this
     }
 
-    private fun SharedPreferences.Editor.clearAppUserID(): SharedPreferences.Editor {
-        remove(appUserIDCacheKey)
+    private fun SharedPreferences.Editor.clearAppUserID(nextAppUserID: String): SharedPreferences.Editor {
+        // IAM can sign in to the same account again. Keep its ID and delivery generation while refreshing caches.
+        if (getCachedAppUserID() != nextAppUserID) {
+            remove(checkpointIdentityKey)
+            remove(appUserIDCacheKey)
+        }
         remove(legacyAppUserIDCacheKey)
         return this
     }

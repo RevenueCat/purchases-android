@@ -79,7 +79,7 @@ class IdentityManagerIAMTests {
             every { getCachedAppUserID() } answers { cachedAppUserID }
             every { getLegacyCachedAppUserID() } returns null
             every { cacheAppUserID(any()) } answers { cachedAppUserID = firstArg() }
-            every { clearCachesForAppUserID(any()) } just Runs
+            every { clearCachesForAppUserID(any(), any()) } just Runs
             every { cacheCustomerInfo(any(), any()) } just Runs
             every { getCachedCustomerInfo(any()) } returns null
             every { startEditing() } returns editor
@@ -238,7 +238,7 @@ class IdentityManagerIAMTests {
         logIn(googleIdentity)
 
         verifyOrder {
-            deviceCache.clearCachesForAppUserID(identifiedID)
+            deviceCache.clearCachesForAppUserID(identifiedID, serverID)
             remoteConfigManager.clearCache(serverID)
             offeringsCache.clearCache()
             subscriberAttributesCache.clearSubscriberAttributesIfSyncedForSubscriber(identifiedID)
@@ -325,7 +325,7 @@ class IdentityManagerIAMTests {
         assertThat(result).isEqualTo(error)
         assertThat(identityManager.currentAppUserID).isEqualTo(anonymousID)
         verify(exactly = 0) { deviceCache.cacheAppUserID(any()) }
-        verify(exactly = 0) { deviceCache.clearCachesForAppUserID(any()) }
+        verify(exactly = 0) { deviceCache.clearCachesForAppUserID(any(), any()) }
         verify(exactly = 0) { backend.clearCaches() }
         verify(exactly = 0) { backend.getCustomerInfo(any(), any(), any(), any()) }
     }
@@ -519,7 +519,7 @@ class IdentityManagerIAMTests {
         verifyOrder {
             tokenAPI.revokeTokens(identifiedID, any(), any())
             tokenAPI.logIn(identifiedID, Identity.anonymous, any(), any())
-            deviceCache.clearCachesForAppUserID(identifiedID)
+            deviceCache.clearCachesForAppUserID(identifiedID, serverID)
             deviceCache.cacheAppUserID(serverID)
         }
         verify(exactly = 1) { backend.clearCaches() }
@@ -549,7 +549,7 @@ class IdentityManagerIAMTests {
         assertThat(error).isEqualTo(revokeError)
         assertThat(identityManager.currentAppUserID).isEqualTo(identifiedID)
         verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any()) }
-        verify(exactly = 0) { deviceCache.clearCachesForAppUserID(any()) }
+        verify(exactly = 0) { deviceCache.clearCachesForAppUserID(any(), any()) }
         verify(exactly = 0) { backend.clearCaches() }
     }
 
@@ -567,7 +567,7 @@ class IdentityManagerIAMTests {
         val newAppUserID = identityManager.currentAppUserID
         assertThat(IdentityManager.isUserIDAnonymous(newAppUserID)).isTrue()
         assertThat(tokenManager.hasCurrentAccessToken(newAppUserID)).isFalse()
-        verify(exactly = 1) { deviceCache.clearCachesForAppUserID(identifiedID) }
+        verify(exactly = 1) { deviceCache.clearCachesForAppUserID(identifiedID, newAppUserID) }
         verify(exactly = 1) { backend.clearCaches() }
         assertThat(iamLoginNeeded()).isTrue()
     }
