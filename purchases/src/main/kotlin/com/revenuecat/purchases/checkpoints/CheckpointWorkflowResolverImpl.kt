@@ -13,6 +13,7 @@ import com.revenuecat.purchases.ads.events.types.AdFormat
 import com.revenuecat.purchases.ads.events.types.AdMediatorName
 import com.revenuecat.purchases.common.CustomVariableKeyValidator
 import com.revenuecat.purchases.common.audiences.AudiencesConfigProvider
+import com.revenuecat.purchases.common.checkpoints.CheckpointDeliveries
 import com.revenuecat.purchases.common.checkpoints.CheckpointRule
 import com.revenuecat.purchases.common.checkpoints.CheckpointRulesResolution
 import com.revenuecat.purchases.common.checkpoints.CheckpointsConfigProvider
@@ -32,11 +33,13 @@ import com.revenuecat.purchases.common.workflows.WorkflowStep
 import com.revenuecat.purchases.common.workflows.WorkflowStepGating
 import com.revenuecat.purchases.common.workflows.events.WorkflowEvent
 import com.revenuecat.purchases.common.workflows.events.WorkflowStepEntryReason
+import com.revenuecat.purchases.rules.EventCountMode
 import com.revenuecat.purchases.rules.EventCountSource
 import com.revenuecat.purchases.rules.RulesEngine
 import com.revenuecat.purchases.withPresentedCheckpointIdentifier
 import com.revenuecat.purchases.withPresentedWorkflowContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.Date
@@ -166,7 +169,7 @@ internal class CheckpointWorkflowResolverImpl(
             customVariables = CustomVariableKeyValidator.validateAndFilter(customVariables),
             entryCheckpointIdentifier = null,
             logPrefix = "[Checkpoint '$identifier'] ",
-            additionalCondition = ::matchesEventPredicate,
+            additionalCondition = ::matchesTimingFrequencyPredicate,
         ) { rule ->
             audiences[rule.audienceId]
                 ?.let { audience -> Result.success(audience.rules) }
@@ -174,25 +177,46 @@ internal class CheckpointWorkflowResolverImpl(
         }
     }
 
-    private fun matchesEventPredicate(rule: CheckpointRule, snapshot: RulesDimensionSnapshot): Result<Boolean> {
+    // Raw failure messages can carry SQLite details or evaluated customer values, so only a fixed reason is logged.
+    @Suppress("ReturnCount")
+    private suspend fun matchesTimingFrequencyPredicate(
+        rule: CheckpointRule,
+        snapshot: RulesDimensionSnapshot,
+    ): Result<Boolean> {
         val predicate = rule.timingFrequencyPredicate ?: return Result.success(true)
-        return if (predicate is JsonObject && predicate.size == 1) {
+        if (predicate !is JsonObject || predicate.size != 1) {
+            return predicateFailure("timing_frequency_predicate expected one operator")
+        }
+        var historyUnavailable = false
+        // Failures are returned rather than thrown so a cancellation leaves withContext as the same instance.
+        val result = withContext(CheckpointDeliveries.io) {
             try {
-                val source = eventCountSourceAt(snapshot.evaluationDate)
+                val source = HistoryReadTrackingSource(eventCountSourceAt(snapshot.evaluationDate))
                 RulesEngine.evaluate(predicate.toString(), snapshot.values, source)
+                    .also { historyUnavailable = source.failed }
             } catch (e: CancellationException) {
-                throw e
+                Result.failure(e)
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                historyUnavailable = true
                 Result.failure(e)
             }
-        } else {
-            Result.failure(
-                RulesEngine.EvaluationException.TypeMismatch(
-                    "timing_frequency_predicate expected one operator",
-                ),
-            )
         }
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        return result.fold(
+            onSuccess = { Result.success(it) },
+            onFailure = {
+                predicateFailure(
+                    if (historyUnavailable) {
+                        "timing_frequency_predicate could not read the delivery history"
+                    } else {
+                        "timing_frequency_predicate is invalid"
+                    },
+                )
+            },
+        )
     }
+
+    private fun predicateFailure(reason: String): Result<Boolean> = Result.failure(IllegalStateException(reason))
 
     @Suppress("ReturnCount")
     private suspend fun resolveRule(
@@ -433,4 +457,20 @@ internal class CheckpointWorkflowResolverImpl(
         const val NO_REWARD_VERIFICATION = "none"
         val KNOWN_MEDIATORS = listOf(AdMediatorName.AD_MOB)
     }
+}
+
+/** Tells a count the delivery history could not answer apart from an invalid predicate. */
+private class HistoryReadTrackingSource(private val source: EventCountSource?) : EventCountSource {
+    var failed = false
+        private set
+
+    override fun countRuleDeliveries(rulePublicId: String, mode: EventCountMode): Long =
+        try {
+            checkNotNull(source) { "No delivery history" }.countRuleDeliveries(rulePublicId, mode)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            failed = true
+            throw e
+        }
 }

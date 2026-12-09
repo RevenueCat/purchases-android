@@ -101,6 +101,7 @@ class CheckpointPassedCallbackTest {
         defaultPresenter = null
         mockPurchases = mockk {
             every { currentActivity } returns mockActivity
+            every { appUserID } returns "user"
         }
         customerInfoBeforeHasActive()
         cachedCustomerInfoHasActive()

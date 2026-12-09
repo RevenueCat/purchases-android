@@ -1917,6 +1917,7 @@ class PaywallViewModelWorkflowTest {
         every { customer.snapshotForCheckpointResult() } returns customer
         every { customer.getPurchaseDateForProductId(any()) } returns null
         val corePurchases = mockk<Purchases> {
+            every { appUserID } returns "user"
             every { currentActivity } returns mockk(relaxed = true)
             every { getCustomerInfo(any(), any()) } answers {
                 secondArg<ReceiveCustomerInfoCallback>().onReceived(customer)
@@ -1983,6 +1984,7 @@ class PaywallViewModelWorkflowTest {
         coEvery { purchases.resolveBranch(any(), any(), any()) } coAnswers { branch.await() }
         coEvery { purchases.awaitCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED) } returns customer
         val corePurchases = mockk<Purchases> {
+            every { appUserID } returns "user"
             every { currentActivity } returns mockk(relaxed = true)
             every { getCustomerInfo(any(), any()) } answers {
                 secondArg<ReceiveCustomerInfoCallback>().onReceived(customer)
@@ -4651,6 +4653,7 @@ class PaywallViewModelWorkflowTest {
             every { snapshotForCheckpointResult() } returns this
         }
         val checkpointPurchases = mockk<Purchases> {
+            every { appUserID } returns "user"
             every { currentActivity } returns mockk(relaxed = true)
             every { getCustomerInfo(any(), any()) } answers {
                 secondArg<ReceiveCustomerInfoCallback>().onReceived(customer)

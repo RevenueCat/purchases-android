@@ -86,7 +86,7 @@ internal class LocalRulesEvaluator(
         customVariables: Map<String, RulesDimensionValue>,
         logPrefix: String,
         entryCheckpointIdentifier: String?,
-        additionalCondition: (Rule, RulesDimensionSnapshot) -> Result<Boolean>,
+        additionalCondition: suspend (Rule, RulesDimensionSnapshot) -> Result<Boolean>,
         predicateFor: suspend (Rule) -> Result<String>,
     ): Result<Rule?> {
         if (rules.isEmpty()) {

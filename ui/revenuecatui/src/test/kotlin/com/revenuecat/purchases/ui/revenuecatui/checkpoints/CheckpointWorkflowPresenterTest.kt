@@ -88,6 +88,7 @@ class CheckpointWorkflowPresenterTest {
         controller = Robolectric.buildActivity(Activity::class.java).setup()
         mockPurchases = mockk {
             every { currentActivity } answers { controller.get() }
+            every { appUserID } returns "user"
             every { preferredUILocaleOverride } returns null
             every { internalProductEntitlementMapping() } returns null
             coEvery { internalResolveCheckpoint(any(), any(), any()) } returns
@@ -100,6 +101,11 @@ class CheckpointWorkflowPresenterTest {
                     workflowBlobRef = null,
                 )
             every { getCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED, any()) } answers {
+                secondArg<ReceiveCustomerInfoCallback>()
+                    .onReceived(emptyCustomerInfo())
+            }
+            // A passed run reads the cached copy to deliver; tests that care override this.
+            every { getCustomerInfo(CacheFetchPolicy.CACHE_ONLY, any()) } answers {
                 secondArg<ReceiveCustomerInfoCallback>()
                     .onReceived(emptyCustomerInfo())
             }

@@ -28,6 +28,7 @@ import com.revenuecat.purchases.models.StoreProduct
 import com.revenuecat.purchases.models.TestStoreProduct
 import com.revenuecat.purchases.models.StoreTransaction
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
+import com.revenuecat.purchases.ui.revenuecatui.FlowEvent
 import com.revenuecat.purchases.ui.revenuecatui.PaywallDismissReason
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
@@ -40,10 +41,13 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.runs
 import io.mockk.slot
+import io.mockk.spyk
 import io.mockk.unmockkObject
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -78,6 +82,7 @@ class CheckpointsManagerTest {
     private val results = mutableListOf<CheckpointResult>()
 
     private var displayedOffering: Offering? = null
+    private var currentUser = "user"
     private lateinit var manager: CheckpointsManager
 
     @Before
@@ -96,8 +101,10 @@ class CheckpointsManagerTest {
         defaultErrorPresenters.clear()
         defaultPresentedErrors.clear()
         customerInfoBefore = customerInfoWithActive()
+        currentUser = "user"
         mockPurchases = mockk {
             every { currentActivity } returns mockActivity
+            every { appUserID } answers { currentUser }
             every { getCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED, any()) } answers {
                 secondArg<ReceiveCustomerInfoCallback>().onReceived(customerInfoBefore)
             }
@@ -1386,6 +1393,171 @@ class CheckpointsManagerTest {
     }
 
     @Test
+    fun `an offering cap is recorded when its paywall impression is tracked`() = runTest(dispatcher) {
+        syncedCustomerInfoIs(mockk())
+        val match = spyk(CheckpointResolution.MatchedOffering(offering(), checkpointRuleId = "rule", traceId = "trace"))
+        resolvesTo(match)
+        val call = launch { runCheckpoint() }
+        val listener = defaultPresenter!!.paywallOptions("") {}!!.listener!!
+
+        verify(exactly = 0) { match.confirmPresentation() }
+        repeat(2) { listener.onFlowEvent(flowEvent(FlowEvent.EventTypes.PAYWALL_IMPRESSION)) }
+        verify(exactly = 1) { match.confirmPresentation() }
+
+        finishDefaultPaywall()
+        call.join()
+    }
+
+    @Test
+    fun `a workflow cap is recorded when its first step starts`() = runTest(dispatcher) {
+        val matched = spyk(
+            CheckpointResolution.MatchedWorkflow(workflow("default"), mockk(), offerings(), "rule", "trace", null),
+        )
+        resolvesTo(matched)
+        val call = launch { runCheckpoint() }
+        val listener = manager.paywallOptions(currentCallId()) {}!!.listener!!
+
+        verify(exactly = 0) { matched.confirmPresentation() }
+        repeat(2) { listener.onFlowEvent(flowEvent(FlowEvent.EventTypes.FLOW_STEP_STARTED)) }
+        verify(exactly = 1) { matched.confirmPresentation() }
+
+        finishPaywall(CheckpointFlowOutcome.Dismissed)
+        call.join()
+    }
+
+    @Test
+    fun `events other than an impression or a step start record nothing`() = runTest(dispatcher) {
+        val matched = spyk(
+            CheckpointResolution.MatchedWorkflow(workflow("default"), mockk(), offerings(), "rule", "trace", null),
+        )
+        resolvesTo(matched)
+        val call = launch { runCheckpoint() }
+        val listener = manager.paywallOptions(currentCallId()) {}!!.listener!!
+
+        listOf(
+            FlowEvent.EventTypes.FLOW_STEP_COMPLETED,
+            FlowEvent.EventTypes.PAYWALL_CLOSE,
+            FlowEvent.EventTypes.FLOW_CLOSE,
+        ).forEach { listener.onFlowEvent(flowEvent(it)) }
+        verify(exactly = 0) { matched.confirmPresentation() }
+
+        finishPaywall(CheckpointFlowOutcome.Dismissed)
+        call.join()
+    }
+
+    @Test
+    fun `only the active presentation confirms delivery including after rotation and cancellation`() =
+        runTest(dispatcher) {
+            val matched = spyk(
+                CheckpointResolution.MatchedWorkflow(workflow("default"), mockk(), offerings(), "first", "trace", null),
+            )
+            resolvesTo(matched)
+            val first = launch { runCheckpoint() }
+            val staleListener = manager.paywallOptions(currentCallId()) {}!!.listener!!
+            assertThat(runCheckpoint().blockedByPresentedFlow).isTrue()
+            verify(exactly = 0) { matched.confirmPresentation() }
+            first.cancel()
+            staleListener.onFlowEvent(flowEvent(FlowEvent.EventTypes.PAYWALL_IMPRESSION))
+            verify(exactly = 0) { matched.confirmPresentation() }
+
+            val active = launch { runCheckpoint() }
+            repeat(2) {
+                manager.paywallOptions(currentCallId()) {}!!.listener!!
+                    .onFlowEvent(flowEvent(FlowEvent.EventTypes.PAYWALL_IMPRESSION))
+            }
+            verify(exactly = 1) { matched.confirmPresentation() }
+            active.cancel()
+        }
+
+    @Test
+    fun `a stale overlapping hit cannot claim a slot released after delivery`() = runTest(dispatcher) {
+        resolvesToWorkflow()
+        val first = launch { runCheckpoint() }
+        val delayed = CompletableDeferred<CheckpointResolution>()
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } coAnswers { delayed.await() }
+        val overlap = async { runCheckpoint() }
+        val callId = currentCallId()
+        val workflow = manager.presentation(callId)!!.workflow
+        manager.paywallOptions(callId) {}!!.listener!!.onFlowEvent(flowEvent(FlowEvent.EventTypes.FLOW_STEP_STARTED))
+        finishPaywall(CheckpointFlowOutcome.Dismissed)
+        first.join()
+        delayed.complete(workflow)
+        assertThat(overlap.await().blockedByPresentedFlow).isTrue()
+        assertThat(presentedCallIds).hasSize(1)
+    }
+
+    @Test
+    fun `custom handoff confirms delivery before synchronous repeated completion`() = runTest(dispatcher) {
+        val matched = spyk(CheckpointResolution.MatchedOffering(offering(), "first", "trace"))
+        resolvesTo(matched)
+        val params = CheckpointParams {
+            paywallPresenter { _, completion ->
+                verify(exactly = 1) { matched.confirmPresentation() }
+                repeat(2) { completion.complete(PaywallPresenter.Completion.Result.NavigatedBack) }
+            }
+        }
+
+        assertThat(runCheckpoint(params).backedOut).isTrue()
+        verify(exactly = 1) { matched.confirmPresentation() }
+    }
+
+    @Test
+    fun `blocked custom offering consumes no delivery`() = runTest(dispatcher) {
+        val active = spyk(CheckpointResolution.MatchedOffering(offering(), "first", "trace"))
+        val blocked = spyk(CheckpointResolution.MatchedOffering(offering(), "second", "other"))
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } returnsMany listOf(active, blocked)
+        manager.paywallPresenter = PaywallPresenter { _, _ -> }
+        val call = launch { runCheckpoint() }
+
+        assertThat(runCheckpoint().blockedByPresentedFlow).isTrue()
+        verify(exactly = 1) { active.confirmPresentation() }
+        verify(exactly = 0) { blocked.confirmPresentation() }
+        call.cancel()
+    }
+
+    @Test
+    fun `a hit whose App User ID changed while resolving is dropped quietly`() = runTest(dispatcher) {
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } answers {
+            currentUser = "other-user"
+            CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE, traceId = arg(2))
+        }
+
+        checkpoint()
+
+        assertThat(results).isEmpty()
+        assertThat(defaultPresentedErrors).isEmpty()
+        assertThat(defaultErrorPresenters).isEmpty()
+        verify(exactly = 0) { mockPurchases.getCustomerInfo(any(), any()) }
+        verify(exactly = 0) { Logger.e(any()) }
+        verify(exactly = 1) { Logger.d(match { it.contains("App User ID changed") }) }
+    }
+
+    @Test
+    fun `a hit whose App User ID changed during the customer info read is dropped quietly`() = runTest(dispatcher) {
+        val resolutions = listOf(
+            CheckpointResolution.MatchedOffering(offering(), checkpointRuleId = "rule", traceId = "trace"),
+            CheckpointResolution.MatchedWorkflow(workflow("default"), mockk(), offerings(), "rule", "trace", null),
+            CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.NO_MATCH, traceId = "trace"),
+        )
+        every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED, any()) } answers {
+            currentUser = "other-user"
+            secondArg<ReceiveCustomerInfoCallback>().onReceived(customerInfoBefore)
+        }
+        resolutions.forEach { resolution ->
+            currentUser = "user"
+            resolvesTo(resolution)
+
+            checkpoint()
+
+            assertThat(results).isEmpty()
+            assertThat(presentedCallIds).isEmpty()
+            assertThat(defaultPresenter).isNull()
+            assertThat(defaultPresentedErrors).isEmpty()
+        }
+        verify(exactly = 0) { Logger.e(any()) }
+    }
+
+    @Test
     fun `a concurrent checkpoint is blocked by the presented flow`() = runTest(dispatcher) {
         resolvesToWorkflow()
         val firstCall = launch { runCheckpoint() }
@@ -2556,6 +2728,8 @@ class CheckpointsManagerTest {
     }
 
     private fun currentCallId(): String = presentedCallIds.last()
+
+    private fun flowEvent(type: String) = FlowEvent(mapOf(FlowEvent.Keys.EVENT_TYPE.name to type))
 
     // Mirrors what CheckpointWorkflowPresenter does for a workflow: read the pending call for the presented callId,
     // record the outcome, then report the paywall as finished.

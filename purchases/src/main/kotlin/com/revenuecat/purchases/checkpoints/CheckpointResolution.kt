@@ -7,6 +7,7 @@ import com.revenuecat.purchases.UiConfig
 import com.revenuecat.purchases.ads.events.types.AdFormat
 import com.revenuecat.purchases.ads.events.types.AdMediatorName
 import com.revenuecat.purchases.common.workflows.PublishedWorkflow
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * What a checkpoint resolves to. Exposed to the RevenueCat UI module, which owns the checkpoints API and
@@ -14,6 +15,12 @@ import com.revenuecat.purchases.common.workflows.PublishedWorkflow
  */
 @InternalRevenueCatAPI
 public sealed class CheckpointResolution {
+    internal val onPresented: AtomicReference<(() -> Unit)?> = AtomicReference()
+
+    /** Called by RevenueCatUI when SDK content is drawn or an offering is handed to an app presenter. */
+    public fun confirmPresentation() {
+        onPresented.getAndSet(null)?.invoke()
+    }
 
     /**
      * The checkpoint selected [offering] without requiring RevenueCat-managed UI.

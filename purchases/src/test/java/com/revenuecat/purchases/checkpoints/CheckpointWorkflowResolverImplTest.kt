@@ -2,6 +2,7 @@
 
 package com.revenuecat.purchases.checkpoints
 
+import android.database.sqlite.SQLiteException
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.LogLevel
@@ -9,6 +10,7 @@ import com.revenuecat.purchases.LogMessage
 import com.revenuecat.purchases.Package
 import com.revenuecat.purchases.PackageType
 import com.revenuecat.purchases.PresentedOfferingContext
+import com.revenuecat.purchases.assertLog
 import com.revenuecat.purchases.assertLogs
 import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.Offerings
@@ -334,6 +336,40 @@ class CheckpointWorkflowResolverImplTest {
         configureRules(first.copy(timingFrequencyPredicate = JsonPrimitive("invalid")), rule("wf1234"))
         assertThat(noActionReason(resolve())).isEqualTo(unavailable)
         coVerify(exactly = 0) { mockWorkflowManager.getWorkflowBody(any()) }
+    }
+
+    @Test
+    fun `a timing frequency predicate failure logs a fixed reason`() {
+        fun assertReason(reason: String, setUp: () -> Unit) {
+            setUp()
+            val prefix = "The rules for checkpoint '$checkpointId' could not be evaluated: rule at index 0 could not be"
+            assertLog(LogMessage(LogLevel.ERROR, "$prefix evaluated: $reason")) {
+                runTest {
+                    assertThat(noActionReason(resolve()))
+                        .isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+                }
+            }
+        }
+        val first = cappedRule("wf5678")
+        val historyUnreadable = "timing_frequency_predicate could not read the delivery history"
+
+        assertReason("timing_frequency_predicate expected one operator") {
+            configureRules(first.copy(timingFrequencyPredicate = JsonPrimitive("invalid")), rule("wf1234"))
+        }
+        assertReason("timing_frequency_predicate is invalid") {
+            eventCountSource = EventCountSource { _, _ -> 0 }
+            configureRules(cappedRule("wf5678", "unknown"), rule("wf1234"))
+        }
+        assertReason(historyUnreadable) {
+            eventCountSource = null
+            configureRules(first, rule("wf1234"))
+        }
+        assertReason(historyUnreadable) {
+            eventCountSource = EventCountSource { _, _ -> error("Checkpoint delivery history is closed") }
+        }
+        assertReason(historyUnreadable) {
+            eventCountSource = EventCountSource { _, _ -> throw SQLiteException("disk I/O error") }
+        }
     }
 
     @Test

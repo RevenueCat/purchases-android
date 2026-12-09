@@ -77,6 +77,7 @@ class CheckpointsManagerFactoryTest {
         }
         mockPurchases = mockk {
             every { currentActivity } returns mockActivity
+            every { appUserID } returns "user"
             every { getCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED, any()) } answers {
                 secondArg<ReceiveCustomerInfoCallback>().onReceived(customerInfo)
             }

@@ -2,6 +2,7 @@ package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
 import com.revenuecat.purchases.CustomerInfo
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 
 /**
  * The one-presentation-at-a-time slot: holds the single pending checkpoint call and is itself the gate that
@@ -15,6 +16,8 @@ internal class PresentationSlot {
     class PendingCall(
         val callId: String,
         val traceId: String,
+        // The coroutine waiting on this call; a presentation it no longer waits for cannot count toward a cap.
+        val caller: Job,
         // Null for a call whose flow a PaywallPresenter shows: that UI, and what happens in it, is the
         // presenter's, and the manager only learns how it ended.
         val presentation: CheckpointPresentation?,
@@ -30,6 +33,9 @@ internal class PresentationSlot {
 
         // Retained with the call across window recreation, independently of purchase/restore bookkeeping.
         var gateOutcome: CheckpointGateOutcome = CheckpointGateOutcome.NOT_APPLICABLE
+
+        // Set once the presentation counted toward the rule's frequency cap.
+        var deliveryConfirmed = false
 
         // Only used to take an orphaned workflow window down when its call is abandoned.
         var presenter: CheckpointWorkflowPresenter? = null

@@ -46,7 +46,9 @@ import com.revenuecat.purchases.common.SubscriberAttributeError
 import com.revenuecat.purchases.common.audiences.AudiencesConfigProvider
 import com.revenuecat.purchases.common.between
 import com.revenuecat.purchases.common.caching.DeviceCache
+import com.revenuecat.purchases.common.checkpoints.CheckpointDeliveries
 import com.revenuecat.purchases.common.checkpoints.CheckpointsConfigProvider
+import com.revenuecat.purchases.common.checkpoints.createCheckpointDeliveries
 import com.revenuecat.purchases.common.currentLogHandler
 import com.revenuecat.purchases.common.debugLog
 import com.revenuecat.purchases.common.debugLogsEnabled
@@ -224,6 +226,12 @@ internal class PurchasesOrchestrator(
     private val localRulesEvaluator: LocalRulesEvaluator = LocalRulesEvaluator(
         providers = emptyList(),
         currentAppUserId = { identityManager.currentAppUserID },
+        dateProvider = dateProvider,
+    ),
+    private val deliveryHistory: CheckpointDeliveries? = createCheckpointDeliveries(
+        application,
+        CheckpointDeliveries.currentAppUserID(identityManager, deviceCache),
+        dateProvider,
     ),
     @OptIn(InternalRevenueCatAPI::class)
     private val checkpointWorkflowResolver: CheckpointWorkflowResolver = CheckpointWorkflowResolverImpl(
@@ -233,6 +241,9 @@ internal class PurchasesOrchestrator(
         audiencesConfigProvider = audiencesConfigProvider,
         localRulesEvaluator = localRulesEvaluator,
         getOfferings = { Purchases.sharedInstance.awaitOfferings() },
+        eventCountSourceAt = { date ->
+            checkNotNull(deliveryHistory) { "Checkpoint delivery history is unavailable" }.sourceAt(date)
+        },
         track = { Purchases.sharedInstance.purchasesOrchestrator.track(it) },
     ),
     @OptIn(InternalRevenueCatAPI::class)
@@ -387,6 +398,8 @@ internal class PurchasesOrchestrator(
             mainDispatch = ::dispatch,
         )
     }
+
+    private val checkpointAppUserID = CheckpointDeliveries.currentAppUserID(identityManager, deviceCache)
 
     init {
         // Initialize locale provider with the initial preferred locale override
@@ -560,7 +573,22 @@ internal class PurchasesOrchestrator(
         checkpointType: CheckpointType,
     ): CheckpointResolution {
         val identifier = checkpointIdentifier.lowercase()
-        val resolution = checkpointWorkflowResolver.resolve(identifier, customVariables, traceId)
+        val appUserID = checkpointAppUserID()
+        val resolved = checkpointWorkflowResolver.resolve(identifier, customVariables, traceId)
+        // Never attach a delivery record to a user other than the one the hit was resolved for.
+        val resolution = if (appUserID == checkpointAppUserID()) {
+            val ruleId = when (resolved) {
+                is CheckpointResolution.MatchedWorkflow -> resolved.checkpointRuleId
+                is CheckpointResolution.MatchedOffering -> resolved.checkpointRuleId
+                is CheckpointResolution.MatchedAd, is CheckpointResolution.NoAction -> null
+            }
+            if (deliveryHistory != null && appUserID != null && ruleId != null) {
+                resolved.onPresented.set { deliveryHistory.record(appUserID, ruleId) }
+            }
+            resolved
+        } else {
+            CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE, traceId)
+        }
         track(resolution.toCheckpointEvent(identifier, dateProvider.now, checkpointType))
         return resolution
     }
@@ -1158,6 +1186,7 @@ internal class PurchasesOrchestrator(
         this.workflowManager.close()
         this.uiConfigProvider.close()
         this.workflowsConfigProvider.close()
+        deliveryHistory?.close()
         this.checkpointsConfigProvider.close()
         this.audiencesConfigProvider.close()
         this.sdkSettingsConfigProvider.close()

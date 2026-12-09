@@ -26,6 +26,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Collections
@@ -108,7 +110,7 @@ internal class CheckpointRun(
  * on screen keeps reporting to the manager that presented it, exactly once, even if the SDK is reconfigured
  * underneath it.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 internal class CheckpointsManager(
     // Owns the coroutines behind the callback-based gate API, so an un-awaited checkpoint lives and dies with
     // the Purchases instance holding this manager rather than with any caller scope. The plain main dispatcher,
@@ -138,6 +140,9 @@ internal class CheckpointsManager(
     var adPresenter: AdPresenter? = null
 
     private val slot = PresentationSlot()
+
+    // Main-thread only. A hit can suspend while another flow displays and releases its slot.
+    private var presentationGeneration = 0L
     private val checkpointListeners = mutableListOf<CheckpointListener>()
 
     fun addCheckpointListener(listener: CheckpointListener) = synchronized(checkpointListeners) {
@@ -272,6 +277,14 @@ internal class CheckpointsManager(
         val checkpointId = identifier.lowercase()
         suspend fun presentFailure(error: PurchasesError, presenter: ErrorPresenter = errorPresenter()): CheckpointRun =
             presentFailure(presenter, checkpointId, customVariables, error, traceId)
+        val generationBeforeResolution = presentationGeneration
+        val appUserID = purchases.appUserID
+        // The run ends without a callback, an error, a listener event or a presentation: a login or logout is not
+        // a failure.
+        val droppedForUserChange = {
+            Logger.d("Checkpoint '$checkpointId' was dropped because the App User ID changed while it was resolving.")
+            CheckpointRun(flowOutcome = null, backedOut = false, traceId = traceId, failed = true)
+        }
         val resolution = try {
             purchases.internalResolveCheckpoint(
                 checkpointId,
@@ -283,6 +296,7 @@ internal class CheckpointsManager(
             invocation.error(e.error, CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN, e)
             return@withContext presentFailure(e.error, queuedErrorPresenter())
         }
+        if (appUserID != purchases.appUserID) return@withContext droppedForUserChange()
         val outcome = when (resolution) {
             is CheckpointResolution.MatchedOffering ->
                 CheckpointListenerEvent.CheckpointResolved.Outcome.MATCHED_OFFERING
@@ -305,10 +319,15 @@ internal class CheckpointsManager(
             Logger.e("Checkpoint '$checkpointId': the customer's information could not be read: $error")
             return@withContext presentFailure(error)
         }
+        if (appUserID != purchases.appUserID) return@withContext droppedForUserChange()
+        if (resolution !is CheckpointResolution.NoAction && generationBeforeResolution != presentationGeneration) {
+            return@withContext blockedByPresentedFlow(traceId).withPresentedOfferings(resolution.presentedOfferings)
+        }
         val run = try {
             when (resolution) {
                 is CheckpointResolution.MatchedOffering -> presentOffering(
                     purchases,
+                    resolution,
                     PaywallPresenter.Params(resolution.offering, checkpointId, customVariables, presentationMode),
                     presenter ?: defaultPresenterFactory(purchases, errorPresenter()),
                     errorPresenter,
@@ -540,7 +559,9 @@ internal class CheckpointsManager(
     private inner class OutcomeListener(private val callId: String) : PaywallListener {
         @Suppress("ReturnCount")
         override fun onFlowEvent(event: FlowEvent) {
-            val invocation = slot.with(callId) { it.presentation?.invocation } ?: return
+            val presentation = presentation(callId) ?: return
+            if (event.countsAsCheckpointPresentation()) confirmPresentation(callId, presentation.workflow)
+            val invocation = presentation.invocation ?: return
             forwardFlowEvent(invocation, event)
         }
 
@@ -644,6 +665,7 @@ internal class CheckpointsManager(
     @Suppress("LongParameterList")
     private suspend fun presentOffering(
         purchases: Purchases,
+        resolution: CheckpointResolution.MatchedOffering,
         params: PaywallPresenter.Params,
         presenter: PaywallPresenter,
         errorPresenter: () -> ErrorPresenter,
@@ -654,6 +676,7 @@ internal class CheckpointsManager(
         val call = PendingCall(
             callId = UUID.randomUUID().toString(),
             traceId = traceId,
+            caller = currentCoroutineContext().job,
             presentation = null,
             activeEntitlementsBefore = customerInfoBefore.activeEntitlementIds,
             presentedEntitlements = { emptySet() },
@@ -661,10 +684,14 @@ internal class CheckpointsManager(
             flowFinished = CompletableDeferred(),
         )
         if (!slot.claim(call)) return blockedByPresentedFlow(call.traceId)
-        if (presenter is DefaultPaywallPresenter && invocation != null) {
+        // The SDK's paywall counts on its impression. An app presenter counts on handoff: its UI is not observable.
+        if (presenter is DefaultPaywallPresenter) {
             presenter.onFlowEvent = { event ->
-                if (slot.with(call.callId) { true } == true) forwardFlowEvent(invocation, event)
+                if (event.countsAsCheckpointPresentation()) confirmPresentation(call.callId, resolution)
+                if (invocation != null && slot.with(call.callId) { true } == true) forwardFlowEvent(invocation, event)
             }
+        } else {
+            confirmPresentation(call.callId, resolution)
         }
         try {
             presenter.present(
@@ -814,6 +841,7 @@ internal class CheckpointsManager(
         val call = PendingCall(
             callId = UUID.randomUUID().toString(),
             traceId = traceId,
+            caller = currentCoroutineContext().job,
             presentation = null,
             activeEntitlementsBefore = customerInfoBefore.activeEntitlementIds,
             presentedEntitlements = { emptySet() },
@@ -881,6 +909,7 @@ internal class CheckpointsManager(
         val call = PendingCall(
             callId = callId,
             traceId = resolution.traceId,
+            caller = currentCoroutineContext().job,
             presentation = CheckpointPresentation(
                 workflow = resolution,
                 checkpointIdentifier = identifier,
@@ -914,6 +943,16 @@ internal class CheckpointsManager(
         }
     }
 
+    private fun confirmPresentation(callId: String, resolution: CheckpointResolution) {
+        slot.with(callId) { call ->
+            if (call.caller.isActive && !call.deliveryConfirmed) {
+                call.deliveryConfirmed = true
+                presentationGeneration++
+                resolution.confirmPresentation()
+            }
+        }
+    }
+
     // Counterpart of onPresentationFinished for calls that fail or get cancelled before the presented flow
     // reports: releases the slot and takes an orphaned workflow window down with the caller that asked for it. A
     // paywall presenter's UI, the SDK's own included, is left to the user: its report will find no call and be
@@ -939,3 +978,10 @@ internal class CheckpointsManager(
         throw PurchasesException(error)
     }
 }
+
+/** The events analytics counts as presented: the frequency cap counts the same ones. */
+internal fun FlowEvent.countsAsCheckpointPresentation(): Boolean =
+    when (getProperty(FlowEvent.Keys.EVENT_TYPE)) {
+        FlowEvent.EventTypes.PAYWALL_IMPRESSION, FlowEvent.EventTypes.FLOW_STEP_STARTED -> true
+        else -> false
+    }

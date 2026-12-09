@@ -2,6 +2,7 @@ package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
 
@@ -49,6 +50,7 @@ class PresentationSlotTest {
     private fun pendingCall(callId: String) = PresentationSlot.PendingCall(
         callId = callId,
         traceId = "trace-id",
+        caller = Job(),
         presentation = null,
         activeEntitlementsBefore = null,
         presentedEntitlements = { emptySet() },
