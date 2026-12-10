@@ -50,6 +50,9 @@ internal class AppConfig(
         }
 
     val enableOfflineEntitlements = true
+    val isSimulatedStore: Boolean
+        get() = store == Store.TEST_STORE
+
     val languageTag: String = context.getLocale()?.toLanguageTag() ?: ""
     val versionName: String = context.versionName ?: ""
     val packageName: String = context.packageName

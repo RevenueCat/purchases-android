@@ -497,6 +497,7 @@ abstract class BaseIntegrationPurchasesTest : BasePurchasesIntegrationTest() {
     private fun createHttpClient(context: Context): HTTPClient {
         val appConfig = mockk<AppConfig>().apply {
             every { store } returns Store.PLAY_STORE
+            every { isSimulatedStore } returns false
             every { platformInfo } returns PlatformInfo("native", "3.2.0")
             every { languageTag } returns "en"
             every { versionName } returns "3.2.0"

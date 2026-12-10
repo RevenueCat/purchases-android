@@ -67,7 +67,10 @@ internal class RewardVerificationManagerTest {
     @Test
     fun `verified result flows from enable through show to completed callback`() {
         val token = RewardVerificationToken(
-            customData = "custom-data",
+            customData = """
+                {"api_key":"api-key","client_transaction_id":"client-transaction-id","impression_id":"ad-response-id",
+                 "is_debug":true,"is_sandbox":false}
+            """.trimIndent(),
             clientTransactionId = "client-transaction-id",
             appUserID = "app-user-id",
         )
@@ -102,7 +105,7 @@ internal class RewardVerificationManagerTest {
         // enableRewardVerification() must attach the token's custom data and user id so the backend can correlate.
         assertTrue(ssvOptions.isCaptured)
         assertEquals("app-user-id", ssvOptions.captured.userId)
-        assertEquals("custom-data", ssvOptions.captured.customData)
+        assertEquals(token.customData, ssvOptions.captured.customData)
 
         var completedResult: RewardVerificationResult? = null
         val completed = CountDownLatch(1)
@@ -135,7 +138,10 @@ internal class RewardVerificationManagerTest {
     @Test
     fun `interstitial verified result flows from enable through show with custom data correlation`() {
         val token = RewardVerificationToken(
-            customData = "custom-data",
+            customData = """
+                {"api_key":"api-key","client_transaction_id":"client-transaction-id","impression_id":"interstitial-response-id",
+                 "is_debug":false,"is_sandbox":true}
+            """.trimIndent(),
             clientTransactionId = "client-transaction-id",
             appUserID = "app-user-id",
         )
@@ -168,7 +174,7 @@ internal class RewardVerificationManagerTest {
 
         assertTrue(ssvOptions.isCaptured)
         assertEquals("app-user-id", ssvOptions.captured.userId)
-        assertEquals("custom-data", ssvOptions.captured.customData)
+        assertEquals(token.customData, ssvOptions.captured.customData)
 
         var completedResult: RewardVerificationResult? = null
         val completed = CountDownLatch(1)

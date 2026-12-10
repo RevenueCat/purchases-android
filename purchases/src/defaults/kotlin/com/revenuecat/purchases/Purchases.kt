@@ -996,12 +996,15 @@ public class Purchases internal constructor(
      */
     public fun generateRewardVerificationToken(impressionId: String): RewardVerificationToken {
         val clientTransactionId = UUID.randomUUID().toString()
+        val appConfig = purchasesOrchestrator.appConfig
         // Keys inserted in sorted order so the serialized customData is deterministic and matches the
         // other SDKs byte-for-byte. The backend parses by key, so order is not semantically significant.
         val customData = JSONObject()
             .put("api_key", purchasesOrchestrator.currentConfiguration.apiKey)
             .put("client_transaction_id", clientTransactionId)
             .put("impression_id", impressionId)
+            .put("is_debug", appConfig.isDebugBuild)
+            .put("is_sandbox", appConfig.isSimulatedStore)
             .toString()
         return RewardVerificationToken(
             customData = customData,
