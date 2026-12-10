@@ -43,6 +43,7 @@ import com.revenuecat.purchases.common.workflows.WorkflowTrigger
 import com.revenuecat.purchases.common.workflows.WorkflowTriggerAction
 import com.revenuecat.purchases.common.workflows.WorkflowTriggerType
 import com.revenuecat.purchases.common.events.FeatureEvent
+import com.revenuecat.purchases.common.localrules.RulesDimensionValue
 import com.revenuecat.purchases.common.offlineentitlements.ProductEntitlementMapping
 import com.revenuecat.purchases.common.workflows.events.WorkflowEvent
 import com.revenuecat.purchases.paywalls.events.ExitOfferType
@@ -334,7 +335,7 @@ class PaywallViewModelWorkflowTest {
 
         vm.updateOptions(
             PaywallOptions.Builder(dismissRequest = {})
-                .setCustomVariables(mapOf("refresh" to CustomVariableValue.Boolean(true)))
+                .setShouldDisplayDismissButton(true)
                 .build(),
         )
         testDispatcher.scheduler.advanceUntilIdle()
@@ -342,6 +343,49 @@ class PaywallViewModelWorkflowTest {
         assertThat(vm.state.value).isInstanceOf(PaywallState.Error::class.java)
         assertThat(vm.workflowState.value).isNotNull
         assertThat(vm.displayedOffering).isNull()
+    }
+
+    @Test
+    fun `custom variables changing with the gate context reload the workflow`() {
+        val vm = createVm()
+        vm.startWorkflowPresentationFromResult(fetchResult, testOfferings, null, uiConfig)
+        testDispatcher.scheduler.advanceUntilIdle()
+        coEvery { purchases.awaitOfferings() } throws PurchasesException(
+            PurchasesError(PurchasesErrorCode.NetworkError, "Could not reload offerings"),
+        )
+
+        vm.updateOptions(
+            PaywallOptions.Builder(dismissRequest = {})
+                .setCustomVariables(mapOf("tier" to CustomVariableValue.String("gold")))
+                .setCheckpointGateContext(CheckpointGateContext {})
+                .build(),
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        // Only a reload applies the new gate context, and here the reload fails.
+        assertThat(vm.state.value).isInstanceOf(PaywallState.Error::class.java)
+    }
+
+    @Test
+    fun `custom variables changing after a load error reload instead of redrawing the old step`() {
+        val vm = createVm()
+        vm.startWorkflowPresentationFromResult(fetchResult, testOfferings, null, uiConfig)
+        coEvery { purchases.awaitOfferings() } throws PurchasesException(
+            PurchasesError(PurchasesErrorCode.NetworkError, "Could not reload offerings"),
+        )
+        vm.updateOptions(PaywallOptions.Builder(dismissRequest = {}).setShouldDisplayDismissButton(true).build())
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.updateOptions(
+            PaywallOptions.Builder(dismissRequest = {})
+                .setShouldDisplayDismissButton(true)
+                .setCustomVariables(mapOf("tier" to CustomVariableValue.String("gold")))
+                .build(),
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(vm.state.value).isInstanceOf(PaywallState.Error::class.java)
+        coVerify(exactly = 2) { purchases.awaitOfferings() }
     }
 
     @Test
@@ -2225,6 +2269,25 @@ class PaywallViewModelWorkflowTest {
     }
 
     @Test
+    fun `changing custom variables keeps the package the user selected`() {
+        val (twoPackageWorkflow, twoPackageOfferings) = makeTwoPackageWorkflow()
+        val vm = createVm()
+        vm.startWorkflowPresentationFromResult(twoPackageWorkflow, twoPackageOfferings, null, uiConfig)
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.workflowState.value?.stepStates?.get("step-1")!!.update(PackageType.ANNUAL.identifier!!)
+
+        vm.updateOptions(
+            PaywallOptions.Builder(dismissRequest = {})
+                .setCustomVariables(mapOf("tier" to CustomVariableValue.String("gold")))
+                .build(),
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(vm.workflowState.value?.stepStates?.get("step-1")?.selectedPackageInfo?.uniqueId)
+            .isEqualTo(PackageType.ANNUAL.identifier)
+    }
+
+    @Test
     fun `two rapid forward navigations from same step do not corrupt state`() {
         val vm = createVm()
         vm.startWorkflowPresentationFromResult(fetchResult, testOfferings, null, uiConfig)
@@ -2238,6 +2301,42 @@ class PaywallViewModelWorkflowTest {
         // The pending transition ID must not have changed.
         assertThat(vm.workflowState.value?.currentStepId).isEqualTo("step-2")
         assertThat(vm.workflowState.value?.pendingTransition?.id).isEqualTo(firstPendingId)
+    }
+
+    @Test
+    fun `changing custom variables mid-flow keeps the step and re-routes its branches`() {
+        val captured = mutableListOf<FeatureEvent>()
+        every { purchases.track(any()) } answers { captured.add(firstArg()) }
+        val step3 = step2.copy(id = "step-3")
+        val firstStep = step1.copy(
+            triggerActions = mapOf(
+                "action-next" to WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = step2.id),
+            ),
+        )
+        val branchedWorkflow = workflow.copy(
+            steps = mapOf(step1.id to firstStep, step2.id to step2, step3.id to step3),
+        )
+        val gold = CustomVariableValue.String("gold")
+        coEvery { purchases.resolveBranches(firstStep, any(), any()) } returns emptyMap()
+        coEvery {
+            purchases.resolveBranches(firstStep, mapOf("tier" to RulesDimensionValue.StringValue("gold")), any())
+        } returns mapOf("action-next" to step3.id)
+        val vm = createVm()
+        vm.startWorkflowPresentationFromResult(branchedWorkflow, testOfferings, null, uiConfig)
+        testDispatcher.scheduler.advanceUntilIdle()
+        captured.clear()
+
+        vm.updateOptions(PaywallOptions.Builder(dismissRequest = {}).setCustomVariables(mapOf("tier" to gold)).build())
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(vm.workflowState.value?.currentStepId).isEqualTo(step1.id)
+        assertThat(vm.workflowState.value?.stepStates?.get(step1.id)?.mergedCustomVariables?.get("tier"))
+            .isEqualTo(gold)
+        assertThat(captured.filterIsInstance<WorkflowEvent>()).isEmpty()
+        assertThat(captured.filterIsInstance<PaywallEvent>()).isEmpty()
+
+        vm.handleWorkflowAction("btn-next", WorkflowTriggerType.ON_PRESS)
+        assertThat(vm.workflowState.value?.currentStepId).isEqualTo(step3.id)
     }
 
     @Test

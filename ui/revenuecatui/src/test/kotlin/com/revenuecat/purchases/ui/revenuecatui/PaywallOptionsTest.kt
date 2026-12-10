@@ -19,4 +19,14 @@ class PaywallOptionsTest {
 
         assertThat(withExitOffering).isNotEqualTo(options)
     }
+
+    @Test
+    fun `view model key ignores custom variables`() {
+        // A new key would build a new view model, restarting an open workflow instead of refreshing it.
+        val options = PaywallOptions.Builder(dismissRequest = {}).build()
+
+        val withVariables = options.copy(customVariables = mapOf("tier" to CustomVariableValue.String("gold")))
+
+        assertThat(paywallViewModelKey(withVariables)).isEqualTo(paywallViewModelKey(options))
+    }
 }

@@ -253,6 +253,9 @@ internal class PaywallViewModelImpl(
     private var workflowVisitId = 0
     private val workflowStepStateCache = mutableMapOf<String, PaywallState.Loaded.Components>()
 
+    // Package each step had selected before a custom variables refresh, restored when the step is rebuilt.
+    private val packageSelectionsToRestore = mutableMapOf<String, String>()
+
     // The trace id to stamp on paywall events. [workflowTraceId] is always populated, but only identifies
     // something when a workflow is being presented, so standalone paywalls must report null: sending an
     // unrelated id would also force presented_offering_context to serialize where it is currently absent.
@@ -348,15 +351,40 @@ internal class PaywallViewModelImpl(
     }
 
     fun updateOptions(options: PaywallOptions) {
-        val previousEntryCheckpoint = this.options.offeringSelection.entryCheckpointIdentifier
-        val needsUpdateState = this.options.hashCode() != options.hashCode() ||
-            previousEntryCheckpoint != options.offeringSelection.entryCheckpointIdentifier
+        val previousOptions = this.options
+        val previousEntryCheckpoint = previousOptions.offeringSelection.entryCheckpointIdentifier
+        val sameEntryCheckpoint = previousEntryCheckpoint == options.offeringSelection.entryCheckpointIdentifier
+        val needsUpdateState = previousOptions.hashCode() != options.hashCode() || !sameEntryCheckpoint
+        // hashCode leaves out fields a reload applies, so compare those too.
+        val onlyCustomVariablesChanged = sameEntryCheckpoint &&
+            previousOptions.offeringSelection == options.offeringSelection &&
+            previousOptions.checkpointGateContext == options.checkpointGateContext &&
+            previousOptions.copy(customVariables = options.customVariables).hashCode() == options.hashCode()
+        // Only a workflow that is on screen, with no load in flight, can be refreshed in place.
+        val workflowShown = currentWorkflow != null && !shouldReloadStateOnNextPresentation &&
+            _state.value !is PaywallState.Error && updateStateJob?.isActive != true
         // Some properties not considered for equality (hashCode) may have changed
         // (e.g. the listener may change in some re-renderers)
         this.options = options
-        if (needsUpdateState) {
-            updateState()
+        when {
+            !needsUpdateState -> Unit
+            onlyCustomVariablesChanged && workflowShown -> refreshWorkflowCustomVariables()
+            else -> updateState()
         }
+    }
+
+    /**
+     * New custom variables on an open workflow keep the current step, as on iOS: its screens show the new values
+     * and its branches route on them. The entry branch keeps the values it launched with.
+     */
+    private fun refreshWorkflowCustomVariables() {
+        workflowStepStateCache.forEach { (stepId, state) ->
+            state.selectedPackageInfo?.uniqueId?.let { packageSelectionsToRestore[stepId] = it }
+        }
+        rebuildWorkflowStepStates()
+        // A first step still being picked resolves its branches with the new values once it is known.
+        if (initialStepJob?.isActive == true) return
+        workflowNavigator?.currentStep?.let(::resolveBranchesFor)
     }
 
     override fun refreshStateIfLocaleChanged() {
@@ -1303,6 +1331,7 @@ internal class PaywallViewModelImpl(
     ) {
         if (!isNewWorkflowImpression) return
 
+        packageSelectionsToRestore.clear()
         workflowVisitId++
         workflowTraceId = initialWorkflowTraceId(workflow, presentedOfferingContext)
         // Fresh presentation: seed the shared store from every screen, sorted by id, so the build order
@@ -1558,7 +1587,7 @@ internal class PaywallViewModelImpl(
                 skeleton = skeleton,
             )
         if (cached == null && !skeleton && newState is PaywallState.Loaded.Components) {
-            workflowStepStateCache[step.id] = newState
+            cacheStepState(step.id, newState)
         }
         // Apply the workflow's default package to all steps. setDefaultPackage is idempotent
         // so it is safe to call on every visit — it will only take effect the first time.
@@ -1695,7 +1724,7 @@ internal class PaywallViewModelImpl(
                 // Abandon this stale prewarm so we never cache a step bound to the old store.
                 if (stateStore !== currentWorkflowStateStore) return@launch
                 if (computed is PaywallState.Loaded.Components && stepId !in workflowStepStateCache) {
-                    workflowStepStateCache[stepId] = computed
+                    cacheStepState(stepId, computed)
                     computed.update(localeList = _lastLocaleList.value.toFrameworkLocaleList())
                     workflow.singleStepFallbackId
                         ?.let { workflowStepStateCache[it]?.selectedPackageInfo }
@@ -1943,8 +1972,16 @@ internal class PaywallViewModelImpl(
             errorReporter.onActionError(error)
             return null
         }
-        workflowStepStateCache[step.id] = state
+        cacheStepState(step.id, state)
         return state
+    }
+
+    private fun cacheStepState(stepId: String, state: PaywallState.Loaded.Components) {
+        workflowStepStateCache[stepId] = state
+        // Restoring an id the step lacks would clear its selection, so it keeps its rebuilt default instead.
+        packageSelectionsToRestore.remove(stepId)
+            ?.takeIf(state::hasPackage)
+            ?.let { state.update(selectedPackageUniqueId = it) }
     }
 
     @Suppress("ReturnCount")

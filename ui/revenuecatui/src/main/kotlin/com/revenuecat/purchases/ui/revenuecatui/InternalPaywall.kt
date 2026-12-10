@@ -422,8 +422,13 @@ internal fun getPaywallViewModel(
 }
 
 // Paywalls opened from different checkpoints must not share a model, even when the offering is the same.
+// Custom variables stay out of the key: the same model takes them through updateOptions, so an open workflow keeps
+// its step.
 internal fun paywallViewModelKey(options: PaywallOptions): String =
-    Objects.hash(options, options.offeringSelection.entryCheckpointIdentifier).toString()
+    Objects.hash(
+        options.copy(customVariables = emptyMap()),
+        options.offeringSelection.entryCheckpointIdentifier,
+    ).toString()
 
 @ReadOnlyComposable
 @Composable

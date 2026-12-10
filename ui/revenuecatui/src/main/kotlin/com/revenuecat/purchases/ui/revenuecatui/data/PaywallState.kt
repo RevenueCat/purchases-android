@@ -407,6 +407,8 @@ internal sealed interface PaywallState {
                 ownSelection ?: defaultPackageInfo
             }
 
+            internal fun hasPackage(uniqueId: String): Boolean = findPackageInfoByUniqueId(uniqueId) != null
+
             private fun findPackageInfoByUniqueId(uniqueId: String): AvailablePackages.Info? {
                 return packages.packagesOutsideTabs.find { it.uniqueId == uniqueId }
                     ?: packages.packagesByTab.values.flatten().find { it.uniqueId == uniqueId }
