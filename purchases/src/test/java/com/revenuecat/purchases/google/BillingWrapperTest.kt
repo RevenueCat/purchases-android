@@ -406,6 +406,11 @@ class BillingWrapperTest {
         assertThat(consumePurchaseCompleted).isTrue
         verifyStartConnectionTracked(times = 2)
         verify(exactly = 1) { mockDiagnosticsTracker.trackGoogleBillingSetupFinished(0, "", 1, 0L) }
+        verify(exactly = 1) {
+            mockDiagnosticsTracker.trackGoogleConsumePurchaseRequest(
+                BillingClient.BillingResponseCode.OK, "", Duration.ZERO,
+            )
+        }
     }
 
     @Test
@@ -440,6 +445,11 @@ class BillingWrapperTest {
         assertThat(consumePurchaseResponse2Called).isTrue
         verifyStartConnectionTracked(times = 3)
         verify(exactly = 1) { mockDiagnosticsTracker.trackGoogleBillingSetupFinished(0, "", 2, 0L) }
+        verify(exactly = 2) {
+            mockDiagnosticsTracker.trackGoogleConsumePurchaseRequest(
+                BillingClient.BillingResponseCode.OK, "", Duration.ZERO,
+            )
+        }
     }
 
     @Test

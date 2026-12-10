@@ -634,6 +634,31 @@ class DiagnosticsTrackerTest {
         }
     }
 
+    @Test
+    fun `trackGoogleConsumePurchaseRequest tracks correct event`() {
+        every { diagnosticsFileHelper.appendEvent(any()) } just Runs
+
+        diagnosticsTracker.trackGoogleConsumePurchaseRequest(
+            billingResponseCode = 12345,
+            billingDebugMessage = "test-debug-message",
+            responseTime = 1234L.milliseconds,
+        )
+
+        val expectedProperties = mapOf(
+            "billing_response_code" to 12345,
+            "billing_debug_message" to "test-debug-message",
+            "response_time_millis" to 1234L,
+            "play_store_version" to "123",
+            "play_services_version" to "456",
+        )
+        verify(exactly = 1) {
+            diagnosticsFileHelper.appendEvent(match { event ->
+                event.name == DiagnosticsEntryName.GOOGLE_CONSUME_PURCHASE_REQUEST &&
+                    event.properties == expectedProperties
+            })
+        }
+    }
+
     // endregion
 
     // region Amazon Billing

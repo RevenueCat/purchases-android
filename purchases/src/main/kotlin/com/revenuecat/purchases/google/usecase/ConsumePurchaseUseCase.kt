@@ -5,15 +5,22 @@ import com.android.billingclient.api.ConsumeParams
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.PostReceiptInitiationSource
 import com.revenuecat.purchases.PurchasesErrorCallback
+import com.revenuecat.purchases.common.DateProvider
+import com.revenuecat.purchases.common.DefaultDateProvider
 import com.revenuecat.purchases.common.LogIntent
+import com.revenuecat.purchases.common.between
+import com.revenuecat.purchases.common.diagnostics.DiagnosticsTracker
 import com.revenuecat.purchases.common.log
 import com.revenuecat.purchases.google.billingResponseToPurchasesError
 import com.revenuecat.purchases.google.toHumanReadableDescription
 import com.revenuecat.purchases.strings.PurchaseStrings
+import kotlin.time.Duration
 
 internal class ConsumePurchaseUseCaseParams
 @OptIn(InternalRevenueCatAPI::class)
 constructor(
+    val dateProvider: DateProvider = DefaultDateProvider(),
+    val diagnosticsTrackerIfEnabled: DiagnosticsTracker?,
     val purchaseToken: String,
     val initiationSource: PostReceiptInitiationSource,
     override val appInBackground: Boolean,
@@ -45,7 +52,16 @@ internal class ConsumePurchaseUseCase(
             val consumeParams = ConsumeParams.newBuilder()
                 .setPurchaseToken(useCaseParams.purchaseToken)
                 .build()
+
+            val requestStartTime = useCaseParams.dateProvider.now
+
             consumeAsync(consumeParams) { billingResult, purchaseToken ->
+                useCaseParams.diagnosticsTrackerIfEnabled?.trackGoogleConsumePurchaseRequest(
+                    billingResponseCode = billingResult.responseCode,
+                    billingDebugMessage = billingResult.debugMessage,
+                    responseTime = Duration.between(requestStartTime, useCaseParams.dateProvider.now),
+                )
+
                 processResult(
                     billingResult,
                     purchaseToken,

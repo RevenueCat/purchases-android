@@ -237,6 +237,21 @@ internal class DiagnosticsTracker(
         )
     }
 
+    fun trackGoogleConsumePurchaseRequest(
+        billingResponseCode: Int,
+        billingDebugMessage: String,
+        responseTime: Duration,
+    ) {
+        trackEvent(
+            eventName = DiagnosticsEntryName.GOOGLE_CONSUME_PURCHASE_REQUEST,
+            properties = mapOf(
+                BILLING_RESPONSE_CODE to billingResponseCode,
+                BILLING_DEBUG_MESSAGE to billingDebugMessage,
+                RESPONSE_TIME_MILLIS_KEY to responseTime.inWholeMilliseconds,
+            ),
+        )
+    }
+
     fun trackGoogleBillingStartConnection() {
         trackEvent(
             eventName = DiagnosticsEntryName.GOOGLE_BILLING_START_CONNECTION,

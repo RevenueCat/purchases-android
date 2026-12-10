@@ -133,6 +133,9 @@ internal open class BaseBillingUseCaseTest {
         every { mockDiagnosticsTracker.trackGoogleBillingServiceDisconnected() } just runs
         every { mockDiagnosticsTracker.trackGoogleInitialStorefrontLoad(any(), any()) } just runs
         every { mockDiagnosticsTracker.isCollectionDisabled } returns false
+        every {
+            mockDiagnosticsTracker.trackGoogleConsumePurchaseRequest(any(), any(), any())
+        } just Runs
     }
 
 }

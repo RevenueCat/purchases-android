@@ -744,6 +744,8 @@ internal class BillingWrapper(
         log(LogIntent.PURCHASE) { PurchaseStrings.CONSUMING_PURCHASE.format(token) }
         ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
+                dateProvider,
+                diagnosticsTrackerIfEnabled,
                 token,
                 initiationSource,
                 appInBackground,

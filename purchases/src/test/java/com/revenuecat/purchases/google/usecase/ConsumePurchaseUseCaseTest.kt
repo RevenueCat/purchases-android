@@ -20,6 +20,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.slot
 import io.mockk.verify
+import io.mockk.verifyOrder
 import org.assertj.core.api.Assertions
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.data.Offset
@@ -27,6 +28,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.util.Date
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 @RunWith(AndroidJUnit4::class)
 @Config(manifest = Config.NONE)
@@ -370,8 +374,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         var timesRetried = 0
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.RESTORE,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.RESTORE,
                 appInBackground = false,
             ),
             { _ ->
@@ -419,8 +425,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         var timesExecutedInMainThread = 0
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.PURCHASE,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.PURCHASE,
                 appInBackground = false,
             ),
             { received ->
@@ -473,8 +481,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         var timesExecutedInMainThread = 0
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.RESTORE,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.RESTORE,
                 appInBackground = false,
             ),
             { received ->
@@ -527,8 +537,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         var timesExecutedInMainThread = 0
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
                 appInBackground = false,
             ),
             { received ->
@@ -581,8 +593,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         val capturedDelays = mutableListOf<Long>()
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
                 appInBackground = false,
             ),
             { _ ->
@@ -628,8 +642,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         var timesRetried = 0
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.PURCHASE,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.PURCHASE,
                 appInBackground = false,
             ),
             { _ ->
@@ -674,8 +690,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         var timesRetried = 0
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.RESTORE,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.RESTORE,
                 appInBackground = false,
             ),
             { _ ->
@@ -720,8 +738,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         val capturedDelays = mutableListOf<Long>()
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
                 appInBackground = false,
             ),
             { _ ->
@@ -767,8 +787,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         var timesRetried = 0
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.PURCHASE,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.PURCHASE,
                 appInBackground = false,
             ),
             { _ ->
@@ -813,8 +835,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         var timesRetried = 0
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.RESTORE,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.RESTORE,
                 appInBackground = false,
             ),
             { _ ->
@@ -859,8 +883,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         val capturedDelays = mutableListOf<Long>()
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.RESTORE,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.RESTORE,
                 appInBackground = true,
             ),
             { _ ->
@@ -907,8 +933,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         val capturedDelays = mutableListOf<Long>()
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.RESTORE,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.RESTORE,
                 appInBackground = false,
             ),
             { _ ->
@@ -956,8 +984,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         val capturedDelays = mutableListOf<Long>()
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.PURCHASE,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.PURCHASE,
                 appInBackground = true,
             ),
             { _ ->
@@ -1004,8 +1034,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         val capturedDelays = mutableListOf<Long>()
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.PURCHASE,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.PURCHASE,
                 appInBackground = false,
             ),
             { _ ->
@@ -1053,8 +1085,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         val capturedDelays = mutableListOf<Long>()
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
                 appInBackground = true,
             ),
             { _ ->
@@ -1101,8 +1135,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         val capturedDelays = mutableListOf<Long>()
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
                 appInBackground = false,
             ),
             { _ ->
@@ -1150,8 +1186,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         var timesRetried = 0
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.RESTORE,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.RESTORE,
                 appInBackground = false,
             ),
             { _ ->
@@ -1196,8 +1234,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         var timesRetried = 0
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.PURCHASE,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.PURCHASE,
                 appInBackground = false,
             ),
             { _ ->
@@ -1242,8 +1282,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
         var timesRetried = 0
         val useCase = ConsumePurchaseUseCase(
             ConsumePurchaseUseCaseParams(
-                "purchaseToken",
-                PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
                 appInBackground = false,
             ),
             { _ ->
@@ -1276,6 +1318,107 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
     }
 
     // endregion retries
+
+    // region diagnostics tracking
+
+    @Test
+    fun `consume through BillingWrapper tracks diagnostics for a Play error`() {
+        every { mockDateProvider.now } returnsMany listOf(Date(timestamp0), Date(timestamp123))
+
+        val result = BillingResult.newBuilder()
+            .setResponseCode(BillingClient.BillingResponseCode.ITEM_NOT_OWNED)
+            .setDebugMessage("test-debug-message")
+            .build()
+        mockConsumeAsync(result)
+
+        wrapper.consumePurchase("purchaseToken", PostReceiptInitiationSource.RESTORE) {
+            Assertions.fail("Expected consume to fail")
+        }
+
+        verify(exactly = 1) {
+            mockDiagnosticsTracker.trackGoogleConsumePurchaseRequest(
+                billingResponseCode = BillingClient.BillingResponseCode.ITEM_NOT_OWNED,
+                billingDebugMessage = "test-debug-message",
+                responseTime = 123.milliseconds,
+            )
+        }
+    }
+
+    @Test
+    fun `successful consume tracks diagnostics`() {
+        every { mockDateProvider.now } returnsMany listOf(Date(timestamp0), Date(timestamp500))
+
+        val token = "purchaseToken"
+        val useCase = ConsumePurchaseUseCase(
+            ConsumePurchaseUseCaseParams(
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = token,
+                initiationSource = PostReceiptInitiationSource.PURCHASE,
+                appInBackground = false,
+            ),
+            onReceive = { },
+            onError = { Assertions.fail("Expected consume to succeed") },
+            withConnectedClient = { it.invoke(mockClient) },
+            executeRequestOnUIThread = { _, request -> request(null) },
+        )
+
+        useCase.run()
+
+        verify(exactly = 1) {
+            mockDiagnosticsTracker.trackGoogleConsumePurchaseRequest(
+                billingResponseCode = BillingClient.BillingResponseCode.OK,
+                billingDebugMessage = "",
+                responseTime = 500.milliseconds,
+            )
+        }
+    }
+
+    @Test
+    fun `successful consume after a retry tracks diagnostics for both attempts`() {
+        val token = "purchaseToken"
+        val responses = listOf(billingClientErrorResult, billingClientOKResult).iterator()
+        every { mockDateProvider.now } returnsMany listOf(
+            Date(timestamp0), Date(timestamp123),
+            Date(timestamp500), Date(timestamp900),
+        )
+        every {
+            mockClient.consumeAsync(any(), capture(capturedConsumeResponseListener))
+        } answers {
+            capturedConsumeResponseListener.captured.onConsumeResponse(responses.next(), token)
+        }
+        val useCase = ConsumePurchaseUseCase(
+            ConsumePurchaseUseCaseParams(
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = token,
+                initiationSource = PostReceiptInitiationSource.PURCHASE,
+                appInBackground = false,
+            ),
+            onReceive = { },
+            onError = { Assertions.fail("Expected consume to succeed after a retry") },
+            withConnectedClient = { it.invoke(mockClient) },
+            executeRequestOnUIThread = { _, request -> request(null) },
+        )
+
+        useCase.run()
+
+        verifyOrder {
+            mockDiagnosticsTracker.trackGoogleConsumePurchaseRequest(
+                BillingClient.BillingResponseCode.ERROR,
+                "",
+                123.milliseconds,
+            )
+            mockDiagnosticsTracker.trackGoogleConsumePurchaseRequest(
+                BillingClient.BillingResponseCode.OK,
+                "",
+                400.milliseconds,
+            )
+        }
+        verify(exactly = 2) { mockDiagnosticsTracker.trackGoogleConsumePurchaseRequest(any(), any(), any<Duration>()) }
+    }
+
+    // endregion diagnostics tracking
 
     private fun getMockedPurchaseWrapper(
         productId: String,
