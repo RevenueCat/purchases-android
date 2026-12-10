@@ -245,6 +245,7 @@ internal class PurchasesOrchestrator(
             checkNotNull(deliveryHistory) { "Checkpoint delivery history is unavailable" }.sourceAt(date)
         },
         track = { Purchases.sharedInstance.purchasesOrchestrator.track(it) },
+        dateProvider = dateProvider,
     ),
     @OptIn(InternalRevenueCatAPI::class)
     // With remote config off there is no audiences topic to read, so every branch takes its

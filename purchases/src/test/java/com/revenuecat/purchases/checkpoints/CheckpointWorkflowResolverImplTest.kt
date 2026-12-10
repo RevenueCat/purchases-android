@@ -20,6 +20,7 @@ import com.revenuecat.purchases.PurchasesException
 import com.revenuecat.purchases.UiConfig
 import com.revenuecat.purchases.ads.events.types.AdFormat
 import com.revenuecat.purchases.ads.events.types.AdMediatorName
+import com.revenuecat.purchases.common.DateProvider
 import com.revenuecat.purchases.common.audiences.Audience
 import com.revenuecat.purchases.common.audiences.AudiencesConfigProvider
 import com.revenuecat.purchases.common.checkpoints.CheckpointResponse
@@ -33,8 +34,10 @@ import com.revenuecat.purchases.common.events.toBackendStoredEvent
 import com.revenuecat.purchases.common.localrules.LocalRulesEvaluator
 import com.revenuecat.purchases.common.localrules.RulesDimensionProvider
 import com.revenuecat.purchases.common.localrules.RulesDimensionValue
+import com.revenuecat.purchases.common.remoteconfig.ConfigTopic
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigManager
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigTopic
+import com.revenuecat.purchases.common.remoteconfig.RemoteConfiguration
 import com.revenuecat.purchases.common.uiconfig.UiConfigProvider
 import com.revenuecat.purchases.common.workflows.PublishedWorkflow
 import com.revenuecat.purchases.common.workflows.WorkflowTriggerAction
@@ -94,6 +97,10 @@ class CheckpointWorkflowResolverImplTest {
     private val trackedEvents = mutableListOf<FeatureEvent>()
     private var eventCountSource: EventCountSource? = null
     private var offeringsFetched = 0
+    private var nowMillis = 0L
+    private val dateProvider = object : DateProvider {
+        override val now: Date get() = Date(nowMillis)
+    }
 
     private lateinit var resolver: CheckpointWorkflowResolverImpl
 
@@ -134,6 +141,64 @@ class CheckpointWorkflowResolverImplTest {
             eventCountSourceAt = { eventCountSource },
             track = { trackedEvents.add(it) },
         )
+    }
+
+    @Test
+    fun `cached rules respect the inclusive start and exclusive end on each hit`() = runTest {
+        val manager = configureCachedSchedules("""{"start":"1970-01-01T00:00:01Z","end":"1970-01-01T00:00:02Z"}""")
+
+        assertThat(workflowAt(999)).isEqualTo("wf1234")
+        assertThat(workflowAt(1_000)).isEqualTo("scheduled-0")
+        assertThat(workflowAt(1_999)).isEqualTo("scheduled-0")
+        assertThat(workflowAt(2_000)).isEqualTo("wf1234")
+        assertThat(workflowAt(2_001)).isEqualTo("wf1234")
+        coVerify(exactly = 1) {
+            manager.blobData(RemoteConfigTopic.CheckpointRules, checkpointId, any<(ByteArray) -> CheckpointResponse?>())
+        }
+    }
+
+    @Test
+    fun `a start-only schedule has no end and supports fractional timestamps`() = runTest {
+        configureCachedSchedules("""{"start":"1970-01-01T00:00:01.000001Z"}""")
+
+        assertThat(workflowAt(1_000)).isEqualTo("wf1234")
+        assertThat(workflowAt(1_001)).isEqualTo("scheduled-0")
+        assertThat(workflowAt(3_000)).isEqualTo("scheduled-0")
+    }
+
+    @Test
+    fun `an end-only schedule has no start`() = runTest {
+        configureCachedSchedules("""{"end":"1970-01-01T00:00:02Z"}""")
+
+        assertThat(workflowAt(0)).isEqualTo("scheduled-0")
+        assertThat(workflowAt(1_999)).isEqualTo("scheduled-0")
+        assertThat(workflowAt(2_000)).isEqualTo("wf1234")
+    }
+
+    @Test
+    fun `malformed schedules do not prevent an unscheduled fallback`() = runTest {
+        configureCachedSchedules(
+            """null""",
+            """{}""",
+            """[]""",
+            """{"start":null}""",
+            """{"start":10}""",
+            """{"start":"1970-01-01"}""",
+            """{"start":"1970-01-01T00:00:01Zextra"}""",
+            """{"start":"1970-01-01T00:00:01Z","end":"1969-12-31T23:59:59Z"}""",
+        )
+
+        assertThat(workflowAt(0)).isEqualTo("wf1234")
+    }
+
+    @Test
+    fun `out of window rules are skipped before audience evaluation`() = runTest {
+        configureCachedSchedules(
+            """{"start":"1970-01-01T00:00:01Z"}""",
+            scheduledAudience = "unavailable",
+        )
+
+        assertThat(workflowAt(0)).isEqualTo("wf1234")
     }
 
     @Test
@@ -1390,13 +1455,43 @@ class CheckpointWorkflowResolverImplTest {
             }
         }
 
-    private fun resolverBackedBy(manager: RemoteConfigManager) = CheckpointWorkflowResolverImpl(
+    private suspend fun configureCachedSchedules(
+        vararg schedules: String,
+        scheduledAudience: String = "aud_wf1234",
+    ): RemoteConfigManager {
+        val scheduledRules = schedules.mapIndexed { index, schedule ->
+            """{"audience_id":"$scheduledAudience","workflow_id":"scheduled-$index","schedule":$schedule}"""
+        }
+        val rules = scheduledRules + """{"audience_id":"aud_wf1234","workflow_id":"wf1234"}"""
+        val blob = """{"rules":[${rules.joinToString(",")}]}""".encodeToByteArray()
+        val manager = stalenessManager(AtomicInteger(0)) {}
+        coEvery { manager.committedTopicOrNull(RemoteConfigTopic.CheckpointRules) } returns
+            ConfigTopic(mapOf(checkpointId to RemoteConfiguration.ConfigItem(blobRef = "rules", prefetch = true)))
+        coEvery {
+            manager.blobData(RemoteConfigTopic.CheckpointRules, checkpointId, any<(ByteArray) -> CheckpointResponse?>())
+        } answers { thirdArg<(ByteArray) -> CheckpointResponse?>()(blob) }
+        val provider = CheckpointsConfigProvider(manager)
+        provider.warm(generation = 0)
+        resolver = resolverBackedBy(manager, provider)
+        return manager
+    }
+
+    private suspend fun workflowAt(epochMillis: Long): String {
+        nowMillis = epochMillis
+        return matchedWorkflow(resolve()).workflow.id
+    }
+
+    private fun resolverBackedBy(
+        manager: RemoteConfigManager,
+        checkpointsConfigProvider: CheckpointsConfigProvider = CheckpointsConfigProvider(manager),
+    ) = CheckpointWorkflowResolverImpl(
         workflowManager = mockWorkflowManager,
         uiConfigProvider = mockUiConfigProvider,
-        checkpointsConfigProvider = CheckpointsConfigProvider(manager),
+        checkpointsConfigProvider = checkpointsConfigProvider,
         audiencesConfigProvider = AudiencesConfigProvider(manager),
         localRulesEvaluator = LocalRulesEvaluator(providers = emptyList(), currentAppUserId = { "user" }),
         getOfferings = { mockOfferings },
+        dateProvider = dateProvider,
     )
 
     private suspend fun resolve(): CheckpointResolution =

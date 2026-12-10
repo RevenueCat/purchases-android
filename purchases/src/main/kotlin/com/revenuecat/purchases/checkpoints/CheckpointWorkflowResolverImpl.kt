@@ -12,6 +12,8 @@ import com.revenuecat.purchases.UiConfig
 import com.revenuecat.purchases.ads.events.types.AdFormat
 import com.revenuecat.purchases.ads.events.types.AdMediatorName
 import com.revenuecat.purchases.common.CustomVariableKeyValidator
+import com.revenuecat.purchases.common.DateProvider
+import com.revenuecat.purchases.common.DefaultDateProvider
 import com.revenuecat.purchases.common.audiences.AudiencesConfigProvider
 import com.revenuecat.purchases.common.checkpoints.CheckpointDeliveries
 import com.revenuecat.purchases.common.checkpoints.CheckpointRule
@@ -47,8 +49,8 @@ import java.util.UUID
 
 /**
  * Resolves a checkpoint through the `checkpoint_rules` topic: the checkpoint's rules are read from remote config
- * and evaluated in order against locally collected dimensions. The first rule matching its audience and optional
- * timing/frequency predicate wins.
+ * and evaluated in order against locally collected dimensions. The first rule within its schedule that matches
+ * its audience and optional timing/frequency predicate wins.
  *
  * The winner is final. If its workflow turns out to be unservable — its body unavailable, a step's gate
  * unreadable, or the offerings its steps present unfetchable — the checkpoint resolves to
@@ -74,6 +76,7 @@ internal class CheckpointWorkflowResolverImpl(
     private val getOfferings: suspend () -> Offerings,
     private val eventCountSourceAt: (Date) -> EventCountSource? = { null },
     private val track: (FeatureEvent) -> Unit = {},
+    private val dateProvider: DateProvider = DefaultDateProvider(),
 ) : CheckpointWorkflowResolver {
 
     override suspend fun resolve(
@@ -89,9 +92,10 @@ internal class CheckpointWorkflowResolverImpl(
             errorLog(error)
             throw PurchasesException(error)
         }
-        attemptResolve(identifier, customVariables, traceId)?.let { return it }
+        val evaluationTimeMillis = dateProvider.now.time
+        attemptResolve(identifier, customVariables, traceId, evaluationTimeMillis)?.let { return it }
         verboseLog { "Remote config changed while resolving checkpoint '$identifier'; resolving it again." }
-        return attemptResolve(identifier, customVariables, traceId)
+        return attemptResolve(identifier, customVariables, traceId, evaluationTimeMillis)
             ?: configurationUnavailable(
                 "Remote config kept changing while resolving checkpoint '$identifier'.",
                 traceId,
@@ -108,6 +112,7 @@ internal class CheckpointWorkflowResolverImpl(
         identifier: String,
         customVariables: Map<String, RulesDimensionValue>,
         traceId: String,
+        evaluationTimeMillis: Long,
     ): CheckpointResolution? {
         val rulesResolution = when (val resolution = checkpointsConfigProvider.resolveCheckpoint(identifier)) {
             is CheckpointRulesResolution.Found -> resolution
@@ -118,7 +123,9 @@ internal class CheckpointWorkflowResolverImpl(
         val matchResult = matchRule(
             audiencesConfigProvider,
             identifier,
-            rulesResolution.checkpoint.rules,
+            rulesResolution.checkpoint.rules.filter { rule ->
+                rule.schedule?.includes(evaluationTimeMillis) != false
+            },
             customVariables,
         )
         // Checked before the result is unwrapped: a match that failed against a generation that moved mid-read

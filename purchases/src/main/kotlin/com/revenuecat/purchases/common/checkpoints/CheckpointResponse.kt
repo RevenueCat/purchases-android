@@ -32,6 +32,7 @@ internal data class CheckpointRule(
     // Retain the wire value so a malformed predicate reports an evaluation failure when its audience matches.
     @SerialName("timing_frequency_predicate")
     val timingFrequencyPredicate: JsonElement? = null,
+    val schedule: CheckpointRuleSchedule? = null,
 )
 
 private val checkpointRuleListSerializer = ListSerializer(CheckpointRule.serializer())
@@ -63,6 +64,9 @@ internal object CheckpointRulesSerializer : KSerializer<List<CheckpointRule>> {
     private fun decodeRule(decoder: JsonDecoder, element: JsonElement): CheckpointRule? =
         try {
             val rule = decoder.json.decodeFromJsonElement<CheckpointRule>(element)
+            if (element is JsonObject && element["schedule"] === JsonNull) {
+                throw JsonSerializationException("Expected a checkpoint rule schedule object.")
+            }
             // Nullable field decoding collapses explicit null and omission. Only omission means uncapped.
             val explicitNull = element is JsonObject && element["timing_frequency_predicate"] === JsonNull
             validateRule(if (explicitNull) rule.copy(timingFrequencyPredicate = JsonNull) else rule)
