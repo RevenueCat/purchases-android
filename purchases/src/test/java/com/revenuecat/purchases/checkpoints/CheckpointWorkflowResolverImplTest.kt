@@ -508,16 +508,14 @@ class CheckpointWorkflowResolverImplTest {
     fun `fallback-only targets fail closed on invalid identities and metadata`() = runTest {
         val source = """{"id":"source","audience_id":"aud_wf5678","workflow_id":"wf5678",
             "required_features":{"future":{"type":"rule","rule_id":"lookup"}}}"""
-        val valid = """{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234"}"""
         val cases = listOf(
+            """{"rules":[$source],"fallback_rules":{"lookup":{"id":"","audience_id":"aud_wf1234","workflow_id":"wf1234"}}}""",
+
             """{"rules":[$source],"fallback_rules":null}""",
             """{"rules":[$source],"fallback_rules":[]}""",
             """{"rules":[$source],"fallback_rules":{}}""",
             """{"rules":[$source],"fallback_rules":{"lookup":null}}""",
             """{"rules":[$source],"fallback_rules":{"lookup":{"audience_id":"aud_wf1234","workflow_id":"wf1234"}}}""",
-            """{"rules":[$source],"fallback_rules":{"lookup":{"id":"other","audience_id":"aud_wf1234","workflow_id":"wf1234"}}}""",
-            """{"rules":[{"audience_id":"aud_wf5678","workflow_id":"wf5678","required_features":{"future":{"type":"rule","rule_id":"lookup"}}}],"fallback_rules":{"lookup":$valid}}""",
-            """{"rules":[{"id":"","audience_id":"aud_wf5678","workflow_id":"wf5678","required_features":{"future":{"type":"rule","rule_id":"lookup"}}}],"fallback_rules":{"lookup":$valid}}""",
             """{"rules":[$source,{"id":"middle","audience_id":"aud_wf1234","workflow_id":"wf1234"}],
                 "fallback_rules":{"lookup":{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234",
                 "required_features":{"future":{"type":"rule","rule_id":"other"}}},

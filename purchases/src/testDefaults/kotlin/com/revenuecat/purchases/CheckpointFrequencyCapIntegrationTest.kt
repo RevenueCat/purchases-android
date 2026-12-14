@@ -117,52 +117,96 @@ internal class CheckpointFrequencyCapIntegrationTest : BasePurchasesTest() {
     }
 
     @Test
-    fun `original delivery caps fallback-only target`() = runTest {
-        verifySharedFallbackHistory(firstIsFallback = false)
-    }
+    fun `original delivery caps fallback-only target`() = runTest { verifyOwnerHistory(false, "source", 1) }
 
     @Test
-    fun `fallback-only delivery caps original target`() = runTest {
-        verifySharedFallbackHistory(firstIsFallback = true)
+    fun `fallback-only delivery caps original target`() = runTest { verifyOwnerHistory(true, "source", 1) }
+
+    @Test
+    fun `normal then alternative share distinct owner limit two`() = runTest { verifyOwnerHistory(false, "standard", 2) }
+
+    @Test
+    fun `alternative then normal share distinct owner limit two`() = runTest { verifyOwnerHistory(true, "standard", 2) }
+
+    private fun assertDeliveryCounts(owner: String, expected: Long) {
+        val database = CheckpointRuleDeliveryStore.directory(mockContext).listFiles { it.name.endsWith(".db") }
+        CheckpointRuleDeliveryStore(mockContext, checkNotNull(database).single().name).use {
+            assertThat(it.countDeliveriesInWindow(owner, 1_000_000, 1_000_000)).isEqualTo(expected)
+            if (owner != "source") assertThat(it.countDeliveriesInWindow("source", 1_000_000, 1_000_000)).isZero()
+            assertThat(it.countDeliveriesInWindow("lookup", 1_000_000, 1_000_000)).isZero()
+            assertThat(it.countDeliveriesInWindow("next", 1_000_000, 1_000_000)).isZero()
+        }
     }
 
-    private suspend fun verifySharedFallbackHistory(firstIsFallback: Boolean) {
-        fun payload(useFallback: Boolean): ByteArray {
-            val requirements = if (useFallback) {
-                """, "required_features":{"future":{"type":"rule","rule_id":"lookup"}}"""
+    private suspend fun verifyOwnerHistory(firstIsFallback: Boolean, owner: String, limit: Int) {
+        fun payload(fallback: Boolean, sourceOnly: Boolean = false): ByteArray {
+            val source = if (fallback || sourceOnly) "source" else owner
+            val requirement = if (fallback) """, "required_features":{"future":{"type":"rule","rule_id":"lookup"}}""" else ""
+            val normalOwner = if (fallback && owner != "source") {
+                """,{"id":"$owner","audience_id":"all","workflow_id":"standard"}"""
             } else ""
             return """{"rules":[
-                {"id":"source","audience_id":"all","workflow_id":"original"$requirements,
-                 "timing_frequency_predicate":{"<":[{"rc.eventCount":["rule_delivered","source","ever"]},1]}},
-                {"id":"next","audience_id":"all","workflow_id":"next"}
-            ],"fallback_rules":{"lookup":{
-                "id":"source","audience_id":"all","workflow_id":"generated",
-                "timing_frequency_predicate":{"<":[{"rc.eventCount":["rule_delivered","source","ever"]},1]}
-            }}}""".encodeToByteArray()
+                {"id":"$source","audience_id":"all","workflow_id":"original"$requirement,
+                 "timing_frequency_predicate":{"<":[{"rc.eventCount":["rule_delivered","$source","ever"]},$limit]}},
+                {"id":"next","audience_id":"all","workflow_id":"next"}$normalOwner
+            ],"fallback_rules":{"lookup":{"id":"$owner","audience_id":"all","workflow_id":"generated",
+                "timing_frequency_predicate":{"<":[{"rc.eventCount":["rule_delivered","$owner","ever"]},$limit]}}}}""".encodeToByteArray()
         }
         val step = WorkflowStep(id = "offer", type = "offering", paramValues = mapOf("offering_identifier" to JsonPrimitive("local")))
         coEvery { mockWorkflowManager.getWorkflowBody(any()) } answers {
             PublishedWorkflow(firstArg(), "Local", step.id, steps = mapOf(step.id to step), screens = emptyMap())
         }
-        configureRules(payload(firstIsFallback))
-        openSdk()
-        suspend fun winner() = purchases.internalResolveCheckpoint("local", emptyMap(), "trace") as CheckpointResolution.MatchedOffering
-        val abandoned = winner()
-        coVerify(exactly = 1) { mockWorkflowManager.getWorkflowBody(if (firstIsFallback) "generated" else "original") }
-        assertThat(abandoned.checkpointRuleId).isEqualTo("source")
-        assertThat(abandoned.toCheckpointEvent("local", Date(1_000_000), CheckpointType.CUSTOM).checkpointRuleId)
-            .isEqualTo("source")
-        assertThat(winner().checkpointRuleId).isEqualTo("source")
-        abandoned.confirmPresentation()
-        configureRules(payload(!firstIsFallback))
-        openSdk()
-        assertThat(winner().checkpointRuleId).isEqualTo("next")
-        val database = CheckpointRuleDeliveryStore.directory(mockContext).listFiles { it.name.endsWith(".db") }
-        CheckpointRuleDeliveryStore(mockContext, checkNotNull(database).single().name).use {
-            assertThat(it.countDeliveriesInWindow("source", 1_000_000, 1_000_000)).isEqualTo(1L)
-            assertThat(it.countDeliveriesInWindow("lookup", 1_000_000, 1_000_000)).isZero()
-            assertThat(it.countDeliveriesInWindow("next", 1_000_000, 1_000_000)).isZero()
+        suspend fun configure(fallback: Boolean, sourceOnly: Boolean = false) {
+            configureRules(payload(fallback, sourceOnly))
+            openSdk()
         }
+        suspend fun winner() = purchases.internalResolveCheckpoint("local", emptyMap(), "trace") as CheckpointResolution.MatchedOffering
+        configure(firstIsFallback)
+        val first = winner()
+        assertThat(first.offering.identifier).isEqualTo("local")
+        assertThat(first.checkpointRuleId).isEqualTo(owner)
+        assertThat(first.toCheckpointEvent("local", Date(1_000_000), CheckpointType.CUSTOM).checkpointRuleId).isEqualTo(owner)
+        coVerify(exactly = 1) { mockWorkflowManager.getWorkflowBody(if (firstIsFallback) "generated" else "original") }
+        assertThat(winner().checkpointRuleId).isEqualTo(owner)
+        assertDeliveryCounts(owner, 0)
+        first.confirmPresentation()
+        configure(!firstIsFallback)
+        if (limit == 2) {
+            val second = winner()
+            assertThat(second.checkpointRuleId).isEqualTo(owner)
+            second.confirmPresentation()
+            configure(true)
+        }
+        assertThat(winner().checkpointRuleId).isEqualTo("next")
+        if (owner != "source") {
+            configure(false, sourceOnly = true)
+            assertThat(winner().checkpointRuleId).isEqualTo("source")
+        }
+        assertDeliveryCounts(owner, limit.toLong())
+    }
+
+    @Test
+    fun `alternative flow carries independent identity and records confirmation`() = runTest {
+        configureRules("""{"rules":[{"id":"source","audience_id":"all","workflow_id":"original",
+            "required_features":{"future":{"type":"rule","rule_id":"lookup"}}}],
+            "fallback_rules":{"lookup":{"id":"independent","audience_id":"all","workflow_id":"generated",
+            "timing_frequency_predicate":{"<":[{"rc.eventCount":["rule_delivered","independent","ever"]},1]}}}}""".encodeToByteArray())
+        coEvery { mockWorkflowManager.getWorkflowBody(any()) } answers {
+            PublishedWorkflow(firstArg(), "Local", "screen", steps = mapOf("screen" to
+                WorkflowStep(id = "screen", type = "screen", screenId = "s")), screens = emptyMap())
+        }
+        openSdk()
+        suspend fun winner() = purchases.internalResolveCheckpoint("local", emptyMap(), "trace") as CheckpointResolution.MatchedWorkflow
+        val selected = winner()
+        assertThat(selected.workflow.id).isEqualTo("generated")
+        assertThat(selected.toCheckpointEvent("local", Date(1_000_000), CheckpointType.CUSTOM).checkpointRuleId)
+            .isEqualTo("independent")
+        assertThat(winner().checkpointRuleId).isEqualTo("independent")
+        assertDeliveryCounts("independent", 0)
+        selected.confirmPresentation()
+        val result = purchases.internalResolveCheckpoint("local", emptyMap(), "trace") as CheckpointResolution.NoAction
+        assertThat(result.reason).isEqualTo(CheckpointResolution.NoAction.Reason.NO_MATCH)
+        assertDeliveryCounts("independent", 1)
     }
 
     @Test

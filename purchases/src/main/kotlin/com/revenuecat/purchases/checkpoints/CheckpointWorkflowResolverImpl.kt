@@ -178,11 +178,10 @@ internal class CheckpointWorkflowResolverImpl(
                 ?: Result.failure(AudienceUnavailableException(rule.audienceId))
         val logPrefix = "[Checkpoint '$identifier'] "
         suspend fun evaluateFallback(
-            source: CheckpointRule,
             key: String,
             snapshot: RulesDimensionSnapshot,
         ): Result<CheckpointRule?> {
-            val target = checkpoint.fallbackTarget(source, key)
+            val target = checkpoint.fallbackTarget(key)
                 ?: return Result.failure(IllegalStateException("fallback target is invalid or unavailable"))
             val decision = target.requirementDecision()
             return when {
@@ -211,7 +210,7 @@ internal class CheckpointWorkflowResolverImpl(
             logPrefix = logPrefix,
             additionalCondition = { rule, snapshot ->
                 when (val decision = rule.requirementDecision()) {
-                    is RequirementDecision.Rule -> evaluateFallback(rule, decision.id, snapshot)
+                    is RequirementDecision.Rule -> evaluateFallback(decision.id, snapshot)
                     else -> evaluateConditions(rule, snapshot, decision)
                 }
             },
@@ -230,10 +229,9 @@ internal class CheckpointWorkflowResolverImpl(
         else -> predicateFailure("required features cannot be satisfied")
     }
 
-    private fun CheckpointResponse.fallbackTarget(source: CheckpointRule, key: String): CheckpointRule? {
-        val sourceId = source.id?.takeIf { it.isNotEmpty() } ?: return null
-        val entries = fallbackRules as? CheckpointFallbackRules.Entries
-        return entries?.let { it.rules[key] }?.takeIf { it.id == sourceId }
+    private fun CheckpointResponse.fallbackTarget(key: String): CheckpointRule? {
+        if (fallbackRules !is CheckpointFallbackRules.Entries) return null
+        return fallbackRules.rules[key]?.takeIf { !it.id.isNullOrEmpty() }
     }
 
     private sealed interface RequirementDecision {
