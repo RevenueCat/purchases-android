@@ -51,6 +51,9 @@ build/
 !.cursor/environment.json
 !.cursor/Dockerfile
 
+# Generated alongside Paparazzi images for Sentry uploads.
+**/src/test/snapshots/images/*.json
+
 # Local configuration file (sdk path, etc)
 local.properties
 

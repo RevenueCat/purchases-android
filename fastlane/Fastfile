@@ -13,6 +13,8 @@
 require "cgi"
 require "open3"
 require "fileutils"
+require "json"
+require "tmpdir"
 
 # Uncomment the line if you want fastlane to automatically update itself
 # update_fastlane
@@ -39,6 +41,7 @@ changelog_path = './CHANGELOG.md'
 sentry_org_slug = 'revenuecat'
 sentry_project_slug = 'purchases-android'
 sdk_size_analysis_apk_output_dir = File.expand_path('../test-apps/sdksizetesting/app/build/outputs/apk/release', __dir__)
+paparazzi_snapshots_app_id = 'com.revenuecat.testpurchasesuiandroidcompatibility.paparazzi'
 purchase_tester_package_name = 'com.revenuecat.purchases_sample'
 paywall_tester_package_name = 'com.revenuecat.paywall_tester'
 rct_tester_package_name = 'com.revenuecat.rcttester'
@@ -1112,6 +1115,54 @@ DESC
       next unless File.directory?(dir)
       Dir.rmdir(dir) if Dir.empty?(dir)
     end
+  end
+
+  desc "Upload recorded RevenueCatUI and DebugView Paparazzi snapshots to Sentry"
+  lane :upload_paparazzi_snapshots_to_sentry do
+    snapshot_sources = {
+      'revenuecatui' => File.expand_path('../ui/revenuecatui/src/test/snapshots/images', __dir__),
+      'debugview' => File.expand_path('../ui/debugview/src/test/snapshots/images', __dir__),
+    }
+
+    Dir.mktmpdir('sentry-paparazzi-snapshots-') do |snapshot_root|
+      snapshot_sources.each do |module_name, source_dir|
+        pngs = Dir.glob(File.join(source_dir, '**', '*.png')).sort
+        UI.user_error!("No Paparazzi snapshots found in '#{source_dir}'") if pngs.empty?
+
+        pngs.each do |png|
+          sidecar = png.sub(/\.png\z/i, '.json')
+          UI.user_error!("Missing Sentry metadata sidecar for '#{png}'") unless File.exist?(sidecar)
+          JSON.parse(File.read(sidecar))
+
+          relative_path = png.delete_prefix("#{source_dir}/")
+          destination = File.join(snapshot_root, module_name, relative_path)
+          FileUtils.mkdir_p(File.dirname(destination))
+          FileUtils.cp(png, destination)
+          FileUtils.cp(sidecar, destination.sub(/\.png\z/i, '.json'))
+        end
+        UI.message("Prepared #{pngs.count} #{module_name} snapshots for Sentry")
+      end
+
+      upload_snapshot_directory_to_sentry(
+        path: snapshot_root,
+        app_id: paparazzi_snapshots_app_id
+      )
+    end
+  end
+
+  private_lane :upload_snapshot_directory_to_sentry do |options|
+    path = options[:path] || UI.user_error!("No snapshot directory provided")
+    app_id = options[:app_id] || UI.user_error!("No snapshot app ID provided")
+
+    sentry_upload_snapshots(
+      sentry_ci_metadata(
+        org_slug: sentry_org_slug,
+        project_slug: sentry_project_slug
+      ).merge(
+        path: path,
+        app_id: app_id
+      )
+    )
   end
 
   desc "Records Paparazzi screenshots for a given gradle_module"
