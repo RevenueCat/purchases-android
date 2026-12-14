@@ -414,6 +414,22 @@ class CheckpointWorkflowResolverImplTest {
     }
 
     @Test
+    fun `unsupported rule fallback stops before any workflow`() = runTest {
+        val requirements = listOf(
+            """{"future_v1":{"type":"rule","rule_id":"rule_wf1234"}}""",
+            """{"future_v1":{"type":"rule"}}""",
+            """{"future_v1":{"type":"rule","rule_id":null}}""",
+            """{"future_v1":{"type":"rule","rule_id":42}}""",
+        )
+        requirements.forEach { requirement ->
+            configureRules(rule("wf5678").copy(requiredFeatures = Json.parseToJsonElement(requirement)), rule("wf1234"))
+            assertThat(noActionReason(resolve())).describedAs(requirement)
+                .isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+        }
+        coVerify(exactly = 0) { mockWorkflowManager.getWorkflowBody(any()) }
+    }
+
+    @Test
     fun `unsupported stop and malformed requirements stop before the next workflow`() = runTest {
         val requirements = listOf(
             """{"future_v1":{"type":"stop"}}""",
@@ -458,6 +474,16 @@ class CheckpointWorkflowResolverImplTest {
         assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf5678")
         configureRules(first.copy(requiredFeatures = supported), rule("wf1234"))
         assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf5678")
+    }
+
+    @Test
+    fun `empty requirements continue and enforce the supported predicate`() = runTest {
+        val first = cappedRule("wf5678").copy(requiredFeatures = Json.parseToJsonElement("{}"))
+        configureRules(first, rule("wf1234"))
+        eventCountSource = EventCountSource { _, _ -> 0 }
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf5678")
+        eventCountSource = EventCountSource { _, _ -> 1 }
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
     }
 
     @Test

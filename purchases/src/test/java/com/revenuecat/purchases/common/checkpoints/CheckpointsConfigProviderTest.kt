@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import org.assertj.core.api.Assertions.assertThat
@@ -150,6 +151,69 @@ internal class CheckpointsConfigProviderTest {
             JsonTools.json.parseToJsonElement("""{"future":{"type":"ignore"}}"""),
             null,
         )
+    }
+
+    @Test
+    fun `rule fallback references and fallback rules preserve wire values`() {
+        val response = JsonTools.json.decodeFromString<CheckpointResponse>(
+            """{"rules":[
+              {"id":"source","audience_id":"aud","workflow_id":"wf",
+               "required_features":{"future":{"type":"rule","rule_id":"target"}}},
+              {"id":"sibling","audience_id":"aud","workflow_id":"wf"}
+            ],"fallback_rules":{"target":{"id":"source","audience_id":"aud2","workflow_id":"wf2"},
+                                "bad":42}}""",
+        )
+        assertThat(response.rules.map { it.id }).containsExactly("source", "sibling")
+        assertThat(response.rules.first().requiredFeatures).isEqualTo(
+            JsonTools.json.parseToJsonElement("""{"future":{"type":"rule","rule_id":"target"}}"""),
+        )
+        val entries = (response.fallbackRules as CheckpointFallbackRules.Entries).rules
+        assertThat(entries.keys).containsExactly("target", "bad")
+        assertThat(entries["target"]).isEqualTo(CheckpointRule(id = "source", audienceId = "aud2", workflowId = "wf2"))
+        assertThat(entries["bad"]).isNull()
+    }
+
+    @Test
+    fun `rule fallback ids retain absent null and malformed values`() {
+        val response = JsonTools.json.decodeFromString<CheckpointResponse>(
+            """{"rules":[
+              {"audience_id":"aud","workflow_id":"wf","required_features":{"future":{"type":"rule"}}},
+              {"audience_id":"aud","workflow_id":"wf","required_features":{"future":{"type":"rule","rule_id":null}}},
+              {"audience_id":"aud","workflow_id":"wf","required_features":{"future":{"type":"rule","rule_id":42}}},
+              {"audience_id":"aud","workflow_id":"wf","required_features":{"future":{"type":"rule","rule_id":"target"}}}
+            ]}""",
+        )
+        assertThat(response.rules.map { it.requiredFeatures }).containsExactly(
+            JsonTools.json.parseToJsonElement("""{"future":{"type":"rule"}}"""),
+            JsonTools.json.parseToJsonElement("""{"future":{"type":"rule","rule_id":null}}"""),
+            JsonTools.json.parseToJsonElement("""{"future":{"type":"rule","rule_id":42}}"""),
+            JsonTools.json.parseToJsonElement("""{"future":{"type":"rule","rule_id":"target"}}"""),
+        )
+    }
+
+    @Test
+    fun `fallback rules serialize and decode valid and invalid targets`() {
+        val response = CheckpointResponse(
+            fallbackRules = CheckpointFallbackRules.Entries(
+                mapOf("target" to CheckpointRule(id = "source", audienceId = "aud", workflowId = "wf"), "bad" to null),
+            ),
+        )
+        val encoded = JsonTools.json.encodeToString(response)
+        assertThat(JsonTools.json.decodeFromString<CheckpointResponse>(encoded)).isEqualTo(response)
+
+        val invalid = CheckpointResponse(fallbackRules = CheckpointFallbackRules.Invalid)
+        assertThat(JsonTools.json.decodeFromString<CheckpointResponse>(JsonTools.json.encodeToString(invalid)))
+            .isEqualTo(invalid)
+    }
+
+    @Test
+    fun `fallback rules preserve absent null and malformed values`() {
+        val absent = JsonTools.json.decodeFromString<CheckpointResponse>("""{"rules":[]}""")
+        val explicitNull = JsonTools.json.decodeFromString<CheckpointResponse>("""{"rules":[],"fallback_rules":null}""")
+        val malformed = JsonTools.json.decodeFromString<CheckpointResponse>("""{"rules":[],"fallback_rules":42}""")
+        assertThat(absent.fallbackRules).isEqualTo(CheckpointFallbackRules.Absent)
+        assertThat(explicitNull.fallbackRules).isEqualTo(CheckpointFallbackRules.Invalid)
+        assertThat(malformed.fallbackRules).isEqualTo(CheckpointFallbackRules.Invalid)
     }
 
     @Test
