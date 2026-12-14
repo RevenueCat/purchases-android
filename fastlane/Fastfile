@@ -14,7 +14,6 @@ require "cgi"
 require "open3"
 require "fileutils"
 require "json"
-require "tmpdir"
 
 # Uncomment the line if you want fastlane to automatically update itself
 # update_fastlane
@@ -267,12 +266,14 @@ platform :android do
     )
 
     snapshots_path = File.expand_path('../ui/revenuecatui/src/test/snapshots/images', __dir__)
-    snapshots = Dir.glob(File.join(snapshots_path, '**', '*.png'))
+    snapshots = sentry_snapshot_descriptors(snapshots_path)
     UI.user_error!("No Compose preview snapshots found in '#{snapshots_path}'") if snapshots.empty?
 
-    upload_snapshot_directory_to_sentry(
-      path: snapshots_path,
-      app_id: compose_preview_snapshots_app_id
+    stage_and_upload_snapshots_to_sentry(
+      snapshots: snapshots,
+      app_id: compose_preview_snapshots_app_id,
+      org_slug: sentry_org_slug,
+      project_slug: sentry_project_slug
     )
   end
 
@@ -1137,44 +1138,18 @@ DESC
       'debugview' => File.expand_path('../ui/debugview/src/test/snapshots/images', __dir__),
     }
 
-    Dir.mktmpdir('sentry-paparazzi-snapshots-') do |snapshot_root|
-      snapshot_sources.each do |module_name, source_dir|
-        pngs = Dir.glob(File.join(source_dir, '**', '*.png')).sort
-        UI.user_error!("No Paparazzi snapshots found in '#{source_dir}'") if pngs.empty?
-
-        pngs.each do |png|
-          sidecar = png.sub(/\.png\z/i, '.json')
-          UI.user_error!("Missing Sentry metadata sidecar for '#{png}'") unless File.exist?(sidecar)
-          JSON.parse(File.read(sidecar))
-
-          relative_path = png.delete_prefix("#{source_dir}/")
-          destination = File.join(snapshot_root, module_name, relative_path)
-          FileUtils.mkdir_p(File.dirname(destination))
-          FileUtils.cp(png, destination)
-          FileUtils.cp(sidecar, destination.sub(/\.png\z/i, '.json'))
-        end
-        UI.message("Prepared #{pngs.count} #{module_name} snapshots for Sentry")
-      end
-
-      upload_snapshot_directory_to_sentry(
-        path: snapshot_root,
-        app_id: paparazzi_snapshots_app_id
-      )
+    snapshots = snapshot_sources.flat_map do |module_name, source_dir|
+      descriptors = sentry_snapshot_descriptors(source_dir, prefix: module_name)
+      UI.user_error!("No Paparazzi snapshots found in '#{source_dir}'") if descriptors.empty?
+      UI.message("Found #{descriptors.count} #{module_name} snapshots for Sentry")
+      descriptors
     end
-  end
 
-  private_lane :upload_snapshot_directory_to_sentry do |options|
-    path = options[:path] || UI.user_error!("No snapshot directory provided")
-    app_id = options[:app_id] || UI.user_error!("No snapshot app ID provided")
-
-    sentry_upload_snapshots(
-      sentry_ci_metadata(
-        org_slug: sentry_org_slug,
-        project_slug: sentry_project_slug
-      ).merge(
-        path: path,
-        app_id: app_id
-      )
+    stage_and_upload_snapshots_to_sentry(
+      snapshots: snapshots,
+      app_id: paparazzi_snapshots_app_id,
+      org_slug: sentry_org_slug,
+      project_slug: sentry_project_slug
     )
   end
 
@@ -1313,4 +1288,15 @@ end
 
 def current_version_number
   File.read("../.version").strip
+end
+
+def sentry_snapshot_descriptors(directory, prefix: nil)
+  Dir.glob(File.join(directory, '**', '*.png')).sort.map do |png|
+    relative_path = png.delete_prefix("#{directory}/")
+    {
+      path: png,
+      relative_path: prefix ? File.join(prefix, relative_path) : relative_path,
+      sidecar_path: png.sub(/\.png\z/i, '.json'),
+    }
+  end
 end
