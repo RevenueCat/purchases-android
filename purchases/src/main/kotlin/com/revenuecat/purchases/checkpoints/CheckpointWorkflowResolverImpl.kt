@@ -16,6 +16,8 @@ import com.revenuecat.purchases.common.DateProvider
 import com.revenuecat.purchases.common.DefaultDateProvider
 import com.revenuecat.purchases.common.audiences.AudiencesConfigProvider
 import com.revenuecat.purchases.common.checkpoints.CheckpointDeliveries
+import com.revenuecat.purchases.common.checkpoints.CheckpointFallbackRules
+import com.revenuecat.purchases.common.checkpoints.CheckpointResponse
 import com.revenuecat.purchases.common.checkpoints.CheckpointRule
 import com.revenuecat.purchases.common.checkpoints.CheckpointRulesResolution
 import com.revenuecat.purchases.common.checkpoints.CheckpointsConfigProvider
@@ -42,6 +44,7 @@ import com.revenuecat.purchases.withPresentedCheckpointIdentifier
 import com.revenuecat.purchases.withPresentedWorkflowContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.Date
@@ -121,12 +124,10 @@ internal class CheckpointWorkflowResolverImpl(
                 return configurationUnavailable("The rules for checkpoint '$identifier' could not be read.", traceId)
         }
         val matchResult = matchRule(
-            audiencesConfigProvider,
             identifier,
-            rulesResolution.checkpoint.rules.filter { rule ->
-                rule.schedule?.includes(evaluationTimeMillis) != false
-            },
+            rulesResolution.checkpoint,
             customVariables,
+            evaluationTimeMillis,
         )
         // Checked before the result is unwrapped: a match that failed against a generation that moved mid-read
         // (audiences read from a later commit than the rules) is stale rather than authoritative, and deserves
@@ -163,53 +164,120 @@ internal class CheckpointWorkflowResolverImpl(
      */
     @Suppress("ReturnCount")
     private suspend fun matchRule(
-        audiencesConfigProvider: AudiencesConfigProvider,
         identifier: String,
-        rules: List<CheckpointRule>,
+        checkpoint: CheckpointResponse,
         customVariables: Map<String, RulesDimensionValue>,
+        evaluationTimeMillis: Long,
     ): Result<CheckpointRule?> {
+        val rules = checkpoint.rules.filter { it.schedule?.includes(evaluationTimeMillis) != false }
         if (rules.isEmpty()) return Result.success(null)
         val audiences = audiencesConfigProvider.getAudiences()
             ?: return Result.failure(AudiencesUnavailableException())
+        suspend fun audienceFor(rule: CheckpointRule): Result<String> =
+            audiences[rule.audienceId]?.let { Result.success(it.rules) }
+                ?: Result.failure(AudienceUnavailableException(rule.audienceId))
+        val logPrefix = "[Checkpoint '$identifier'] "
+        suspend fun evaluateFallback(
+            source: CheckpointRule,
+            key: String,
+            snapshot: RulesDimensionSnapshot,
+        ): Result<CheckpointRule?> {
+            val target = checkpoint.fallbackTarget(source, key)
+                ?: return Result.failure(IllegalStateException("fallback target is invalid or unavailable"))
+            val decision = target.requirementDecision()
+            return when {
+                decision == RequirementDecision.Invalid || decision is RequirementDecision.Rule ->
+                    Result.failure(IllegalStateException("fallback target requirements are invalid"))
+                target.schedule?.includes(evaluationTimeMillis) == false -> Result.success(null)
+                else -> localRulesEvaluator.match(
+                    rules = listOf(target),
+                    snapshot = snapshot,
+                    logPrefix = logPrefix,
+                    additionalCondition = { candidate, dimensions ->
+                        evaluateConditions(
+                            candidate,
+                            dimensions,
+                            decision,
+                        )
+                    },
+                    predicateFor = ::audienceFor,
+                )
+            }
+        }
         return localRulesEvaluator.match(
             rules = rules,
             customVariables = CustomVariableKeyValidator.validateAndFilter(customVariables),
             entryCheckpointIdentifier = null,
-            logPrefix = "[Checkpoint '$identifier'] ",
-            additionalCondition = ::matchesCheckpointConditions,
-        ) { rule ->
-            audiences[rule.audienceId]
-                ?.let { audience -> Result.success(audience.rules) }
-                ?: Result.failure(AudienceUnavailableException(rule.audienceId))
-        }
+            logPrefix = logPrefix,
+            additionalCondition = { rule, snapshot ->
+                when (val decision = rule.requirementDecision()) {
+                    is RequirementDecision.Rule -> evaluateFallback(rule, decision.id, snapshot)
+                    else -> evaluateConditions(rule, snapshot, decision)
+                }
+            },
+            predicateFor = ::audienceFor,
+        )
     }
 
-    private suspend fun matchesCheckpointConditions(
+    private suspend fun evaluateConditions(
         rule: CheckpointRule,
         snapshot: RulesDimensionSnapshot,
-    ): Result<Boolean> = when (rule.requirementDecision()) {
-        RequirementDecision.STOP -> predicateFailure("required features cannot be satisfied")
-        RequirementDecision.SKIP -> Result.success(false)
-        RequirementDecision.CONTINUE -> matchesTimingFrequencyPredicate(rule, snapshot)
+        decision: RequirementDecision,
+    ): Result<CheckpointRule?> = when (decision) {
+        RequirementDecision.Continue -> matchesTimingFrequencyPredicate(rule, snapshot)
+            .map { matches -> rule.takeIf { matches } }
+        RequirementDecision.Skip -> Result.success(null)
+        else -> predicateFailure("required features cannot be satisfied")
     }
 
-    private enum class RequirementDecision { CONTINUE, SKIP, STOP }
+    private fun CheckpointResponse.fallbackTarget(source: CheckpointRule, key: String): CheckpointRule? {
+        val sourceId = source.id?.takeIf { it.isNotEmpty() } ?: return null
+        val entries = fallbackRules as? CheckpointFallbackRules.Entries
+        return entries?.let { it.rules[key] }?.takeIf { it.id == sourceId }
+    }
+
+    private sealed interface RequirementDecision {
+        data object Continue : RequirementDecision
+        data object Skip : RequirementDecision
+        data object Stop : RequirementDecision
+        data object Invalid : RequirementDecision
+        data class Rule(val id: String) : RequirementDecision
+    }
 
     @Suppress("ReturnCount")
     private fun CheckpointRule.requirementDecision(): RequirementDecision {
-        val requirements = requiredFeatures ?: return RequirementDecision.CONTINUE
-        if (requirements !is JsonObject) return RequirementDecision.STOP
-        var skip = false
-        for ((feature, fallback) in requirements) {
-            val mode = (fallback as? JsonObject)?.get("type")
-            when (mode) {
-                JsonPrimitive("stop") -> if (feature !in SUPPORTED_FEATURES) return RequirementDecision.STOP
-                JsonPrimitive("skip") -> if (feature !in SUPPORTED_FEATURES) skip = true
-                JsonPrimitive("ignore") -> Unit
-                else -> return RequirementDecision.STOP
-            }
+        val requirements = requiredFeatures ?: return RequirementDecision.Continue
+        if (requirements !is JsonObject) return RequirementDecision.Invalid
+        val decisions = requirements.map { (feature, fallback) -> featureDecision(feature, fallback) }
+        val targets = decisions.filterIsInstance<RequirementDecision.Rule>().map { it.id }.toSet()
+        return when {
+            RequirementDecision.Invalid in decisions -> RequirementDecision.Invalid
+            RequirementDecision.Stop in decisions -> RequirementDecision.Stop
+            RequirementDecision.Skip in decisions -> RequirementDecision.Skip
+            targets.size > 1 -> RequirementDecision.Invalid
+            targets.size == 1 -> RequirementDecision.Rule(targets.single())
+            else -> RequirementDecision.Continue
         }
-        return if (skip) RequirementDecision.SKIP else RequirementDecision.CONTINUE
+    }
+
+    private fun featureDecision(feature: String, fallback: JsonElement): RequirementDecision {
+        val definition = fallback as? JsonObject ?: return RequirementDecision.Invalid
+        val supported = feature in SUPPORTED_FEATURES
+        return when (definition["type"]) {
+            JsonPrimitive("stop") -> if (supported) RequirementDecision.Continue else RequirementDecision.Stop
+            JsonPrimitive("skip") -> if (supported) RequirementDecision.Continue else RequirementDecision.Skip
+            JsonPrimitive("ignore") -> RequirementDecision.Continue
+            JsonPrimitive("rule") -> {
+                val id = (definition["rule_id"] as? JsonPrimitive)
+                    ?.takeIf { it.isString && it.content.isNotEmpty() }?.content
+                when {
+                    id == null -> RequirementDecision.Invalid
+                    supported -> RequirementDecision.Continue
+                    else -> RequirementDecision.Rule(id)
+                }
+            }
+            else -> RequirementDecision.Invalid
+        }
     }
 
     // Raw failure messages can carry SQLite details or evaluated customer values, so only a fixed reason is logged.
@@ -251,7 +319,7 @@ internal class CheckpointWorkflowResolverImpl(
         )
     }
 
-    private fun predicateFailure(reason: String): Result<Boolean> = Result.failure(IllegalStateException(reason))
+    private fun <T> predicateFailure(reason: String): Result<T> = Result.failure(IllegalStateException(reason))
 
     @Suppress("ReturnCount")
     private suspend fun resolveRule(

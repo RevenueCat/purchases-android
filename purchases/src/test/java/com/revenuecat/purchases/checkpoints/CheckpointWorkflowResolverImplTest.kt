@@ -21,6 +21,7 @@ import com.revenuecat.purchases.UiConfig
 import com.revenuecat.purchases.ads.events.types.AdFormat
 import com.revenuecat.purchases.ads.events.types.AdMediatorName
 import com.revenuecat.purchases.common.DateProvider
+import com.revenuecat.purchases.common.DefaultDateProvider
 import com.revenuecat.purchases.common.audiences.Audience
 import com.revenuecat.purchases.common.audiences.AudiencesConfigProvider
 import com.revenuecat.purchases.common.checkpoints.CheckpointResponse
@@ -127,21 +128,27 @@ class CheckpointWorkflowResolverImplTest {
         )
         every { mockCheckpointsConfigProvider.isCurrent(any()) } returns true
         configureRules(rule("wf1234"))
-        resolver = CheckpointWorkflowResolverImpl(
-            workflowManager = mockWorkflowManager,
-            uiConfigProvider = mockUiConfigProvider,
-            checkpointsConfigProvider = mockCheckpointsConfigProvider,
-            audiencesConfigProvider = mockAudiencesConfigProvider,
-            localRulesEvaluator = LocalRulesEvaluator(providers = emptyList(), currentAppUserId = { "user" }),
-            getOfferings = {
-                offeringsFetched++
-                offeringsFetchError?.let { throw PurchasesException(it) }
-                mockOfferings
-            },
-            eventCountSourceAt = { eventCountSource },
-            track = { trackedEvents.add(it) },
-        )
+        resolver = newResolver()
     }
+
+    private fun newResolver(
+        clock: DateProvider = DefaultDateProvider(),
+        providers: List<RulesDimensionProvider> = emptyList(),
+    ) = CheckpointWorkflowResolverImpl(
+        workflowManager = mockWorkflowManager,
+        uiConfigProvider = mockUiConfigProvider,
+        checkpointsConfigProvider = mockCheckpointsConfigProvider,
+        audiencesConfigProvider = mockAudiencesConfigProvider,
+        localRulesEvaluator = LocalRulesEvaluator(providers = providers, currentAppUserId = { "user" }),
+        getOfferings = {
+            offeringsFetched++
+            offeringsFetchError?.let { throw PurchasesException(it) }
+            mockOfferings
+        },
+        eventCountSourceAt = { eventCountSource },
+        track = { trackedEvents.add(it) },
+        dateProvider = clock,
+    )
 
     @Test
     fun `cached rules respect the inclusive start and exclusive end on each hit`() = runTest {
@@ -414,12 +421,231 @@ class CheckpointWorkflowResolverImplTest {
     }
 
     @Test
+    fun `normal list reference without map entry stops`() = runTest {
+        val response = Json.decodeFromString<CheckpointResponse>(
+            """{"rules":[{"id":"source","audience_id":"aud_wf5678","workflow_id":"wf5678",
+                "required_features":{"future":{"type":"rule","rule_id":"target"}}},
+                {"id":"target","audience_id":"aud_wf1234","workflow_id":"wf1234"}]}""",
+        )
+        configureResolution(CheckpointRulesResolution.Found(response, 0))
+        assertThat(noActionReason(resolve())).isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+    }
+
+    @Test
+    fun `map entry wins over matching normal lookup key`() = runTest {
+        val response = Json.decodeFromString<CheckpointResponse>(
+            """{"rules":[{"id":"source","audience_id":"aud_wf5678","workflow_id":"wf5678",
+                "required_features":{"future":{"type":"rule","rule_id":"target"}}},
+                {"id":"target","audience_id":"aud_wf1234","workflow_id":"wf1234"}],
+                "fallback_rules":{"target":{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234"}}}""",
+        )
+        configureResolution(CheckpointRulesResolution.Found(response, 0))
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("source")
+    }
+
+    @Test
+    fun `source id can be the map key and supported feature remains supported`() = runTest {
+        val payload = """{"rules":[{"id":"source","audience_id":"aud_wf5678","workflow_id":"wf5678",
+            "required_features":{"future":{"type":"rule","rule_id":"source"}}}],
+            "fallback_rules":{"source":{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234",
+            "required_features":{"frequency_cap_v1":{"type":"rule","rule_id":"unused"}}}}}"""
+        configureResolution(CheckpointRulesResolution.Found(Json.decodeFromString<CheckpointResponse>(payload), 0))
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("source")
+    }
+
+    @Test
+    fun `malformed unrelated siblings do not block map target`() = runTest {
+        val malformedSiblings = listOf(
+            """{"id":"lookup","audience_id":"broken"}""",
+            """{"id":"","audience_id":"broken"}""",
+            """{"id":42,"audience_id":"broken"}""",
+            """{"audience_id":"broken"}""",
+            """[]""",
+        )
+        malformedSiblings.forEach { sibling ->
+            val payload = """{"rules":[{"id":"source","audience_id":"aud_wf5678","workflow_id":"wf5678",
+                "required_features":{"future":{"type":"rule","rule_id":"lookup"}}},
+                $sibling],"fallback_rules":{"lookup":
+                {"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234"}}}"""
+            configureResolution(CheckpointRulesResolution.Found(Json.decodeFromString<CheckpointResponse>(payload), 0))
+            assertThat(matchedWorkflow(resolve()).checkpointRuleId).describedAs(sibling).isEqualTo("source")
+        }
+    }
+
+    @Test
+    fun `invalid fallback-only predicate is evaluated only when target audience matches`() = runTest {
+        configureAudiences(alwaysMatching("aud_wf5678"), alwaysMatching("aud_wf1234"), Audience("no-match", "false"))
+        listOf("null", "false", "{}", "{\"a\":1,\"b\":2}").forEach { predicate ->
+            fun target(audience: String) = """{"id":"source","audience_id":"$audience","workflow_id":"wf1234",
+                "timing_frequency_predicate":$predicate}"""
+            configureFallbackTarget(target("no-match"))
+            assertThat(matchedWorkflow(resolve()).checkpointRuleId).describedAs(predicate).isEqualTo("middle")
+            configureFallbackTarget(target("aud_wf1234"))
+            assertThat(noActionReason(resolve())).describedAs(predicate)
+                .isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+        }
+    }
+
+    @Test
+    fun `invalid fallback-only metadata stops even when target audience is false`() = runTest {
+        configureAudiences(alwaysMatching("aud_wf5678"), alwaysMatching("aud_wf1234"), Audience("no-match", "false"))
+        val requirements = listOf(
+            "null",
+            """{"future":{"type":"rule","rule_id":"middle"}}""",
+            """{"a":{"type":"rule","rule_id":"middle"},"b":{"type":"rule","rule_id":"other"}}""",
+        )
+        requirements.forEach { requirement ->
+            configureFallbackTarget(
+                """{"id":"source","audience_id":"no-match","workflow_id":"wf1234",
+                    "required_features":$requirement}""",
+            )
+            assertThat(noActionReason(resolve())).describedAs(requirement)
+                .isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+        }
+    }
+
+    @Test
+    fun `fallback-only targets fail closed on invalid identities and metadata`() = runTest {
+        val source = """{"id":"source","audience_id":"aud_wf5678","workflow_id":"wf5678",
+            "required_features":{"future":{"type":"rule","rule_id":"lookup"}}}"""
+        val valid = """{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234"}"""
+        val cases = listOf(
+            """{"rules":[$source],"fallback_rules":null}""",
+            """{"rules":[$source],"fallback_rules":[]}""",
+            """{"rules":[$source],"fallback_rules":{}}""",
+            """{"rules":[$source],"fallback_rules":{"lookup":null}}""",
+            """{"rules":[$source],"fallback_rules":{"lookup":{"audience_id":"aud_wf1234","workflow_id":"wf1234"}}}""",
+            """{"rules":[$source],"fallback_rules":{"lookup":{"id":"other","audience_id":"aud_wf1234","workflow_id":"wf1234"}}}""",
+            """{"rules":[{"audience_id":"aud_wf5678","workflow_id":"wf5678","required_features":{"future":{"type":"rule","rule_id":"lookup"}}}],"fallback_rules":{"lookup":$valid}}""",
+            """{"rules":[{"id":"","audience_id":"aud_wf5678","workflow_id":"wf5678","required_features":{"future":{"type":"rule","rule_id":"lookup"}}}],"fallback_rules":{"lookup":$valid}}""",
+            """{"rules":[$source,{"id":"middle","audience_id":"aud_wf1234","workflow_id":"wf1234"}],
+                "fallback_rules":{"lookup":{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234",
+                "required_features":{"future":{"type":"rule","rule_id":"other"}}},
+                "other":{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234"}}}""",
+            """{"rules":[$source],"fallback_rules":{"lookup":{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234","timing_frequency_predicate":"invalid"}}}""",
+        )
+        cases.forEach { payload ->
+            configureResolution(CheckpointRulesResolution.Found(Json.decodeFromString<CheckpointResponse>(payload), 0))
+            assertThat(noActionReason(resolve())).describedAs(payload)
+                .isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+        }
+    }
+
+    @Test
+    fun `fallback-only schedule end resumes traversal at the exclusive boundary`() = runTest {
+        resolver = newResolver(dateProvider)
+        configureFallbackTarget(
+            """{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234",
+                "schedule":{"end":"1970-01-01T00:00:01Z"}}""",
+        )
+        nowMillis = 999
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("source")
+        nowMillis = 1_000
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("middle")
+    }
+
+    @Test
+    fun `fallback-only nonmatch resumes traversal and unreferenced entries never run`() = runTest {
+        resolver = newResolver(dateProvider)
+        nowMillis = 1_000
+        configureAudiences(alwaysMatching("aud_wf5678"), alwaysMatching("aud_wf1234"), Audience("no-match", "false"))
+        val source = """{"id":"source","audience_id":"aud_wf5678","workflow_id":"wf5678",
+            "required_features":{"future":{"type":"rule","rule_id":"lookup"}}}"""
+        val middle = """{"id":"middle","audience_id":"aud_wf1234","workflow_id":"wf1234"}"""
+        val targets = listOf(
+            """{"id":"source","audience_id":"no-match","workflow_id":"wf1234"}""",
+            """{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234","schedule":{"end":"1970-01-01T00:00:01Z"}}""",
+            """{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234","required_features":{"future":{"type":"skip"}}}""",
+            """{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234","timing_frequency_predicate":{"==":[1,2]}}""",
+        )
+        targets.forEach { target ->
+            val payload = """{"rules":[$source,$middle],"fallback_rules":{"lookup":$target}}"""
+            configureResolution(CheckpointRulesResolution.Found(Json.decodeFromString<CheckpointResponse>(payload), 0))
+            assertThat(matchedWorkflow(resolve()).checkpointRuleId).describedAs(target).isEqualTo("middle")
+        }
+        val payload = """{"rules":[$middle],"fallback_rules":{"lookup":null}}"""
+        configureResolution(CheckpointRulesResolution.Found(Json.decodeFromString<CheckpointResponse>(payload), 0))
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("middle")
+        val unreferenced = """{"rules":[{"id":"middle","audience_id":"no-match","workflow_id":"wf1234"}],
+            "fallback_rules":{"lookup":{"id":"middle","audience_id":"aud_wf1234","workflow_id":"wf1234"}}}"""
+        configureResolution(CheckpointRulesResolution.Found(Json.decodeFromString<CheckpointResponse>(unreferenced), 0))
+        assertThat(noActionReason(resolve())).isEqualTo(CheckpointResolution.NoAction.Reason.NO_MATCH)
+    }
+
+    @Test
+    fun `nonmatching alternative audience bypasses stop requirement`() = runTest {
+        var collections = 0
+        val provider = object : RulesDimensionProvider {
+            override val name = "counting"
+            override suspend fun dimensions(date: Date): Map<String, RulesDimensionValue> {
+                collections++
+                return mapOf("app_version" to RulesDimensionValue.StringValue("1"))
+            }
+        }
+        resolver = newResolver(providers = listOf(provider))
+        configureAudiences(
+            alwaysMatching("aud_wf5678"),
+            alwaysMatching("aud_wf1234"),
+            Audience("no-match", """{"==":[{"var":"app_version"},"2"]}"""),
+        )
+        configureStopFallback("no-match")
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("middle")
+        assertThat(collections).isEqualTo(1)
+    }
+
+    @Test
+    fun `alternative stop requirement stops before the next rule`() = runTest {
+        configureStopFallback("aud_wf1234")
+        assertThat(noActionReason(resolve())).isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+    }
+
+    private fun configureFallbackTarget(target: String) {
+        val payload = """{"rules":[
+            {"id":"source","audience_id":"aud_wf5678","workflow_id":"wf5678",
+             "required_features":{"future":{"type":"rule","rule_id":"lookup"}}},
+            {"id":"middle","audience_id":"aud_wf1234","workflow_id":"wf1234"}
+        ],"fallback_rules":{"lookup":$target}}"""
+        configureResolution(CheckpointRulesResolution.Found(Json.decodeFromString<CheckpointResponse>(payload), 0))
+    }
+
+    private fun configureStopFallback(audience: String) {
+        configureFallbackTarget(
+            """{"id":"source","audience_id":"$audience","workflow_id":"wf1234",
+                "required_features":{"future":{"type":"stop"}}}""",
+        )
+    }
+
+    @Test
+    fun `fallback-only obeys requirement precedence`() = runTest {
+        val cases = listOf(
+            """{"a":{"type":"rule","rule_id":"lookup"},"b":{"type":"ignore"}}""" to "source",
+            """{"a":{"type":"rule","rule_id":"lookup"},"b":{"type":"skip"}}""" to "middle",
+            """{"a":{"type":"rule","rule_id":"lookup"},"b":{"type":"stop"}}""" to null,
+            """{"a":{"type":"rule","rule_id":"lookup"},"b":{"type":"rule","rule_id":"other"}}""" to null,
+        )
+        cases.forEach { (requirements, expected) ->
+            val payload = """{"rules":[
+                {"id":"source","audience_id":"aud_wf5678","workflow_id":"wf5678","required_features":$requirements},
+                {"id":"middle","audience_id":"aud_wf1234","workflow_id":"wf1234"}
+            ],"fallback_rules":{"lookup":{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234"}}}"""
+            configureResolution(CheckpointRulesResolution.Found(Json.decodeFromString<CheckpointResponse>(payload), 0))
+            if (expected == null) {
+                assertThat(noActionReason(resolve())).describedAs(requirements)
+                    .isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+            } else {
+                assertThat(matchedWorkflow(resolve()).checkpointRuleId).describedAs(requirements).isEqualTo(expected)
+            }
+        }
+    }
+
+    @Test
     fun `unsupported rule fallback stops before any workflow`() = runTest {
         val requirements = listOf(
-            """{"future_v1":{"type":"rule","rule_id":"rule_wf1234"}}""",
             """{"future_v1":{"type":"rule"}}""",
             """{"future_v1":{"type":"rule","rule_id":null}}""",
             """{"future_v1":{"type":"rule","rule_id":42}}""",
+            """{"future_v1":{"type":"rule","rule_id":""}}""",
+            """{"future_v1":{"type":"rule","rule_id":[]}}""",
         )
         requirements.forEach { requirement ->
             configureRules(rule("wf5678").copy(requiredFeatures = Json.parseToJsonElement(requirement)), rule("wf1234"))

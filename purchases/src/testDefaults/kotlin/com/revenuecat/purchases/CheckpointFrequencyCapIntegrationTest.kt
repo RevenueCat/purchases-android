@@ -5,6 +5,8 @@ package com.revenuecat.purchases
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.checkpoints.CheckpointResolution
+import com.revenuecat.purchases.checkpoints.CheckpointType
+import com.revenuecat.purchases.checkpoints.toCheckpointEvent
 import com.revenuecat.purchases.common.SyncDispatcher
 import com.revenuecat.purchases.common.audiences.Audience
 import com.revenuecat.purchases.common.caching.DeviceCache
@@ -24,6 +26,7 @@ import com.revenuecat.purchases.identity.IdentityManager
 import com.revenuecat.purchases.subscriberattributes.SubscriberAttributesManager
 import io.mockk.Runs
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -88,8 +91,9 @@ internal class CheckpointFrequencyCapIntegrationTest : BasePurchasesTest() {
         return identity to cache
     }
 
-    private fun configureRules() {
-        val rules = checkNotNull(javaClass.getResource("/checkpoints/frequency_cap_of_one.json")).readBytes()
+    private fun configureRules(
+        rules: ByteArray = checkNotNull(javaClass.getResource("/checkpoints/frequency_cap_of_one.json")).readBytes(),
+    ) {
         val ref = RCContainerTestData.refOf(rules)
         assertThat(RemoteConfigBlobStore(mockContext).write(ref, rules)).isTrue()
         val persisted = PersistedRemoteConfigurationState(
@@ -109,6 +113,55 @@ internal class CheckpointFrequencyCapIntegrationTest : BasePurchasesTest() {
         }
         every { mockOfferingsManager.getOfferings(any(), any(), any(), any()) } answers {
             arg<(Offerings) -> Unit>(3).invoke(offerings)
+        }
+    }
+
+    @Test
+    fun `original delivery caps fallback-only target`() = runTest {
+        verifySharedFallbackHistory(firstIsFallback = false)
+    }
+
+    @Test
+    fun `fallback-only delivery caps original target`() = runTest {
+        verifySharedFallbackHistory(firstIsFallback = true)
+    }
+
+    private suspend fun verifySharedFallbackHistory(firstIsFallback: Boolean) {
+        fun payload(useFallback: Boolean): ByteArray {
+            val requirements = if (useFallback) {
+                """, "required_features":{"future":{"type":"rule","rule_id":"lookup"}}"""
+            } else ""
+            return """{"rules":[
+                {"id":"source","audience_id":"all","workflow_id":"original"$requirements,
+                 "timing_frequency_predicate":{"<":[{"rc.eventCount":["rule_delivered","source","ever"]},1]}},
+                {"id":"next","audience_id":"all","workflow_id":"next"}
+            ],"fallback_rules":{"lookup":{
+                "id":"source","audience_id":"all","workflow_id":"generated",
+                "timing_frequency_predicate":{"<":[{"rc.eventCount":["rule_delivered","source","ever"]},1]}
+            }}}""".encodeToByteArray()
+        }
+        val step = WorkflowStep(id = "offer", type = "offering", paramValues = mapOf("offering_identifier" to JsonPrimitive("local")))
+        coEvery { mockWorkflowManager.getWorkflowBody(any()) } answers {
+            PublishedWorkflow(firstArg(), "Local", step.id, steps = mapOf(step.id to step), screens = emptyMap())
+        }
+        configureRules(payload(firstIsFallback))
+        openSdk()
+        suspend fun winner() = purchases.internalResolveCheckpoint("local", emptyMap(), "trace") as CheckpointResolution.MatchedOffering
+        val abandoned = winner()
+        coVerify(exactly = 1) { mockWorkflowManager.getWorkflowBody(if (firstIsFallback) "generated" else "original") }
+        assertThat(abandoned.checkpointRuleId).isEqualTo("source")
+        assertThat(abandoned.toCheckpointEvent("local", Date(1_000_000), CheckpointType.CUSTOM).checkpointRuleId)
+            .isEqualTo("source")
+        assertThat(winner().checkpointRuleId).isEqualTo("source")
+        abandoned.confirmPresentation()
+        configureRules(payload(!firstIsFallback))
+        openSdk()
+        assertThat(winner().checkpointRuleId).isEqualTo("next")
+        val database = CheckpointRuleDeliveryStore.directory(mockContext).listFiles { it.name.endsWith(".db") }
+        CheckpointRuleDeliveryStore(mockContext, checkNotNull(database).single().name).use {
+            assertThat(it.countDeliveriesInWindow("source", 1_000_000, 1_000_000)).isEqualTo(1L)
+            assertThat(it.countDeliveriesInWindow("lookup", 1_000_000, 1_000_000)).isZero()
+            assertThat(it.countDeliveriesInWindow("next", 1_000_000, 1_000_000)).isZero()
         }
     }
 

@@ -75,18 +75,18 @@ internal class LocalRulesEvaluator(
         customVariables = customVariables,
         logPrefix = logPrefix,
         entryCheckpointIdentifier = entryCheckpointIdentifier,
-        additionalCondition = { _, _ -> Result.success(true) },
+        additionalCondition = { rule, _ -> Result.success(rule) },
         predicateFor = predicateFor,
     )
 
-    /** A matched audience's additional condition may decline the rule, or fail the ordered match. */
+    /** A matched audience's condition selects a rule, declines it, or fails the ordered match. */
     @Suppress("ReturnCount", "LongParameterList")
     suspend fun <Rule> match(
         rules: List<Rule>,
         customVariables: Map<String, RulesDimensionValue>,
         logPrefix: String,
         entryCheckpointIdentifier: String?,
-        additionalCondition: suspend (Rule, RulesDimensionSnapshot) -> Result<Boolean>,
+        additionalCondition: suspend (Rule, RulesDimensionSnapshot) -> Result<Rule?>,
         predicateFor: suspend (Rule) -> Result<String>,
     ): Result<Rule?> {
         if (rules.isEmpty()) {
@@ -101,9 +101,21 @@ internal class LocalRulesEvaluator(
                 return Result.failure(LocalRulesEvaluationException.DimensionResolution(error))
             },
         )
+        return match(rules, snapshot, logPrefix, additionalCondition, predicateFor)
+    }
+
+    /** Evaluate rules against a snapshot already collected for the same resolution. */
+    suspend fun <Rule> match(
+        rules: List<Rule>,
+        snapshot: RulesDimensionSnapshot,
+        logPrefix: String,
+        additionalCondition: suspend (Rule, RulesDimensionSnapshot) -> Result<Rule?>,
+        predicateFor: suspend (Rule) -> Result<String>,
+    ): Result<Rule?> {
         verboseLog { "${logPrefix}Evaluating ${rules.size} rules." }
 
         var firstFailure: LocalRulesEvaluationException.PredicateEvaluation? = null
+        var answer: Result<Rule?>? = null
         for ((index, rule) in rules.withIndex()) {
             val predicate = predicateFor(rule).getOrElse { error -> return Result.failure(error) }
             val result = RulesEngine.evaluate(predicate, snapshot.values)
@@ -121,16 +133,22 @@ internal class LocalRulesEvaluator(
                 }
                 false
             }
-            val ruleMatches = matches && additionalCondition(rule, snapshot).getOrElse { error ->
-                return Result.failure(LocalRulesEvaluationException.PredicateEvaluation(index, error))
+            val selected = if (matches) {
+                additionalCondition(rule, snapshot).fold(
+                    onSuccess = { Result.success(it) },
+                    onFailure = { Result.failure(LocalRulesEvaluationException.PredicateEvaluation(index, it)) },
+                )
+            } else {
+                Result.success(null)
             }
-            if (ruleMatches) {
-                verboseLog { "${logPrefix}Rule ${index + 1} matched." }
-                return Result.success(rule)
+            if (selected.fold(onSuccess = { it != null }, onFailure = { true })) {
+                if (selected.isSuccess) verboseLog { "${logPrefix}Rule ${index + 1} matched." }
+                answer = selected
+                break
             }
             if (result.isSuccess) verboseLog { "${logPrefix}Rule ${index + 1} did not match." }
         }
 
-        return firstFailure?.let { failure -> Result.failure(failure) } ?: Result.success(null)
+        return answer ?: firstFailure?.let { failure -> Result.failure(failure) } ?: Result.success(null)
     }
 }
