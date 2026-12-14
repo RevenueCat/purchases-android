@@ -15,6 +15,10 @@ internal object NetworkStrings {
         "callbacks to unjittered request with key: %s"
     const val SAME_CALL_SCHEDULED_WITH_JITTER = "Request already scheduled with jitter delay, adding existing " +
         "callbacks to unjittered request with key: %s"
+    const val SAME_CALL_IN_FLIGHT_WITH_JITTER = "Request scheduled with jitter delay is already in flight, " +
+        "adding callbacks to it with key: %s"
+    const val SKIPPING_SUPERSEDED_CALL = "Skipping request scheduled with jitter delay, no callbacks are " +
+        "waiting for it anymore. Key: %s"
     const val SAME_CALL_ALREADY_IN_PROGRESS = "Same call already in progress, adding to callbacks map with key: %s"
     const val PROBLEM_CONNECTING = "Unable to start a network connection due to a network configuration issue: %s"
     const val VERIFICATION_MISSING_SIGNATURE = "Verification: Request to '%s' requires a signature but none provided."

@@ -57,7 +57,9 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.net.URL
+import java.util.Collections
 import java.util.Date
+import java.util.IdentityHashMap
 import java.util.UUID
 
 internal const val ATTRIBUTES_ERROR_RESPONSE_KEY = "attributes_error_response"
@@ -237,6 +239,9 @@ internal class Backend(
     @Volatile var remoteConfigFallbackCallbacks =
         mutableMapOf<BackgroundAwareCallbackCacheKey, MutableList<RemoteConfigFallbackCallback>>()
 
+    // Guarded by this Backend's monitor. Identity-based: two callback lists can be structurally equal.
+    private val inFlightBackgroundAwareCallbacks: MutableSet<Any> = Collections.newSetFromMap(IdentityHashMap())
+
     fun close() {
         this.dispatcher.close()
         this.remoteConfigDispatcher.close()
@@ -306,7 +311,16 @@ internal class Backend(
         }
         synchronized(this@Backend) {
             val delay = Delay.jitterOnlyIfInBackground(appInBackground)
-            callbacks.addBackgroundAwareCallback(call, dispatcher, cacheKey, onSuccess to onError, delay)
+            callbacks.addBackgroundAwareCallback(
+                call,
+                dispatcher,
+                cacheKey,
+                onSuccess to onError,
+                delay,
+                // A request already in flight started before any pending receipt post, so its CustomerInfo
+                // would not reflect it.
+                canJoinInFlightRequest = postReceiptCallbacks.isEmpty(),
+            )
         }
     }
 
@@ -526,7 +540,14 @@ internal class Backend(
         }
         synchronized(this@Backend) {
             val delay = Delay.jitterOnlyIfInBackground(appInBackground)
-            offeringsCallbacks.addBackgroundAwareCallback(call, dispatcher, cacheKey, onSuccess to onError, delay)
+            offeringsCallbacks.addBackgroundAwareCallback(
+                call,
+                dispatcher,
+                cacheKey,
+                onSuccess to onError,
+                delay,
+                canJoinInFlightRequest = true,
+            )
         }
     }
 
@@ -1089,6 +1110,7 @@ internal class Backend(
                 cacheKey,
                 onSuccess to onError,
                 delay,
+                canJoinInFlightRequest = true,
             )
         }
     }
@@ -1276,6 +1298,7 @@ internal class Backend(
                 cacheKey,
                 onSuccess to onError,
                 Delay.NONE,
+                canJoinInFlightRequest = true,
             )
         }
     }
@@ -1404,6 +1427,7 @@ internal class Backend(
                 cacheKey,
                 onSuccess to onError,
                 delay,
+                canJoinInFlightRequest = true,
             )
         }
     }
@@ -1475,6 +1499,7 @@ internal class Backend(
                 cacheKey,
                 onSuccess to onError,
                 delay,
+                canJoinInFlightRequest = true,
             )
         }
     }
@@ -1495,40 +1520,73 @@ internal class Backend(
     }
 
     @Synchronized
+    @Suppress("LongParameterList")
     private fun <S, E> MutableMap<BackgroundAwareCallbackCacheKey, MutableList<Pair<S, E>>>.addBackgroundAwareCallback(
         call: Dispatcher.AsyncCall,
         dispatcher: Dispatcher,
         cacheKey: BackgroundAwareCallbackCacheKey,
         functions: Pair<S, E>,
-        delay: Delay = Delay.NONE,
+        delay: Delay,
+        canJoinInFlightRequest: Boolean,
     ) {
         val foregroundCacheKey = cacheKey.copy(appInBackground = false)
-        val foregroundCallAlreadyInPlace = containsKey(foregroundCacheKey)
-        val cacheKeyToUse = if (cacheKey.appInBackground && foregroundCallAlreadyInPlace) {
-            debugLog { NetworkStrings.SAME_CALL_SCHEDULED_WITHOUT_JITTER.format(foregroundCacheKey) }
-            foregroundCacheKey
-        } else {
-            cacheKey
-        }
-        addCallback(call, dispatcher, cacheKeyToUse, functions, delay)
-        // In case we have a request with a jittered delay queued, and we perform the same request without
-        // jittered delay, we want to call the callback using the unjittered request
-        val backgroundedCacheKey = cacheKey.copy(appInBackground = true)
-        val backgroundCallAlreadyInPlace = containsKey(foregroundCacheKey)
-        if (!cacheKey.appInBackground && backgroundCallAlreadyInPlace) {
-            debugLog { NetworkStrings.SAME_CALL_SCHEDULED_WITH_JITTER.format(foregroundCacheKey) }
-            remove(backgroundedCacheKey)?.takeIf { it.isNotEmpty() }?.let { backgroundedCallbacks ->
-                if (containsKey(cacheKey)) {
-                    this[cacheKey]?.addAll(backgroundedCallbacks)
-                } else {
-                    this[cacheKey] = backgroundedCallbacks
+        val backgroundCacheKey = cacheKey.copy(appInBackground = true)
+        val inFlightBackgroundCallbacks = this[backgroundCacheKey]
+            ?.takeIf { canJoinInFlightRequest && it in inFlightBackgroundAwareCallbacks }
+        when {
+            cacheKey.appInBackground && containsKey(foregroundCacheKey) -> {
+                debugLog { NetworkStrings.SAME_CALL_SCHEDULED_WITHOUT_JITTER.format(foregroundCacheKey) }
+                addCallback(call, dispatcher, foregroundCacheKey, functions, delay)
+            }
+            !cacheKey.appInBackground && inFlightBackgroundCallbacks != null -> {
+                debugLog { NetworkStrings.SAME_CALL_IN_FLIGHT_WITH_JITTER.format(backgroundCacheKey) }
+                inFlightBackgroundCallbacks.add(functions)
+            }
+            else -> {
+                val supersedableCall = SupersedableCall(call, this, cacheKey)
+                addCallback(supersedableCall, dispatcher, cacheKey, functions, delay)
+                if (!cacheKey.appInBackground) {
+                    // The jittered request has not started: its callbacks move to the unjittered one, and the
+                    // jittered task finds none left when it fires and does nothing.
+                    remove(backgroundCacheKey)?.let { backgroundCallbacks ->
+                        debugLog { NetworkStrings.SAME_CALL_SCHEDULED_WITH_JITTER.format(foregroundCacheKey) }
+                        this[cacheKey]?.addAll(backgroundCallbacks)
+                    }
                 }
             }
         }
     }
 
+    /**
+     * Runs [call] only if someone is still waiting on [cacheKey], and marks the callbacks it is about to serve as
+     * in flight so a foreground request for the same thing joins it instead of sending a second request.
+     *
+     * The callback list is tracked by identity, not by key: [call] removes it from [callbacks] before delivering,
+     * so a list that has already been delivered can never be joined, even while it is still marked in flight.
+     */
+    private inner class SupersedableCall<S, E>(
+        private val call: Dispatcher.AsyncCall,
+        private val callbacks: Map<BackgroundAwareCallbackCacheKey, MutableList<Pair<S, E>>>,
+        private val cacheKey: BackgroundAwareCallbackCacheKey,
+    ) : Runnable {
+        override fun run() {
+            val callbacksToServe = synchronized(this@Backend) {
+                callbacks[cacheKey]?.also { inFlightBackgroundAwareCallbacks.add(it) }
+            }
+            if (callbacksToServe == null) {
+                debugLog { NetworkStrings.SKIPPING_SUPERSEDED_CALL.format(cacheKey) }
+                return
+            }
+            try {
+                call.run()
+            } finally {
+                synchronized(this@Backend) { inFlightBackgroundAwareCallbacks.remove(callbacksToServe) }
+            }
+        }
+    }
+
     private fun <K, F> MutableMap<K, MutableList<F>>.addCallback(
-        call: Dispatcher.AsyncCall,
+        call: Runnable,
         dispatcher: Dispatcher,
         cacheKey: K,
         functions: F,

@@ -59,7 +59,7 @@ internal class BackendHelper(
     }
 
     fun enqueue(
-        call: Dispatcher.AsyncCall,
+        call: Runnable,
         dispatcher: Dispatcher,
         delay: Delay = Delay.NONE,
     ) {

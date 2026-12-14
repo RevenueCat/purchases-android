@@ -492,37 +492,6 @@ class BackendTest {
     }
 
     @Test
-    fun `given getCustomerInfo call on background, then one in foreground, both are executed`() {
-        mockResponse(
-            Endpoint.GetCustomerInfo(appUserID),
-            null,
-            200,
-            null,
-            null,
-            true
-        )
-        val lock = CountDownLatch(2)
-        asyncBackend.getCustomerInfo(appUserID, appInBackground = true, onSuccess = {
-            lock.countDown()
-        }, onError = onReceiveCustomerInfoErrorHandler)
-        asyncBackend.getCustomerInfo(appUserID, appInBackground = false, onSuccess = {
-            lock.countDown()
-        }, onError = onReceiveCustomerInfoErrorHandler)
-        lock.await(defaultTimeout, TimeUnit.MILLISECONDS)
-        assertThat(lock.count).isEqualTo(0)
-        verify(exactly = 2) {
-            mockClient.performRequest(
-                mockBaseURL,
-                Endpoint.GetCustomerInfo(appUserID),
-                body = null,
-                postFieldsToSign = null,
-                any(),
-                iamAppUserID = any(),
-            )
-        }
-    }
-
-    @Test
     fun `customer info call is enqueued with delay if on background`() {
         dispatcher.calledDelay = null
 
@@ -1981,37 +1950,6 @@ class BackendTest {
     }
 
     @Test
-    fun `given getOfferings call on background, then one in foreground, both are executed`() {
-        mockResponse(
-            Endpoint.GetOfferings(appUserID),
-            null,
-            200,
-            null,
-            noOfferingsResponse,
-            true
-        )
-        val lock = CountDownLatch(2)
-        asyncBackend.getOfferings(appUserID, appInBackground = true, onSuccess = { _, _, _ ->
-            lock.countDown()
-        }, onError = onReceiveOfferingsErrorHandler)
-        asyncBackend.getOfferings(appUserID, appInBackground = false, onSuccess = { _, _, _ ->
-            lock.countDown()
-        }, onError = onReceiveOfferingsErrorHandler)
-        lock.await(defaultTimeout, TimeUnit.MILLISECONDS)
-        assertThat(lock.count).isEqualTo(0)
-        verify(exactly = 2) {
-            mockClient.performRequest(
-                mockBaseURL,
-                Endpoint.GetOfferings(appUserID),
-                body = null,
-                postFieldsToSign = null,
-                any(),
-                iamAppUserID = any(),
-            )
-        }
-    }
-
-    @Test
     fun `offerings call is enqueued with delay if on background`() {
         mockResponse(Endpoint.GetOfferings(appUserID), null, 200, null, noOfferingsResponse)
         dispatcher.calledDelay = null
@@ -2962,37 +2900,6 @@ class BackendTest {
         assertThat(lock.count).isEqualTo(0)
         verify(exactly = 1) {
             asyncDispatcher.enqueue(any(), Delay.NONE)
-        }
-    }
-
-    @Test
-    fun `given getVirtualCurrencies call on background, then one in foreground, both are executed`() {
-        mockGetVirtualCurrenciesResponse(
-            Endpoint.GetVirtualCurrencies(appUserID),
-            null,
-            200,
-            null,
-            null,
-            true
-        )
-        val lock = CountDownLatch(2)
-        asyncBackend.getVirtualCurrencies(appUserID, appInBackground = true, onSuccess = {
-            lock.countDown()
-        }, onError = onReceiveVirtualCurrenciesErrorHandler)
-        asyncBackend.getVirtualCurrencies(appUserID, appInBackground = false, onSuccess = {
-            lock.countDown()
-        }, onError = onReceiveVirtualCurrenciesErrorHandler)
-        lock.await(defaultTimeout, TimeUnit.MILLISECONDS)
-        assertThat(lock.count).isEqualTo(0)
-        verify(exactly = 2) {
-            mockClient.performRequest(
-                mockBaseURL,
-                Endpoint.GetVirtualCurrencies(appUserID),
-                body = null,
-                postFieldsToSign = null,
-                any(),
-                iamAppUserID = any(),
-            )
         }
     }
 
