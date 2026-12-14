@@ -21,6 +21,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -33,19 +34,23 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.revenuecat.purchases.LogLevel
 import com.revenuecat.purchases.Purchases
+import com.revenuecat.purchases.paywalls.components.ButtonComponent
 import com.revenuecat.purchases.paywalls.components.properties.Size
 import com.revenuecat.purchases.paywalls.components.properties.SizeConstraint
 import com.revenuecat.purchases.paywalls.components.properties.SizeConstraint.Fill
 import com.revenuecat.purchases.paywalls.components.properties.SizeConstraint.Fit
 import com.revenuecat.purchases.paywalls.components.properties.SizeConstraint.Fixed
 import com.revenuecat.purchases.ui.revenuecatui.BuildConfig
+import com.revenuecat.purchases.ui.revenuecatui.components.PaywallAction
 import com.revenuecat.purchases.ui.revenuecatui.components.modifier.size
 import com.revenuecat.purchases.ui.revenuecatui.components.style.WebViewComponentStyle
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
 import com.revenuecat.purchases.ui.revenuecatui.extensions.conditional
 import com.revenuecat.purchases.ui.revenuecatui.extensions.trackMainAxisUnbounded
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
+import com.revenuecat.purchases.ui.revenuecatui.utils.URLOpeningMethod
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
 @JvmSynthetic
@@ -54,6 +59,7 @@ import kotlinx.serialization.json.JsonObject
 internal fun WebViewComponentView(
     style: WebViewComponentStyle,
     state: PaywallState.Loaded.Components,
+    onClick: suspend (PaywallAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val webViewState = rememberUpdatedWebViewComponentState(style, state)
@@ -84,6 +90,8 @@ internal fun WebViewComponentView(
     val darkMode by rememberUpdatedState(isSystemInDarkTheme())
     val currentState by rememberUpdatedState(state)
     val currentStyle by rememberUpdatedState(style)
+    val currentOnClick by rememberUpdatedState(onClick)
+    val coroutineScope = rememberCoroutineScope()
     val contextSnapshotProvider: () -> JsonObject = {
         webViewContextSnapshot(currentState, currentStyle, darkMode)
     }
@@ -158,6 +166,10 @@ internal fun WebViewComponentView(
                             onDocumentReset = onDocumentReset,
                             onLoadFailed = onLoadFailed,
                             onLoadFinished = { PaywallWebViewPrewarmer.shared.markWarmed(resolvedUrl) },
+                            onOpenUrl = { url, method ->
+                                coroutineScope.launch { currentOnClick(webViewOpenUrlAction(url, method)) }
+                                true
+                            },
                             contextSnapshotProvider = contextSnapshotProvider,
                         )
                     } catch (error: Throwable) {
@@ -205,6 +217,22 @@ internal fun WebViewComponentView(
         // Terminal failure renders nothing; there is intentionally no native fallback.
     }
 }
+
+/**
+ * The action a URL button with this method dispatches, so `open_url` requests take the same path: the
+ * paywall's action interceptor, the opener, and `PaywallListener.onUrlOpened` once it opens.
+ */
+internal fun webViewOpenUrlAction(url: String, method: URLOpeningMethod): PaywallAction.External.NavigateTo =
+    PaywallAction.External.NavigateTo(
+        PaywallAction.External.NavigateTo.Destination.Url(
+            url = url,
+            method = when (method) {
+                URLOpeningMethod.IN_APP_BROWSER -> ButtonComponent.UrlMethod.IN_APP_BROWSER
+                URLOpeningMethod.EXTERNAL_BROWSER -> ButtonComponent.UrlMethod.EXTERNAL_BROWSER
+                URLOpeningMethod.DEEP_LINK -> ButtonComponent.UrlMethod.DEEP_LINK
+            },
+        ),
+    )
 
 /**
  * Placeholder `fit`-axis sizes used before content reports a size (a WebView has no intrinsic size)
@@ -294,6 +322,7 @@ internal fun createPaywallWebView(
     onDocumentReset: () -> Unit = {},
     onLoadFailed: () -> Unit,
     onLoadFinished: () -> Unit = {},
+    onOpenUrl: (url: String, method: URLOpeningMethod) -> Boolean = { _, _ -> false },
     contextSnapshotProvider: () -> JsonObject,
 ): ConfiguredPaywallWebView? {
     var terminalFailure = false
@@ -312,6 +341,7 @@ internal fun createPaywallWebView(
                 terminalFailure = true
                 onLoadFailed()
             },
+            onOpenUrl = onOpenUrl,
             contextSnapshotProvider = contextSnapshotProvider,
         )
         bridge.attach()

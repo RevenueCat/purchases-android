@@ -81,6 +81,7 @@ internal fun ComponentView(
     is WebViewComponentStyle -> WebViewComponentView(
         style = style,
         state = state,
+        onClick = onClick,
         modifier = modifier,
     )
     is ButtonComponentStyle -> ButtonComponentView(
