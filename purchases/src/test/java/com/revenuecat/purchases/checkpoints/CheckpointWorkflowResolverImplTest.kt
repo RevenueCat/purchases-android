@@ -377,6 +377,41 @@ class CheckpointWorkflowResolverImplTest {
     }
 
     @Test
+    fun `unsupported stop and malformed requirements stop before the next workflow`() = runTest {
+        val requirements = listOf(
+            """{"future_v1":{"type":"stop"}}""",
+            "null",
+            "[]",
+            """{"future_v1":null}""",
+            """{"frequency_cap_v1":{"type":"unknown"}}""",
+            """{"future_v1":{"type":"skip"},"other_v1":{"type":"stop"}}""",
+            """{"other_v1":{"type":"stop"},"future_v1":{"type":"skip"}}""",
+            """{"future_v1":{"type":"skip"},"frequency_cap_v1":null}""",
+        )
+        requirements.forEach { requirement ->
+            configureRules(
+                rule("wf5678").copy(requiredFeatures = Json.parseToJsonElement(requirement)),
+                rule("wf1234"),
+            )
+            assertThat(noActionReason(resolve())).describedAs(requirement)
+                .isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+        }
+        coVerify(exactly = 0) { mockWorkflowManager.getWorkflowBody(any()) }
+    }
+
+    @Test
+    fun `nonmatching audience bypasses stop and malformed requirements`() = runTest {
+        configureAudiences(Audience("aud_wf5678", "false"), alwaysMatching("aud_wf1234"))
+        listOf("""{"future_v1":{"type":"stop"}}""", "null").forEach { requirement ->
+            configureRules(
+                rule("wf5678").copy(requiredFeatures = Json.parseToJsonElement(requirement)),
+                rule("wf1234"),
+            )
+            assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
+        }
+    }
+
+    @Test
     fun `supported requirements and absent requirements keep the first matching rule`() = runTest {
         val first = cappedRule("wf5678")
         eventCountSource = EventCountSource { _, _ -> 0 }

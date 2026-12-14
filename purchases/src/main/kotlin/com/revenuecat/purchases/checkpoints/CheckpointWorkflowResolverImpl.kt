@@ -187,17 +187,29 @@ internal class CheckpointWorkflowResolverImpl(
     private suspend fun matchesCheckpointConditions(
         rule: CheckpointRule,
         snapshot: RulesDimensionSnapshot,
-    ): Result<Boolean> = if (rule.hasUnsupportedSkipRequirement()) {
-        Result.success(false)
-    } else {
-        matchesTimingFrequencyPredicate(rule, snapshot)
+    ): Result<Boolean> = when (rule.requirementDecision()) {
+        RequirementDecision.STOP -> predicateFailure("required features cannot be satisfied")
+        RequirementDecision.SKIP -> Result.success(false)
+        RequirementDecision.CONTINUE -> matchesTimingFrequencyPredicate(rule, snapshot)
     }
 
-    private fun CheckpointRule.hasUnsupportedSkipRequirement(): Boolean =
-        (requiredFeatures as? JsonObject)?.any { (feature, fallback) ->
-            feature !in SUPPORTED_FEATURES &&
-                (fallback as? JsonObject)?.get("type") == JsonPrimitive("skip")
-        } == true
+    private enum class RequirementDecision { CONTINUE, SKIP, STOP }
+
+    @Suppress("ReturnCount")
+    private fun CheckpointRule.requirementDecision(): RequirementDecision {
+        val requirements = requiredFeatures ?: return RequirementDecision.CONTINUE
+        if (requirements !is JsonObject) return RequirementDecision.STOP
+        var skip = false
+        for ((feature, fallback) in requirements) {
+            val mode = (fallback as? JsonObject)?.get("type")
+            if (mode != JsonPrimitive("skip") && mode != JsonPrimitive("stop")) return RequirementDecision.STOP
+            if (feature !in SUPPORTED_FEATURES) {
+                if (mode == JsonPrimitive("stop")) return RequirementDecision.STOP
+                skip = true
+            }
+        }
+        return if (skip) RequirementDecision.SKIP else RequirementDecision.CONTINUE
+    }
 
     // Raw failure messages can carry SQLite details or evaluated customer values, so only a fixed reason is logged.
     @Suppress("ReturnCount")
