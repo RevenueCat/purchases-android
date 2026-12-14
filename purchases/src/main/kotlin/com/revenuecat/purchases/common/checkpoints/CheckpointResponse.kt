@@ -32,6 +32,8 @@ internal data class CheckpointRule(
     // Retain the wire value so a malformed predicate reports an evaluation failure when its audience matches.
     @SerialName("timing_frequency_predicate")
     val timingFrequencyPredicate: JsonElement? = null,
+    @SerialName("required_features")
+    val requiredFeatures: JsonElement? = null,
     val schedule: CheckpointRuleSchedule? = null,
 )
 
@@ -63,13 +65,21 @@ internal object CheckpointRulesSerializer : KSerializer<List<CheckpointRule>> {
 
     private fun decodeRule(decoder: JsonDecoder, element: JsonElement): CheckpointRule? =
         try {
-            val rule = decoder.json.decodeFromJsonElement<CheckpointRule>(element)
-            if (element is JsonObject && element["schedule"] === JsonNull) {
+            val ruleObject = element as? JsonObject
+                ?: throw JsonSerializationException("Expected a checkpoint rule object.")
+            val rule = decoder.json.decodeFromJsonElement<CheckpointRule>(ruleObject)
+            if (ruleObject["schedule"] === JsonNull) {
                 throw JsonSerializationException("Expected a checkpoint rule schedule object.")
             }
             // Nullable field decoding collapses explicit null and omission. Only omission means uncapped.
-            val explicitNull = element is JsonObject && element["timing_frequency_predicate"] === JsonNull
-            validateRule(if (explicitNull) rule.copy(timingFrequencyPredicate = JsonNull) else rule)
+            val explicitNull = ruleObject["timing_frequency_predicate"] === JsonNull
+            val requiredFeaturesNull = ruleObject["required_features"] === JsonNull
+            validateRule(
+                rule.copy(
+                    timingFrequencyPredicate = if (explicitNull) JsonNull else rule.timingFrequencyPredicate,
+                    requiredFeatures = if (requiredFeaturesNull) JsonNull else rule.requiredFeatures,
+                ),
+            )
         } catch (_: JsonSerializationException) {
             skipRule("invalid structure")
         }

@@ -126,6 +126,33 @@ internal class CheckpointsConfigProviderTest {
     }
 
     @Test
+    fun `required features retain absent valid null and malformed values without losing sibling rules`() {
+        val response = JsonTools.json.decodeFromString<CheckpointResponse>(
+            """
+            {"rules":[
+              {"id":"absent","audience_id":"aud","workflow_id":"wf"},
+              {"id":"valid","audience_id":"aud","workflow_id":"wf",
+               "required_features":{"cap":{"type":"stop"},"future":{"type":"skip"}}},
+              {"id":"null","audience_id":"aud","workflow_id":"wf","required_features":null},
+              {"id":"malformed","audience_id":"aud","workflow_id":"wf","required_features":{"future":"stop"}},
+              {"id":"unknown","audience_id":"aud","workflow_id":"wf","required_features":{"future":{"type":"ignore"}}},
+              {"id":"sibling","audience_id":"aud","workflow_id":"wf"}
+            ]}
+            """.trimIndent(),
+        )
+
+        assertThat(response.rules.map { it.id }).containsExactly("absent", "valid", "null", "malformed", "unknown", "sibling")
+        assertThat(response.rules.map { it.requiredFeatures }).containsExactly(
+            null,
+            JsonTools.json.parseToJsonElement("""{"cap":{"type":"stop"},"future":{"type":"skip"}}"""),
+            JsonNull,
+            JsonTools.json.parseToJsonElement("""{"future":"stop"}"""),
+            JsonTools.json.parseToJsonElement("""{"future":{"type":"ignore"}}"""),
+            null,
+        )
+    }
+
+    @Test
     fun `resolveCheckpoint isolates malformed rules and preserves valid rule order`() = runTest {
         returnBlob(
             "onboarding",
