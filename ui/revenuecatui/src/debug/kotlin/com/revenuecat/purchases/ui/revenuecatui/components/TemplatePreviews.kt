@@ -24,6 +24,7 @@ import com.revenuecat.purchases.ui.revenuecatui.data.MockPurchasesType
 import com.revenuecat.purchases.ui.revenuecatui.helpers.ProvidePreviewImageLoader
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Result
 import com.revenuecat.purchases.ui.revenuecatui.helpers.toComponentsPaywallState
+import com.revenuecat.snapshots.SnapshotConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -165,9 +166,10 @@ internal class PaywallResourcesProvider : PreviewParameterProvider<PaywallResour
  *
  * You'll need to run step 2 every time paywall-preview-resources is updated.
  *
- * Regardless of the `@EmergeSnapshotConfig(ignore = true)` annotation, this preview still ends up on Emerge via the
- * `record-and-upload-paparazzi-revenuecatui-snapshots` CI job, and `PaywallComponentsTemplatePreviewRecorder`.
+ * Although excluded from the automatic Compose-preview suite, this preview is recorded separately by
+ * `PaywallComponentsTemplatePreviewRecorder`.
  */
+@SnapshotConfig(ignore = true)
 @EmergeSnapshotConfig(ignore = true)
 @Preview
 @Composable

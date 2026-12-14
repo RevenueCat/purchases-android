@@ -42,6 +42,7 @@ sentry_org_slug = 'revenuecat'
 sentry_project_slug = 'purchases-android'
 sdk_size_analysis_apk_output_dir = File.expand_path('../test-apps/sdksizetesting/app/build/outputs/apk/release', __dir__)
 paparazzi_snapshots_app_id = 'com.revenuecat.testpurchasesuiandroidcompatibility.paparazzi'
+compose_preview_snapshots_app_id = 'com.revenuecat.testpurchasesuiandroidcompatibility'
 purchase_tester_package_name = 'com.revenuecat.purchases_sample'
 paywall_tester_package_name = 'com.revenuecat.paywall_tester'
 rct_tester_package_name = 'com.revenuecat.rcttester'
@@ -261,6 +262,23 @@ platform :android do
   desc "Emerge snapshot tests"
   lane :emerge_purchases_ui_snapshot_tests do
     gradle(task: ":test-apps:testpurchasesuiandroidcompatibility:emergeUploadSnapshotBundleDebug")
+  end
+
+  desc "Record Compose previews with Paparazzi and upload them to Sentry"
+  lane :upload_compose_preview_snapshots_to_sentry do
+    record_paparazzi_screenshots(
+      gradle_module: 'ui:revenuecatui',
+      tests: 'com.revenuecat.purchases.ui.revenuecatui.snapshottests.ComposePreviewSnapshotTest'
+    )
+
+    snapshots_path = File.expand_path('../ui/revenuecatui/src/test/snapshots/images', __dir__)
+    snapshots = Dir.glob(File.join(snapshots_path, '**', '*.png'))
+    UI.user_error!("No Compose preview snapshots found in '#{snapshots_path}'") if snapshots.empty?
+
+    upload_snapshot_directory_to_sentry(
+      path: snapshots_path,
+      app_id: compose_preview_snapshots_app_id
+    )
   end
 
   desc "Build SDK size app and upload it to Sentry"

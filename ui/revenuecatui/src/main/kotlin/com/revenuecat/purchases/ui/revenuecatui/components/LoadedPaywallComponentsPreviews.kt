@@ -58,6 +58,7 @@ import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
 import com.revenuecat.purchases.ui.revenuecatui.helpers.ProvidePreviewImageLoader
 import com.revenuecat.purchases.ui.revenuecatui.helpers.getOrThrow
 import com.revenuecat.purchases.ui.revenuecatui.helpers.toComponentsPaywallState
+import com.revenuecat.snapshots.SnapshotConfig
 import java.net.URL
 import java.util.Date
 
@@ -214,6 +215,7 @@ private fun LoadedPaywallComponents_Header_ZLayer_Preview() {
 }
 
 @Suppress("LongMethod", "MagicNumber")
+@SnapshotConfig(diffThreshold = 0.01f)
 @EmergeSnapshotConfig(precision = 0.99f)
 @Preview(showSystemUi = true)
 @Composable

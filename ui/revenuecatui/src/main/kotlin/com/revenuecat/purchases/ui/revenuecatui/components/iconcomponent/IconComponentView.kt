@@ -37,6 +37,7 @@ import com.revenuecat.purchases.ui.revenuecatui.composables.RemoteImage
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
 import com.revenuecat.purchases.ui.revenuecatui.extensions.applyIfNotNull
 import com.revenuecat.purchases.ui.revenuecatui.helpers.ProvidePreviewImageLoader
+import com.revenuecat.snapshots.SnapshotConfig
 
 @JvmSynthetic
 @Composable
@@ -104,6 +105,7 @@ private fun IconComponentView_Preview() {
     }
 }
 
+@SnapshotConfig(diffThreshold = 0.01f)
 @EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable

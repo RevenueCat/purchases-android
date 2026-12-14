@@ -76,6 +76,7 @@ import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
 import com.revenuecat.purchases.ui.revenuecatui.extensions.applyIfNotNull
 import com.revenuecat.purchases.ui.revenuecatui.helpers.ProvidePreviewImageLoader
 import com.revenuecat.purchases.ui.revenuecatui.helpers.nonEmptyMapOf
+import com.revenuecat.snapshots.SnapshotConfig
 import java.net.URL
 import androidx.compose.ui.graphics.Color as ComposeColor
 
@@ -196,6 +197,7 @@ private class PreviewParametersProvider : PreviewParameterProvider<PreviewParame
     )
 }
 
+@SnapshotConfig(diffThreshold = 0.05f)
 @EmergeSnapshotConfig(precision = 0.95f)
 @Preview
 @Composable
@@ -225,6 +227,7 @@ private fun ImageComponentView_Preview(
     }
 }
 
+@SnapshotConfig(diffThreshold = 0.01f)
 @EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
@@ -251,6 +254,7 @@ private fun ImageComponentView_Bigger_Container_Fill_Fit_FitModeFill_Preview() {
     }
 }
 
+@SnapshotConfig(diffThreshold = 0.01f)
 @EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
@@ -277,6 +281,7 @@ private fun ImageComponentView_Bigger_Container_Fit_Fill_FitModeFill_Preview() {
     }
 }
 
+@SnapshotConfig(diffThreshold = 0.01f)
 @EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
@@ -308,6 +313,7 @@ private fun ImageComponentView_Preview_SmallerContainer() {
     }
 }
 
+@SnapshotConfig(diffThreshold = 0.01f)
 @EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
@@ -343,6 +349,7 @@ private fun ImageComponentView_Preview_Margin_Padding() {
 }
 
 @Suppress("MagicNumber")
+@SnapshotConfig(diffThreshold = 0.01f)
 @EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
@@ -396,6 +403,7 @@ private fun ImageComponentView_Preview_LinearGradient() {
 }
 
 @Suppress("MagicNumber")
+@SnapshotConfig(diffThreshold = 0.01f)
 @EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
@@ -457,6 +465,7 @@ private class MaskShapeProvider : PreviewParameterProvider<MaskShape> {
     )
 }
 
+@SnapshotConfig(diffThreshold = 0.01f)
 @EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
@@ -479,6 +488,7 @@ private fun ImageComponentView_Preview_MaskShape(
     }
 }
 
+@SnapshotConfig(diffThreshold = 0.03f)
 @EmergeSnapshotConfig(precision = 0.97f)
 @Preview
 @Composable

@@ -17,6 +17,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.emergetools.snapshots.annotations.EmergeSnapshotConfig
 import com.revenuecat.purchases.customercenter.CustomerCenterConfigData.Localization
 import com.revenuecat.purchases.ui.revenuecatui.customercenter.data.CustomerCenterConfigTestData
+import com.revenuecat.snapshots.SnapshotConfig
 
 @JvmSynthetic
 @Composable
@@ -155,6 +156,7 @@ private fun PurchasesNotFoundDialog(
 }
 
 @Preview(showBackground = true)
+@SnapshotConfig(ignore = true)
 @EmergeSnapshotConfig(ignore = true)
 @Composable
 private fun RestorePurchasesDialogRestoringPreview() {
@@ -168,6 +170,7 @@ private fun RestorePurchasesDialogRestoringPreview() {
 }
 
 @Preview(showBackground = true)
+@SnapshotConfig(ignore = true)
 @EmergeSnapshotConfig(ignore = true)
 @Composable
 private fun RestorePurchasesDialogRecoveredPreview() {
@@ -181,6 +184,7 @@ private fun RestorePurchasesDialogRecoveredPreview() {
 }
 
 @Preview(showBackground = true)
+@SnapshotConfig(ignore = true)
 @EmergeSnapshotConfig(ignore = true)
 @Composable
 private fun RestorePurchasesDialogNotFoundPreview() {

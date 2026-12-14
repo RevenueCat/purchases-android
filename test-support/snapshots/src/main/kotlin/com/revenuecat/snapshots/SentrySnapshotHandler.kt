@@ -6,6 +6,7 @@ import app.cash.paparazzi.HtmlReportWriter
 import app.cash.paparazzi.Snapshot
 import app.cash.paparazzi.SnapshotHandler
 import app.cash.paparazzi.SnapshotVerifier
+import app.cash.paparazzi.TestName
 import app.cash.paparazzi.detectMaxPercentDifferenceDefault
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -18,7 +19,13 @@ import java.util.Locale
 
 class SentrySnapshotHandler(
     private val metadataProvider: (Snapshot) -> SentrySnapshotMetadata,
+    private val testNameOverride: TestName?,
 ) : SnapshotHandler {
+    constructor(metadataProvider: (Snapshot) -> SentrySnapshotMetadata) : this(
+        metadataProvider = metadataProvider,
+        testNameOverride = null,
+    )
+
     private val delegate = if (System.getProperty("paparazzi.test.verify")?.toBoolean() == true) {
         SnapshotVerifier(detectMaxPercentDifferenceDefault())
     } else {
@@ -34,13 +41,16 @@ class SentrySnapshotHandler(
         frameCount: Int,
         fps: Int,
     ): SnapshotHandler.FrameHandler {
-        val delegateFrameHandler = delegate.newFrameHandler(snapshot, frameCount, fps)
+        val effectiveSnapshot = testNameOverride?.let { snapshot.copy(testName = it) } ?: snapshot
+        val delegateFrameHandler = delegate.newFrameHandler(effectiveSnapshot, frameCount, fps)
         return object : SnapshotHandler.FrameHandler {
             override fun handle(image: BufferedImage) = delegateFrameHandler.handle(image)
 
             override fun close() {
                 delegateFrameHandler.close()
-                if (isRecording && fps == -1) snapshot.writeSidecar(metadataProvider(snapshot))
+                if (isRecording && fps == -1) {
+                    effectiveSnapshot.writeSidecar(metadataProvider(effectiveSnapshot))
+                }
             }
         }
     }

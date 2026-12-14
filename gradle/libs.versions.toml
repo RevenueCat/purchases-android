@@ -22,6 +22,7 @@ browser = "1.8.0"
 billingClient = "9.1.0"
 composeBom = "2026.06.01"
 composeAnnotation = "1.9.0"
+composablePreviewScanner = "0.9.3"
 coil = "2.4.0"
 coreTesting = "2.0.0"
 commonmark = "0.21.0"
@@ -146,6 +147,7 @@ compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview"
 compose-ui-util = { module = "androidx.compose.ui:ui-util" }
 compose-window-size = { module = "androidx.compose.material3:material3-window-size-class" }
 compose-annotations = { module = "androidx.compose.runtime:runtime-annotation", version.ref = "composeAnnotation" }
+composable-preview-scanner = { module = "io.github.sergio-sastre.ComposablePreviewScanner:android", version.ref = "composablePreviewScanner" }
 
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
