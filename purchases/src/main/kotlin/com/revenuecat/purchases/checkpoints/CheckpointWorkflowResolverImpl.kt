@@ -202,10 +202,11 @@ internal class CheckpointWorkflowResolverImpl(
         var skip = false
         for ((feature, fallback) in requirements) {
             val mode = (fallback as? JsonObject)?.get("type")
-            if (mode != JsonPrimitive("skip") && mode != JsonPrimitive("stop")) return RequirementDecision.STOP
-            if (feature !in SUPPORTED_FEATURES) {
-                if (mode == JsonPrimitive("stop")) return RequirementDecision.STOP
-                skip = true
+            when (mode) {
+                JsonPrimitive("stop") -> if (feature !in SUPPORTED_FEATURES) return RequirementDecision.STOP
+                JsonPrimitive("skip") -> if (feature !in SUPPORTED_FEATURES) skip = true
+                JsonPrimitive("ignore") -> Unit
+                else -> return RequirementDecision.STOP
             }
         }
         return if (skip) RequirementDecision.SKIP else RequirementDecision.CONTINUE

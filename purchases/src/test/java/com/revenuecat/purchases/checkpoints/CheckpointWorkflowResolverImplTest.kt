@@ -377,6 +377,43 @@ class CheckpointWorkflowResolverImplTest {
     }
 
     @Test
+    fun `ignored unsupported feature keeps supported conditions in force`() = runTest {
+        listOf("ignore", "stop").forEach { supportedFallback ->
+            val first = cappedRule("wf5678").copy(
+                requiredFeatures = Json.parseToJsonElement(
+                    """{"future_v1":{"type":"ignore"},"frequency_cap_v1":{"type":"$supportedFallback"}}""",
+                ),
+            )
+            configureRules(first, rule("wf1234"))
+            eventCountSource = EventCountSource { _, _ -> 0 }
+            assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf5678")
+            eventCountSource = EventCountSource { _, _ -> 1 }
+            assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
+        }
+    }
+
+    @Test
+    fun `stop and skip take precedence over ignore regardless of order`() = runTest {
+        val cases = listOf(
+            """{"a":{"type":"ignore"},"b":{"type":"skip"}}""" to false,
+            """{"b":{"type":"skip"},"a":{"type":"ignore"}}""" to false,
+            """{"a":{"type":"ignore"},"b":{"type":"skip"},"c":{"type":"stop"}}""" to true,
+            """{"c":{"type":"stop"},"b":{"type":"skip"},"a":{"type":"ignore"}}""" to true,
+            """{"a":{"type":"ignore"},"b":{"type":"unknown"}}""" to true,
+            """{"a":{"type":"ignore"},"b":null}""" to true,
+        )
+        cases.forEach { (requirement, stops) ->
+            configureRules(rule("wf5678").copy(requiredFeatures = Json.parseToJsonElement(requirement)), rule("wf1234"))
+            if (stops) {
+                assertThat(noActionReason(resolve())).describedAs(requirement)
+                    .isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+            } else {
+                assertThat(matchedWorkflow(resolve()).checkpointRuleId).describedAs(requirement).isEqualTo("rule_wf1234")
+            }
+        }
+    }
+
+    @Test
     fun `unsupported stop and malformed requirements stop before the next workflow`() = runTest {
         val requirements = listOf(
             """{"future_v1":{"type":"stop"}}""",
