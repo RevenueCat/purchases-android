@@ -12,6 +12,8 @@ internal object AttributionStrings {
         "Make sure you've added the 'com.google.android.gms.permission.AD_ID' permission in your AndroidManifest file."
     const val GOOGLE_PLAY_SERVICES_REPAIRABLE_EXCEPTION_WHEN_FETCHING_ADVERTISING_IDENTIFIER =
         "GooglePlayServicesRepairableException when getting advertising identifier. Message: %s"
+    const val ILLEGAL_ARGUMENT_WHEN_FETCHING_ADVERTISING_IDENTIFIER =
+        "IllegalArgumentException when getting advertising identifier. Message: %s"
     const val IO_EXCEPTION_WHEN_FETCHING_ADVERTISING_IDENTIFIER = "IOException when getting advertising " +
         "identifier. Message: %s"
     const val NULL_EXCEPTION_WHEN_FETCHING_ADVERTISING_IDENTIFIER = "NullPointerException when getting advertising " +

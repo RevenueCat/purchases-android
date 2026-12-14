@@ -63,6 +63,11 @@ internal class GoogleDeviceIdentifiersFetcher(
                 AttributionStrings.TIMEOUT_EXCEPTION_WHEN_FETCHING_ADVERTISING_IDENTIFIER
                     .format(e.localizedMessage)
             }
+        } catch (e: IllegalArgumentException) {
+            log(LogIntent.GOOGLE_ERROR) {
+                AttributionStrings.ILLEGAL_ARGUMENT_WHEN_FETCHING_ADVERTISING_IDENTIFIER
+                    .format(e.localizedMessage)
+            }
         } catch (e: IOException) {
             log(LogIntent.GOOGLE_ERROR) {
                 AttributionStrings.IO_EXCEPTION_WHEN_FETCHING_ADVERTISING_IDENTIFIER

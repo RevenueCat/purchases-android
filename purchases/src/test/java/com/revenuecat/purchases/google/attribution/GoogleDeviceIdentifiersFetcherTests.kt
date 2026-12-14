@@ -251,6 +251,28 @@ class GoogleDeviceIdentifiersFetcherTests {
         assertThat(completionCalled).isTrue()
     }
 
+    @Test
+    fun `invalid argument from Play services completes once without an advertising ID`() {
+        val context = mockk<Application>(relaxed = true)
+        mockAdvertisingInfo(context, "12345", "androidid", expectedException = IllegalArgumentException("Must be sorted"))
+        val results = mutableListOf<Map<String, String>>()
+
+        underTest.getDeviceIdentifiers(context) { results.add(it) }
+
+        val identifiers = results.single()
+        assertThat(identifiers).doesNotContainKey(SubscriberAttributeKey.DeviceIdentifiers.GPSAdID.backendKey)
+        assertThat(identifiers[SubscriberAttributeKey.DeviceIdentifiers.IP.backendKey]).isEqualTo("true")
+        assertContainsDeviceVersion(identifiers)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun `unrelated runtime failures still propagate`() {
+        val context = mockk<Application>(relaxed = true)
+        mockAdvertisingInfo(context, "12345", "androidid", expectedException = IllegalStateException())
+
+        underTest.getDeviceIdentifiers(context) { }
+    }
+
     private fun mockAdvertisingInfo(
         mockContext: Context,
         expectedAdID: String?,
