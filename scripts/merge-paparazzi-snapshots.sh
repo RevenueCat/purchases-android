@@ -2,10 +2,10 @@
 set -euo pipefail
 
 # Merges the Paparazzi snapshots staged by the record-paparazzi-* CI jobs back into each module's
-# snapshot directory so they can be uploaded to Emerge as one set.
+# snapshot directory so they can be uploaded to Sentry as one set.
 #
 # The record jobs each run an explicit --tests list, so a snapshot test class that none of them names
-# silently drops its snapshots from Emerge. Paparazzi names every image <package>_<class>_<method>.png,
+# silently drops its snapshots from Sentry. Paparazzi names every image <package>_<class>_<method>.png,
 # so the merge fails first if no staged image matches a snapshot test class.
 
 staged_dir="paparazzi-snapshots"
@@ -16,7 +16,7 @@ snapshot_tests_dirs=(ui/revenuecatui/src/test*/kotlin/com/revenuecat/purchases/u
 missing=""
 for file in $(grep -rl '@Test' "${snapshot_tests_dirs[@]}"); do
   class=$(basename "$file" .kt)
-  # This standalone suite is recorded and uploaded by emerge_purchases_ui_snapshot_tests.
+  # This standalone suite is recorded and uploaded by compose_preview_snapshot_tests.
   if [ "$class" = "ComposePreviewSnapshotTest" ]; then
     continue
   fi

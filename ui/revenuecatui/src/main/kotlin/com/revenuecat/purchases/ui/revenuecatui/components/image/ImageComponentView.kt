@@ -39,7 +39,6 @@ import androidx.core.graphics.component4
 import coil.ImageLoader
 import coil.decode.DataSource
 import coil.request.SuccessResult
-import com.emergetools.snapshots.annotations.EmergeSnapshotConfig
 import com.revenuecat.purchases.paywalls.components.common.LocaleId
 import com.revenuecat.purchases.paywalls.components.properties.ColorInfo
 import com.revenuecat.purchases.paywalls.components.properties.CornerRadiuses
@@ -198,7 +197,6 @@ private class PreviewParametersProvider : PreviewParameterProvider<PreviewParame
 }
 
 @SnapshotConfig(diffThreshold = 0.05f)
-@EmergeSnapshotConfig(precision = 0.95f)
 @Preview
 @Composable
 private fun ImageComponentView_Preview(
@@ -228,7 +226,6 @@ private fun ImageComponentView_Preview(
 }
 
 @SnapshotConfig(diffThreshold = 0.01f)
-@EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
 private fun ImageComponentView_Bigger_Container_Fill_Fit_FitModeFill_Preview() {
@@ -255,7 +252,6 @@ private fun ImageComponentView_Bigger_Container_Fill_Fit_FitModeFill_Preview() {
 }
 
 @SnapshotConfig(diffThreshold = 0.01f)
-@EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
 private fun ImageComponentView_Bigger_Container_Fit_Fill_FitModeFill_Preview() {
@@ -282,7 +278,6 @@ private fun ImageComponentView_Bigger_Container_Fit_Fill_FitModeFill_Preview() {
 }
 
 @SnapshotConfig(diffThreshold = 0.01f)
-@EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
 private fun ImageComponentView_Preview_SmallerContainer() {
@@ -314,7 +309,6 @@ private fun ImageComponentView_Preview_SmallerContainer() {
 }
 
 @SnapshotConfig(diffThreshold = 0.01f)
-@EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
 private fun ImageComponentView_Preview_Margin_Padding() {
@@ -350,7 +344,6 @@ private fun ImageComponentView_Preview_Margin_Padding() {
 
 @Suppress("MagicNumber")
 @SnapshotConfig(diffThreshold = 0.01f)
-@EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
 private fun ImageComponentView_Preview_LinearGradient() {
@@ -404,7 +397,6 @@ private fun ImageComponentView_Preview_LinearGradient() {
 
 @Suppress("MagicNumber")
 @SnapshotConfig(diffThreshold = 0.01f)
-@EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
 private fun ImageComponentView_Preview_RadialGradient() {
@@ -466,7 +458,6 @@ private class MaskShapeProvider : PreviewParameterProvider<MaskShape> {
 }
 
 @SnapshotConfig(diffThreshold = 0.01f)
-@EmergeSnapshotConfig(precision = 0.99f)
 @Preview
 @Composable
 private fun ImageComponentView_Preview_MaskShape(
@@ -489,7 +480,6 @@ private fun ImageComponentView_Preview_MaskShape(
 }
 
 @SnapshotConfig(diffThreshold = 0.03f)
-@EmergeSnapshotConfig(precision = 0.97f)
 @Preview
 @Composable
 private fun ImageComponentView_Preview_FixedFixedFitMargin() {

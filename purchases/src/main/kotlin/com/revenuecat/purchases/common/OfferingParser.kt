@@ -187,7 +187,7 @@ internal abstract class OfferingParser {
     /**
      * Builds [Offering.PaywallComponents] from the raw JSON. Components are served from `/v1/config` (workflows),
      * so the SDK's parsers never capture the offerings-response copy (dead memory) and this returns `null`. Only
-     * the debug-preview parser overrides it, so Emerge template previews can render offerings from local JSON.
+     * the debug-preview parser overrides it, so template previews can render offerings from local JSON.
      */
     @OptIn(InternalRevenueCatAPI::class)
     protected open fun createPaywallComponents(

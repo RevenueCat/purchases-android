@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.emerge)
     alias(libs.plugins.compose.compiler)
 }
 
@@ -49,45 +48,9 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
     }
 }
 
-emerge {
-    apiToken.set(System.getenv("EMERGE_API_TOKEN"))
-
-    vcs {
-        sha.set(Runtime.getRuntime().exec(arrayOf("git", "rev-parse", "HEAD")).inputReader().readText().trim())
-        branchName.set(
-            Runtime.getRuntime()
-                .exec(arrayOf("git", "rev-parse", "--abbrev-ref", "HEAD"))
-                .inputReader().readText().trim(),
-        )
-        val prNum = System.getenv("CIRCLE_PULL_REQUEST")
-            .takeUnless { prUrl -> prUrl.isNullOrEmpty() }
-            ?.takeIf { prUrl -> prUrl.contains('/') }
-            ?.split('/')
-            ?.lastOrNull()
-            // Extract the PR number from the merge queue branch name.
-            ?: "^gh-readonly-queue\\/([^/]+)\\/pr-(\\d+)-([0-9a-f]+)\$".toRegex(RegexOption.MULTILINE)
-                .matchEntire(branchName.get())
-                ?.groupValues
-                ?.get(2)
-
-        if (prNum != null) {
-            prNumber.set(prNum)
-        } else {
-            // Don't set baseSha for main branch uploads
-            baseSha.set(null as String?)
-        }
-        gitHub {
-            repoName.set(System.getenv("CIRCLE_PROJECT_REPONAME") ?: "purchases-android_internal")
-            repoOwner.set("RevenueCat")
-        }
-    }
-}
-
 dependencies {
     implementation(project(":purchases"))
     implementation(project(":ui:revenuecatui"))
-
-    androidTestImplementation(libs.emerge.snapshots)
 
     implementation(libs.androidx.core)
     implementation(libs.androidx.lifecycle.runtime.ktx)

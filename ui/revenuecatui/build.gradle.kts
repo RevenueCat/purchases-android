@@ -126,7 +126,6 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     compileOnly(project(":test-support:snapshots"))
-    compileOnly(libs.emerge.snapshots.runtime)
 
     dokkaPlugin(project(":dokka-hide-internal"))
 
@@ -137,7 +136,6 @@ dependencies {
     testImplementation(project(":test-support:snapshots"))
     testImplementation(libs.coil.test)
     testImplementation(libs.composable.preview.scanner)
-    testImplementation(libs.emerge.snapshots.runtime)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.androidx.test.compose)
     testImplementation(libs.androidx.test.compose.manifest)

@@ -57,14 +57,6 @@ Runs all the tests
 
 Setup development environment
 
-### android emerge_purchases_ui_snapshot_tests
-
-```sh
-[bundle exec] fastlane android emerge_purchases_ui_snapshot_tests
-```
-
-Emerge snapshot tests
-
 ### android sdk_size_tests
 
 ```sh

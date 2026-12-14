@@ -6,7 +6,6 @@ plugins {
     alias(libs.plugins.compose.compiler) apply false
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kover) apply false
-    alias(libs.plugins.emerge) apply false
     alias(libs.plugins.poko) apply false
     alias(libs.plugins.metalava) apply false
     alias(libs.plugins.dokka)

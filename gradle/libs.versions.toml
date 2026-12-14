@@ -34,8 +34,6 @@ detekt = "1.23.8"
 detektRulesCompose = "0.4.10"
 dokka = "2.2.0"
 dokkaAnalysisKotlin = "2.2.0"
-emergeGradlePlugin = "4.4.0"
-emergeSnapshots = "1.5.0"
 espresso = "3.6.1"
 googleMobileAds = "23.6.0"
 googleMobileAdsNextGen = "1.5.0"
@@ -165,9 +163,6 @@ dokka-baseTestUtils = { module = "org.jetbrains.dokka:dokka-base-test-utils", ve
 dokka-core = { module = "org.jetbrains.dokka:dokka-core", version.ref = "dokka" }
 dokka-testApi = { module = "org.jetbrains.dokka:dokka-test-api", version.ref = "dokka" }
 
-emerge-snapshots = { module = "com.emergetools.snapshots:snapshots", version.ref = "emergeSnapshots" }
-emerge-snapshots-runtime = { module = "com.emergetools.snapshots:snapshots-runtime", version.ref = "emergeSnapshots" }
-
 google-blockstore = { module = "com.google.android.gms:play-services-auth-blockstore", version.ref = "googleBlockstore" }
 google-mobile-ads = { module = "com.google.android.gms:play-services-ads", version.ref = "googleMobileAds" }
 google-mobile-ads-next-gen = { module = "com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk", version.ref = "googleMobileAdsNextGen" }
@@ -214,7 +209,6 @@ compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "
 dependencyGraph = { id = "com.savvasdalkitsis.module-dependency-graph", version.ref = "dependencyGraph" }
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 dokka = { id ="org.jetbrains.dokka", version.ref = "dokka"}
-emerge = { id = "com.emergetools.android", version.ref = "emergeGradlePlugin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-parcelize = { id = "org.jetbrains.kotlin.plugin.parcelize", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

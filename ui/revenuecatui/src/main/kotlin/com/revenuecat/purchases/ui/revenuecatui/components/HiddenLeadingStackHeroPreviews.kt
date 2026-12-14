@@ -66,13 +66,13 @@ private fun HiddenLeadingStackHero_PhoneControl() = HiddenLeadingStackHeroPrevie
 @Composable
 private fun HiddenLeadingStackHero_ResponsiveSide() = HiddenLeadingStackHeroPreview(includeSide = true)
 
-/** Emerge discovers these previews, keeping the hidden-leading-stack regression in the snapshot job. */
+/** Keeps the hidden-leading-stack regression in the snapshot job. */
 @Composable
 internal fun HiddenLeadingStackHeroPreview(includeSide: Boolean) {
     HiddenLeadingStackHeroPreview(previewHiddenLeadingStackHeroState(includeSide))
 }
 
-/** showSystemUi is not supported by Emerge, so the fixture supplies a real nonzero window inset. */
+/** Supplies a real nonzero window inset for snapshot environments that do not provide one. */
 @Composable
 internal fun HiddenLeadingStackHeroPreview(
     state: PaywallState.Loaded.Components,

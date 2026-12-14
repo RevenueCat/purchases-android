@@ -50,8 +50,8 @@ class OfferingsTest {
         Store.PLAY_STORE,
     )
 
-    // The only parser that still builds paywall_components (the Emerge template previews render from local
-    // JSON fixtures through it); the SDK's parsers never capture them (components are served from /v1/config).
+    // The only parser that still builds paywall_components (template previews render from local JSON fixtures
+    // through it); the SDK's parsers never capture them (components are served from /v1/config).
     private val previewOfferingParser = PreviewOfferingParser()
 
     @Test

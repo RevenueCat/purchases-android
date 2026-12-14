@@ -16,9 +16,8 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /**
- * This is just a helper to get visibility into, and track changes in, preview rendering environments we don't control,
- * such as Emerge Snapshots. If this preview breaks in a snapshot test, it probably means that the environment has
- * changed.
+ * This is just a helper to get visibility into, and track changes in, preview rendering environments we don't control.
+ * If this preview breaks in a snapshot test, it probably means that the environment has changed.
  */
 @Suppress("LongMethod")
 @Preview
@@ -37,8 +36,8 @@ private fun WindowAndDisplayMetrics() {
             )
             Text(
                 text = "This is just a helper to get visibility into, and track changes in, preview rendering " +
-                    "environments we don't control, such as Emerge Snapshots. If this preview breaks in a snapshot " +
-                    "test, it probably means that the environment has changed.",
+                    "environments we don't control. If this preview breaks in a snapshot test, it probably means " +
+                    "that the environment has changed.",
                 style = MaterialTheme.typography.bodySmall,
             )
 

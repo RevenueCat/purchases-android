@@ -15,7 +15,6 @@ import androidx.core.graphics.drawable.toDrawable
 import coil.ImageLoader
 import coil.decode.DataSource
 import coil.request.SuccessResult
-import com.emergetools.snapshots.annotations.EmergeSnapshotConfig
 import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.models.StoreProduct
@@ -170,7 +169,6 @@ internal class PaywallResourcesProvider : PreviewParameterProvider<PaywallResour
  * `PaywallComponentsTemplatePreviewRecorder`.
  */
 @SnapshotConfig(ignore = true)
-@EmergeSnapshotConfig(ignore = true)
 @Preview
 @Composable
 internal fun PaywallComponentsTemplate_Preview(
