@@ -20,6 +20,8 @@ internal class PaywallContract : ActivityResultContract<PaywallActivityArgs, Pay
     }
 
     override fun parseResult(resultCode: Int, intent: Intent?): PaywallResult {
+        // Results restored after process death carry extras unparceled without a ClassLoader.
+        intent?.setExtrasClassLoader(PaywallResult::class.java.classLoader)
         if (intent?.hasExtra(PaywallActivity.NON_SERIALIZABLE_ARGS_KEY_EXTRA) == true) {
             PaywallActivityNonSerializableArgsStore.remove(
                 intent.getIntExtra(PaywallActivity.NON_SERIALIZABLE_ARGS_KEY_EXTRA, 0),

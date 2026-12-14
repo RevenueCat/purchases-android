@@ -2,6 +2,7 @@ package com.revenuecat.purchases.ui.revenuecatui.activity
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Parcel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.ui.revenuecatui.PaywallListener
 import io.mockk.mockk
@@ -45,6 +46,19 @@ class PaywallContractTest {
     }
 
     @Test
+    @Config(sdk = [24, 33, 34])
+    fun `parses result from a parceled intent whose extras use a class loader without SDK classes`() {
+        val intent = Intent().putExtra(PaywallActivity.RESULT_EXTRA, PaywallResult.Cancelled)
+        val restoredIntent = intent.parcelRoundTrip().apply {
+            setExtrasClassLoader(object : ClassLoader(null) {})
+        }
+
+        val result = contract.parseResult(Activity.RESULT_OK, restoredIntent)
+
+        assertThat(result).isEqualTo(PaywallResult.Cancelled)
+    }
+
+    @Test
     fun `returns cancelled when result code is not OK`() {
         val intent = Intent().putExtra(PaywallActivity.RESULT_EXTRA, PaywallResult.Cancelled)
 
@@ -84,5 +98,16 @@ class PaywallContractTest {
 
         assertThat(result).isEqualTo(PaywallResult.Cancelled)
         assertThat(PaywallActivityNonSerializableArgsStore.get(key)).isNull()
+    }
+
+    private fun Intent.parcelRoundTrip(): Intent {
+        val parcel = Parcel.obtain()
+        try {
+            writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            return Intent.CREATOR.createFromParcel(parcel)
+        } finally {
+            parcel.recycle()
+        }
     }
 }
