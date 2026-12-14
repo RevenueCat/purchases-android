@@ -17,13 +17,13 @@ import com.revenuecat.purchases.admob.loadAndTrackBannerAd
 import com.revenuecat.purchases.admob.loadAndTrackInterstitialAd
 import com.revenuecat.purchases.admob.loadAndTrackRewardedAd
 import com.revenuecat.purchases.admob.loadAndTrackRewardedInterstitialAd
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter
 
 @Suppress("unused", "UNUSED_VARIABLE")
 private class AdMobAPI {
 
-    @OptIn(InviteOnlyCheckpointsAPI::class)
+    @OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
     fun checkCheckpointPresenters() {
         val presenter: AdPresenter = AdMobPresenter()
         val interstitialPresenter: AdPresenter = AdMobInterstitialPresenter()

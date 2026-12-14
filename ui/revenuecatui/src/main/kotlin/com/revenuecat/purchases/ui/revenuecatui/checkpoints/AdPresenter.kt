@@ -4,7 +4,7 @@ import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.ads.events.types.AdFormat
 import com.revenuecat.purchases.ads.events.types.AdMediatorName
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import dev.drewhamilton.poko.Poko
 
 /**
@@ -13,7 +13,7 @@ import dev.drewhamilton.poko.Poko
  * checkpoint that resolves to an ad step shows the ad with no per-checkpoint app code. When none is set, a
  * checkpoint that resolves to an ad step is not passed.
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public fun interface AdPresenter {
 
     /**
@@ -26,7 +26,7 @@ public fun interface AdPresenter {
     public fun present(params: Params, completion: Completion)
 
     /** What an [AdPresenter] is asked to present. */
-    @InviteOnlyCheckpointsAPI
+    @ExperimentalPreviewRevenueCatUIPurchasesAPI
     @Poko
     public class Params @InternalRevenueCatAPI constructor(
         /** The identifier of the checkpoint that selected the ad step. */
@@ -56,14 +56,14 @@ public fun interface AdPresenter {
      * Whatever a shown ad granted, such as a verified reward, reaches the app through the checkpoint's
      * [CheckpointResult] like the outcome of any other flow.
      */
-    @InviteOnlyCheckpointsAPI
+    @ExperimentalPreviewRevenueCatUIPurchasesAPI
     public fun interface Completion {
 
         /** Reports how the ad presentation ended. */
         public fun complete(result: Result)
 
         /** The way an ad presentation ended. */
-        @InviteOnlyCheckpointsAPI
+        @ExperimentalPreviewRevenueCatUIPurchasesAPI
         public abstract class Result internal constructor() {
 
             /**

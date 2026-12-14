@@ -1,11 +1,11 @@
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 
 /**
  * Receives the outcome of a [com.revenuecat.purchases.ui.revenuecatui.checkpoints.checkpoint] call.
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public fun interface CheckpointPassedCallback {
 
     /**

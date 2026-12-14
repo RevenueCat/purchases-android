@@ -1,11 +1,11 @@
-@file:OptIn(ExperimentalCoroutinesApi::class, InternalRevenueCatAPI::class, InviteOnlyCheckpointsAPI::class)
+@file:OptIn(ExperimentalCoroutinesApi::class, InternalRevenueCatAPI::class, ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ErrorDialogFactory.Outcome
 import io.mockk.every

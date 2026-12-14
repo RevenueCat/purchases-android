@@ -1,4 +1,4 @@
-@file:OptIn(InviteOnlyCheckpointsAPI::class, InternalRevenueCatAPI::class)
+@file:OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class, InternalRevenueCatAPI::class)
 
 package com.revenuecat.purchases.admob.checkpoints
 
@@ -6,7 +6,7 @@ import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.ads.events.types.AdFormat
 import com.revenuecat.purchases.ads.events.types.AdMediatorName
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter
 import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat

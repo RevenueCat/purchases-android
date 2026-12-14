@@ -2,7 +2,7 @@ package com.revenuecat.apitester.java.revenuecatui;
 
 import androidx.annotation.OptIn;
 
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI;
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI;
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue;
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointParams;
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.FlowPresentationMode;
@@ -12,7 +12,7 @@ import java.util.Map;
 @SuppressWarnings({"unused"})
 final class CheckpointParamsAPI {
 
-    @OptIn(markerClass = InviteOnlyCheckpointsAPI.class)
+    @OptIn(markerClass = ExperimentalPreviewRevenueCatUIPurchasesAPI.class)
     static void check(CheckpointParams params) {
         Map<String, CustomVariableValue> customVariables = params.getCustomVariables();
         FlowPresentationMode presentationMode = params.getPresentationMode();
@@ -35,7 +35,7 @@ final class CheckpointParamsAPI {
                 .build();
     }
 
-    @OptIn(markerClass = InviteOnlyCheckpointsAPI.class)
+    @OptIn(markerClass = ExperimentalPreviewRevenueCatUIPurchasesAPI.class)
     static void checkPresentationMode(FlowPresentationMode mode) {
         FlowPresentationMode defaultMode = FlowPresentationMode.DEFAULT;
         FlowPresentationMode fullScreen = FlowPresentationMode.MODAL_FULL_SCREEN;

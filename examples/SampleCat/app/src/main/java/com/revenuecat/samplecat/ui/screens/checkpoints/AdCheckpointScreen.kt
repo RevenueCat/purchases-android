@@ -22,7 +22,7 @@ import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesException
 import com.revenuecat.purchases.awaitCustomerInfo
 import com.revenuecat.purchases.awaitGetVirtualCurrencies
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointParams
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.checkpoint
 import com.revenuecat.samplecat.R
@@ -39,9 +39,9 @@ private enum class AdKind(@StringRes val labelRes: Int, val checkpointIdentifier
  * ad. An interstitial passes once it is dismissed. A rewarded ad passes only when the customer earned its reward,
  * so closing it early keeps the customer here, like a dismissed paywall would.
  *
- * The checkpoints API is invite-only and experimental, so it needs [InviteOnlyCheckpointsAPI].
+ * The Checkpoints API is experimental. Opt in with [ExperimentalPreviewRevenueCatUIPurchasesAPI].
  */
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 @Composable
 fun AdCheckpointScreen(
     onBackClick: () -> Unit,

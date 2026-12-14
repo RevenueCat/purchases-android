@@ -1,4 +1,4 @@
-@file:OptIn(InternalRevenueCatAPI::class, InviteOnlyCheckpointsAPI::class)
+@file:OptIn(InternalRevenueCatAPI::class, ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 
 package com.revenuecat.purchases.admob.nextgen.checkpoints
 
@@ -10,7 +10,7 @@ import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.admob.nextgen.threading.runOnMainIfPresent
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter
 
 /**

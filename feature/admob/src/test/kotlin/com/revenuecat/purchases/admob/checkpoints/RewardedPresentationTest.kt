@@ -1,4 +1,4 @@
-@file:OptIn(InviteOnlyCheckpointsAPI::class)
+@file:OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 
 package com.revenuecat.purchases.admob.checkpoints
 
@@ -8,7 +8,7 @@ import com.revenuecat.purchases.ads.events.types.AdFormat
 import com.revenuecat.purchases.ads.events.types.AdMediatorName
 import com.revenuecat.purchases.ads.rewardverification.RewardVerificationResult
 import com.revenuecat.purchases.ads.rewardverification.VerifiedReward
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter
 import io.mockk.every
 import io.mockk.mockk

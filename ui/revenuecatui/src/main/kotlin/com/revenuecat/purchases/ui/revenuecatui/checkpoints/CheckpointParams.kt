@@ -4,14 +4,15 @@ import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.common.CustomVariableKeyValidator
 import com.revenuecat.purchases.common.localrules.RulesDimensionValue
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 
 /**
  * Marks the receivers of the [CheckpointParams] DSL, so an inner block cannot implicitly call methods of an
  * outer one.
  */
 @DslMarker
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
+@Suppress("PreviewAnnotationNaming") // The experimental opt-in is not a Compose preview annotation.
 public annotation class CheckpointParamsDsl
 
 /**
@@ -44,7 +45,7 @@ public annotation class CheckpointParamsDsl
  * }
  * ```
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public class CheckpointParams private constructor(
     customVariables: Map<String, CustomVariableValue>,
     public val paywallPresenter: PaywallPresenter?,
@@ -248,7 +249,7 @@ public class CheckpointParams private constructor(
  * DSL entry point: `CheckpointParams { customVariables { "goal" to "lose_weight" } }`.
  */
 @JvmSynthetic
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 @Suppress("FunctionName")
 public fun CheckpointParams(block: CheckpointParams.Builder.() -> Unit): CheckpointParams =
     CheckpointParams.Builder().apply(block).build()

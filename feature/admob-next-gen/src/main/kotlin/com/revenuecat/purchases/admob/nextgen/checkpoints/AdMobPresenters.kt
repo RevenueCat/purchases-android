@@ -1,11 +1,11 @@
-@file:OptIn(InviteOnlyCheckpointsAPI::class)
+@file:OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 
 package com.revenuecat.purchases.admob.nextgen.checkpoints
 
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.admob.nextgen.Logger
 import com.revenuecat.purchases.ads.events.types.AdFormat
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter
 
 /**
@@ -23,7 +23,7 @@ import com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter
  * bring in by itself.
  */
 @JvmSynthetic
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 @Suppress("FunctionName")
 public fun AdMobPresenter(): AdPresenter = FormatDispatchingPresenter(
     interstitialPresenter = AdMobInterstitialPresenter(),
@@ -40,7 +40,7 @@ public fun AdMobPresenter(): AdPresenter = FormatDispatchingPresenter(
  * tracking placement.
  */
 @JvmSynthetic
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 @Suppress("FunctionName")
 public fun AdMobInterstitialPresenter(): AdPresenter = InterstitialPresenter { InterstitialPresentation() }
 
@@ -60,7 +60,7 @@ public fun AdMobInterstitialPresenter(): AdPresenter = InterstitialPresenter { I
  * the reward on the device. The checkpoint identifier is used as the tracking placement.
  */
 @JvmSynthetic
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 @Suppress("FunctionName")
 public fun AdMobRewardedPresenter(): AdPresenter =
     RewardedPresenter { RewardedPresentation(AdFormat.REWARDED, ::loadAndTrackRewarded) }
@@ -70,7 +70,7 @@ public fun AdMobRewardedPresenter(): AdPresenter =
  * [AdMobRewardedPresenter] for the rewarded interstitial format.
  */
 @JvmSynthetic
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 @Suppress("FunctionName")
 public fun AdMobRewardedInterstitialPresenter(): AdPresenter =
     RewardedPresenter { RewardedPresentation(AdFormat.REWARDED_INTERSTITIAL, ::loadAndTrackRewardedInterstitial) }

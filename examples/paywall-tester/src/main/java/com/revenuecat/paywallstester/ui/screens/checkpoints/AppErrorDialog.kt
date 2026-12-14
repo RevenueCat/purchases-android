@@ -8,7 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 
 /**
  * The dialog this app draws for an error of a checkpoint when the checkpoints screen is set to present errors
@@ -16,7 +16,7 @@ import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
  * it with an outside tap or system back, completes the presentation; the SDK decides what the flow does next from
  * the kind.
  */
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 @Composable
 internal fun AppErrorDialog(request: AppErrorPresenter.Request) {
     val params = request.params

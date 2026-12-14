@@ -18,7 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.revenuecat.purchases.Purchases
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointParams
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointResult
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ObtainedProduct
@@ -33,7 +33,7 @@ import com.revenuecat.purchases.ui.revenuecatui.checkpoints.checkpoint
  * With [useAppPresenter], an app-owned paywall presenter replaces the SDK's, so a flow can read which offering the
  * checkpoint resolved to. [attribute], when set, is the `should_use_custom_ui` attribute set before the hit.
  */
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 @Composable
 fun CheckpointScreen(
     identifier: String,
@@ -94,7 +94,7 @@ fun CheckpointScreen(
     }
 }
 
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 private fun appPresenterParams(
     onPresent: (offeringIdentifier: String, completion: PaywallPresenter.Completion) -> Unit,
 ): CheckpointParams = CheckpointParams {
@@ -114,7 +114,7 @@ private fun AppPresenterDialog(offeringIdentifier: String?, onClose: () -> Unit)
     )
 }
 
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 private fun CheckpointResult.describe(): String {
     val flow = flow ?: return "Callback: passed, no flow"
     val entitlements = flow.obtainedEntitlements.map { it.entitlementInfo.identifier }.sorted()
@@ -122,7 +122,7 @@ private fun CheckpointResult.describe(): String {
 }
 
 // One line per fact, without regex specials, so Maestro matches each literally.
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 private fun CheckpointResult.details(): List<String> {
     val products = flow?.obtainedProducts?.map { it.product.purchasingData.productId }?.sorted().orEmpty()
     val active = customer.entitlements.active.keys.sorted()
@@ -135,7 +135,7 @@ private fun CheckpointResult.details(): List<String> {
     )
 }
 
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 private val ObtainedProduct.offeringIdentifier: String?
     get() = product.presentedOfferingContext?.offeringIdentifier
 

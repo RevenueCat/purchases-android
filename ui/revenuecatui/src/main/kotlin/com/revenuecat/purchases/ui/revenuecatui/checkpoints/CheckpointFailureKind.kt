@@ -1,13 +1,13 @@
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 
 /**
  * What kind of failure an error handed to an [ErrorPresenter] is: what failed, relative to the flow the checkpoint
  * resolves to, so the app can word the error for the customer. What the SDK does once the presenter completes is
  * described on [ErrorPresenter.Completion.complete].
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public class CheckpointFailureKind private constructor(private val name: String) {
 
     override fun equals(other: Any?): Boolean = other is CheckpointFailureKind && other.name == name

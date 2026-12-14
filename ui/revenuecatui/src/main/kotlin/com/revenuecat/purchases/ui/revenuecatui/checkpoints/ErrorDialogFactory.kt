@@ -3,7 +3,7 @@ package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
 import dev.drewhamilton.poko.Poko
 import kotlinx.coroutines.CompletableDeferred
@@ -46,7 +46,7 @@ public fun interface ErrorDialogFactory {
         /** The custom variables supplied to the checkpoint call. */
         public val customVariables: Map<String, CustomVariableValue>,
         /** What kind of failure the error is. */
-        @InviteOnlyCheckpointsAPI
+        @ExperimentalPreviewRevenueCatUIPurchasesAPI
         public val kind: CheckpointFailureKind,
     ) {
 
@@ -108,7 +108,7 @@ public fun interface ErrorDialogFactory {
  * [presenterFor] receives the factory-supplied [CheckpointErrorDialog] when the factory provided one, or `null`
  * when the factory asked for the default dialog or threw.
  */
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 internal fun ErrorDialogFactory.asErrorPresenter(
     scope: CoroutineScope,
     presenterFor: (CheckpointErrorDialog?) -> ErrorPresenter,

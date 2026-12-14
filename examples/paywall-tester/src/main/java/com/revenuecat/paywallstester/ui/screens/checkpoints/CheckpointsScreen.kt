@@ -1,4 +1,4 @@
-@file:OptIn(InviteOnlyCheckpointsAPI::class)
+@file:OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 
 package com.revenuecat.paywallstester.ui.screens.checkpoints
 
@@ -45,7 +45,7 @@ import com.revenuecat.paywallstester.ui.screens.checkpoints.CheckpointsViewModel
 import com.revenuecat.paywallstester.ui.screens.checkpoints.CheckpointsViewModel.UiState
 import com.revenuecat.paywallstester.ui.screens.main.customvariables.CustomVariablesEditorDialog
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.FlowPresentationMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

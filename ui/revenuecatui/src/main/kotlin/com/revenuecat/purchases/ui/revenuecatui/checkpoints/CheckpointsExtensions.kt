@@ -2,19 +2,19 @@ package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Purchases
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public fun Purchases.addCheckpointListener(listener: CheckpointListener) {
     checkpointsManager.addCheckpointListener(listener)
 }
 
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public fun Purchases.removeCheckpointListener(listener: CheckpointListener) {
     checkpointsManager.removeCheckpointListener(listener)
 }
 
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public fun Purchases.checkpoint(
     checkpointIdentifier: String,
     params: CheckpointParams? = null,
@@ -25,7 +25,7 @@ public fun Purchases.checkpoint(
 }
 
 @InternalRevenueCatAPI
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public fun Purchases.checkpoint(
     checkpointIdentifier: String,
     params: CheckpointParams?,
@@ -66,7 +66,7 @@ public fun Purchases.checkpoint(
  * @param params Optional per-call parameters, like custom properties usable in targeting rules.
  * @param callback Receives the [CheckpointResult] once the user passes the checkpoint.
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public fun Purchases.checkpoint(
     checkpointIdentifier: String,
     params: CheckpointParams?,
@@ -78,7 +78,7 @@ public fun Purchases.checkpoint(
 /**
  * [checkpoint] without per-call parameters.
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public fun Purchases.checkpoint(
     checkpointIdentifier: String,
     callback: CheckpointPassedCallback,
@@ -92,7 +92,7 @@ public fun Purchases.checkpoint(
  * instead, falling back to the default paywall. Held by this [Purchases] instance, so it is cleared when the SDK
  * is reconfigured.
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public var Purchases.paywallPresenter: PaywallPresenter?
     get() = checkpointsManager.paywallPresenter
     set(value) {
@@ -104,7 +104,7 @@ public var Purchases.paywallPresenter: PaywallPresenter?
  * own through [CheckpointParams.errorPresenter]. When neither is set, the SDK presents its own error dialog
  * through a presenter of its own. Held by this [Purchases] instance, so it is cleared when the SDK is reconfigured.
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public var Purchases.errorPresenter: ErrorPresenter?
     get() = checkpointsManager.errorPresenter
     set(value) {
@@ -116,7 +116,7 @@ public var Purchases.errorPresenter: ErrorPresenter?
  * resolves to an ad step, with no per-checkpoint app code. When it is not set, such a checkpoint is not passed.
  * Held by this [Purchases] instance, so it is cleared when the SDK is reconfigured.
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public var Purchases.adPresenter: AdPresenter?
     get() = checkpointsManager.adPresenter
     set(value) {

@@ -17,7 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.revenuecat.purchases.Purchases
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointParams
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.checkpoint
 import com.revenuecat.samplecat.R
@@ -33,9 +33,9 @@ private enum class OnboardingStep(@StringRes val title: Int, @StringRes val mess
  * An onboarding flow that fires a checkpoint at its last step.
  * Onboarding completes when it fires the checkpoint. It does not wait for the result.
  *
- * The checkpoints API is invite-only and experimental, so it needs [InviteOnlyCheckpointsAPI].
+ * The Checkpoints API is experimental. Opt in with [ExperimentalPreviewRevenueCatUIPurchasesAPI].
  */
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 @Composable
 fun OnboardingScreen(
     onBackClick: () -> Unit,

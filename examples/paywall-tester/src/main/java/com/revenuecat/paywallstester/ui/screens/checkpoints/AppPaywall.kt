@@ -41,7 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.revenuecat.purchases.Package
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.FlowPresentationMode
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.PaywallPresenter
 import kotlinx.coroutines.launch
@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
  * user left it (purchased, closed through the X, continued without buying, or backed out through system back or,
  * for the sheet, a tap on the scrim); the SDK works out what the user obtained.
  */
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 @Composable
 internal fun AppPaywall(
     request: AppPaywallPresenter.Request,
@@ -131,7 +131,7 @@ internal fun AppPaywall(
     }
 }
 
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 @Suppress("LongParameterList")
 @Composable
 private fun AppPaywallContent(
@@ -193,7 +193,7 @@ private fun CloseButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifie
     }
 }
 
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 @Composable
 private fun AppPaywallHeader(params: PaywallPresenter.Params) {
     Column(

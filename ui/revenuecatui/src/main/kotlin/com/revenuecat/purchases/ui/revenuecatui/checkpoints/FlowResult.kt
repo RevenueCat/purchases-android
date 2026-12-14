@@ -2,14 +2,14 @@ package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
 import com.revenuecat.purchases.EntitlementInfo
 import com.revenuecat.purchases.models.StoreProduct
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import dev.drewhamilton.poko.Poko
 
 /**
  * What the user obtained while going through the flow a checkpoint presented. Delivered as
  * [CheckpointResult.flow], which is null instead when nothing was presented.
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 @Poko
 public class FlowResult internal constructor(
     /** The entitlements the user obtained during this checkpoint. Empty when they obtained none. */
@@ -43,7 +43,7 @@ public class FlowResult internal constructor(
 /**
  * An entitlement the user obtained during a checkpoint.
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 @Poko
 public class ObtainedEntitlement internal constructor(
     /** The entitlement as it stands after the checkpoint. */
@@ -54,7 +54,7 @@ public class ObtainedEntitlement internal constructor(
  * A product the user obtained during a checkpoint. Two obtained products are the same when they share the store
  * product identifier ([StoreProduct.purchasingData]'s), whichever package presented them.
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 @Poko
 public class ObtainedProduct internal constructor(
     /**

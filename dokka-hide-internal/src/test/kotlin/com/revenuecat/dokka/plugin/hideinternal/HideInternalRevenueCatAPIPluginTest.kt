@@ -136,7 +136,9 @@ class HideInternalRevenueCatAPIPluginTest: BaseAbstractTest() {
             |package com.revenuecat.purchases.ui.revenuecatui
             |
             |annotation class InviteOnlyCheckpointsAPI
+            |annotation class ExperimentalPreviewRevenueCatUIPurchasesAPI
             |
+            |@ExperimentalPreviewRevenueCatUIPurchasesAPI
             |fun shouldBeVisible() {}
             |
             |@InviteOnlyCheckpointsAPI

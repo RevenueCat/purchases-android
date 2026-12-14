@@ -1,12 +1,12 @@
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 
 /**
  * How the SDK presents the flow a checkpoint resolves to, a workflow or the offering's paywall. Every mode is a modal
  * window over the current activity; they differ in how much of the screen the flow takes.
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public class FlowPresentationMode private constructor(private val name: String) {
 
     override fun equals(other: Any?): Boolean = other is FlowPresentationMode && other.name == name

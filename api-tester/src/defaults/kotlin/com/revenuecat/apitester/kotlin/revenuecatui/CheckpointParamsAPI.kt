@@ -1,9 +1,9 @@
-@file:OptIn(InviteOnlyCheckpointsAPI::class)
+@file:OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 
 package com.revenuecat.apitester.kotlin.revenuecatui
 
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointParams
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.FlowPresentationMode
 

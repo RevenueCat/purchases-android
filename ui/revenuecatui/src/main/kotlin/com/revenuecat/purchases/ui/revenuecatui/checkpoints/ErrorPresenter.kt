@@ -2,7 +2,7 @@ package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.PaywallErrorPresenter
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
 import dev.drewhamilton.poko.Poko
@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * An app presenting its own paywall through a [PaywallPresenter] owns that paywall's errors. What happens around
  * it is the SDK's, such as syncing the purchases made in it once it ends, and its errors reach this presenter.
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public fun interface ErrorPresenter {
 
     /**
@@ -37,7 +37,7 @@ public fun interface ErrorPresenter {
     public fun present(params: Params, completion: Completion)
 
     /** What an [ErrorPresenter] is asked to present. */
-    @InviteOnlyCheckpointsAPI
+    @ExperimentalPreviewRevenueCatUIPurchasesAPI
     @Poko
     public class Params internal constructor(
         /** The error that occurred. */
@@ -54,7 +54,7 @@ public fun interface ErrorPresenter {
      * How an [ErrorPresenter] tells the SDK that its error UI is done. Only the first call counts; later calls,
      * including calls for a flow that has since ended, are ignored.
      */
-    @InviteOnlyCheckpointsAPI
+    @ExperimentalPreviewRevenueCatUIPurchasesAPI
     public fun interface Completion {
 
         /**

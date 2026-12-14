@@ -20,7 +20,7 @@ import androidx.compose.ui.res.stringResource
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesException
 import com.revenuecat.purchases.awaitCustomerInfo
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointParams
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.checkpoint
 import com.revenuecat.samplecat.R
@@ -32,9 +32,9 @@ import kotlinx.coroutines.launch
  * An entitlement gate: the app checks CustomerInfo first.
  * It fires the checkpoint only when the customer has no access.
  *
- * The checkpoints API is invite-only and experimental, so it needs [InviteOnlyCheckpointsAPI].
+ * The Checkpoints API is experimental. Opt in with [ExperimentalPreviewRevenueCatUIPurchasesAPI].
  */
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 @Composable
 fun EntitlementGateScreen(
     onBackClick: () -> Unit,

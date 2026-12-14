@@ -4,7 +4,7 @@ import androidx.annotation.OptIn;
 
 import com.revenuecat.purchases.CustomerInfo;
 import com.revenuecat.purchases.EntitlementInfo;
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI;
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI;
 import com.revenuecat.purchases.Offering;
 import com.revenuecat.purchases.Purchases;
 import com.revenuecat.purchases.PurchasesError;
@@ -32,7 +32,7 @@ import java.util.Set;
 @SuppressWarnings({"unused"})
 final class CheckpointsAPI {
 
-    @OptIn(markerClass = InviteOnlyCheckpointsAPI.class)
+    @OptIn(markerClass = ExperimentalPreviewRevenueCatUIPurchasesAPI.class)
     static void check(Purchases purchases, CheckpointParams params) {
         CheckpointPassedCallback callback = (CheckpointResult result) -> {
             FlowResult flow = result.getFlow();
@@ -66,7 +66,7 @@ final class CheckpointsAPI {
         CheckpointsExtensionsKt.removeCheckpointListener(purchases, listener);
     }
 
-    @OptIn(markerClass = InviteOnlyCheckpointsAPI.class)
+    @OptIn(markerClass = ExperimentalPreviewRevenueCatUIPurchasesAPI.class)
     static void checkParams(PaywallPresenter presenter, ErrorPresenter errorPresenter) {
         CheckpointParams params = new CheckpointParams.Builder()
                 .setCustomVariables(Collections.singletonMap("key", new CustomVariableValue.String("value")))
@@ -80,17 +80,17 @@ final class CheckpointsAPI {
         ErrorPresenter currentErrorPresenter = params.getErrorPresenter();
     }
 
-    @OptIn(markerClass = InviteOnlyCheckpointsAPI.class)
+    @OptIn(markerClass = ExperimentalPreviewRevenueCatUIPurchasesAPI.class)
     static void checkObtainedEntitlement(ObtainedEntitlement obtainedEntitlement) {
         EntitlementInfo entitlementInfo = obtainedEntitlement.getEntitlementInfo();
     }
 
-    @OptIn(markerClass = InviteOnlyCheckpointsAPI.class)
+    @OptIn(markerClass = ExperimentalPreviewRevenueCatUIPurchasesAPI.class)
     static void checkObtainedProduct(ObtainedProduct obtained) {
         StoreProduct product = obtained.getProduct();
     }
 
-    @OptIn(markerClass = InviteOnlyCheckpointsAPI.class)
+    @OptIn(markerClass = ExperimentalPreviewRevenueCatUIPurchasesAPI.class)
     static void checkPaywallPresenter(Purchases purchases) {
         PaywallPresenter presenter = (PaywallPresenter.Params params, PaywallPresenter.Completion completion) -> {
             Offering offering = params.getOffering();
@@ -106,7 +106,7 @@ final class CheckpointsAPI {
         PaywallPresenter current = CheckpointsExtensionsKt.getPaywallPresenter(purchases);
     }
 
-    @OptIn(markerClass = InviteOnlyCheckpointsAPI.class)
+    @OptIn(markerClass = ExperimentalPreviewRevenueCatUIPurchasesAPI.class)
     static void checkAdPresenter(Purchases purchases, PurchasesError error) {
         AdPresenter presenter = (AdPresenter.Params params, AdPresenter.Completion completion) -> {
             String checkpointIdentifier = params.getCheckpointIdentifier();
@@ -121,7 +121,7 @@ final class CheckpointsAPI {
         AdPresenter current = CheckpointsExtensionsKt.getAdPresenter(purchases);
     }
 
-    @OptIn(markerClass = InviteOnlyCheckpointsAPI.class)
+    @OptIn(markerClass = ExperimentalPreviewRevenueCatUIPurchasesAPI.class)
     static void checkErrorPresenter(Purchases purchases) {
         ErrorPresenter presenter = (ErrorPresenter.Params params, ErrorPresenter.Completion completion) -> {
             PurchasesError error = params.getError();
@@ -135,7 +135,7 @@ final class CheckpointsAPI {
         ErrorPresenter current = CheckpointsExtensionsKt.getErrorPresenter(purchases);
     }
 
-    @OptIn(markerClass = InviteOnlyCheckpointsAPI.class)
+    @OptIn(markerClass = ExperimentalPreviewRevenueCatUIPurchasesAPI.class)
     static void checkCheckpointFailureKind(CheckpointFailureKind kind) {
         CheckpointFailureKind before = CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN;
         CheckpointFailureKind during = CheckpointFailureKind.FLOW_ACTION_FAILED;

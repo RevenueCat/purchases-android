@@ -1,13 +1,13 @@
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import dev.drewhamilton.poko.Poko
 import java.util.Collections
 import java.util.Date
 import com.revenuecat.purchases.ui.revenuecatui.FlowEvent as PaywallFlowEvent
 
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 @Poko
 public class CheckpointContext internal constructor(
     public val identifier: String,
@@ -15,7 +15,7 @@ public class CheckpointContext internal constructor(
     public val customVariables: Map<String, CustomVariableValue>,
 )
 
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public interface CheckpointListener {
     public fun onCheckpointHit(context: CheckpointListenerEvent.CheckpointHit) {}
     public fun onCheckpointResolved(context: CheckpointListenerEvent.CheckpointResolved) {}
@@ -24,7 +24,7 @@ public interface CheckpointListener {
     public fun onCheckpointError(context: CheckpointListenerEvent.CheckpointError) {}
 }
 
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 public object CheckpointListenerEvent {
     @Poko
     public class CheckpointHit internal constructor(public val checkpoint: CheckpointContext)

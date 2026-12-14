@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.revenuecat.purchases.Purchases
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.checkpoint
 import com.revenuecat.samplecat.R
 import com.revenuecat.samplecat.config.CheckpointIdentifiers
@@ -21,9 +21,9 @@ import com.revenuecat.samplecat.config.CheckpointIdentifiers
 /**
  * A soft paywall: the content is always available, and the checkpoint result only updates the status.
  *
- * The checkpoints API is invite-only and experimental, so it needs [InviteOnlyCheckpointsAPI].
+ * The Checkpoints API is experimental. Opt in with [ExperimentalPreviewRevenueCatUIPurchasesAPI].
  */
-@OptIn(InviteOnlyCheckpointsAPI::class)
+@OptIn(ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 @Composable
 fun SoftPaywallScreen(
     onBackClick: () -> Unit,

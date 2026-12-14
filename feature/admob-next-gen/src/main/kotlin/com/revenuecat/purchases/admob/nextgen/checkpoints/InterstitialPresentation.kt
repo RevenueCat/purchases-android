@@ -1,4 +1,4 @@
-@file:OptIn(InternalRevenueCatAPI::class, InviteOnlyCheckpointsAPI::class)
+@file:OptIn(InternalRevenueCatAPI::class, ExperimentalPreviewRevenueCatUIPurchasesAPI::class)
 
 package com.revenuecat.purchases.admob.nextgen.checkpoints
 
@@ -16,7 +16,7 @@ import com.revenuecat.purchases.admob.nextgen.Logger
 import com.revenuecat.purchases.admob.nextgen.loadAndTrackInterstitialAd
 import com.revenuecat.purchases.ads.events.types.AdFormat
 import com.revenuecat.purchases.ads.events.types.AdMediatorName
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.AdPresenter
 
 /** The part of an interstitial ad the presentation needs, so tests can substitute a fake. */

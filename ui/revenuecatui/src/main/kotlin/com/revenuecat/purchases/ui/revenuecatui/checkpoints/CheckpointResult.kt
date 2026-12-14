@@ -1,14 +1,14 @@
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
 import com.revenuecat.purchases.CustomerInfo
-import com.revenuecat.purchases.ui.revenuecatui.InviteOnlyCheckpointsAPI
+import com.revenuecat.purchases.ui.revenuecatui.ExperimentalPreviewRevenueCatUIPurchasesAPI
 import dev.drewhamilton.poko.Poko
 
 /**
  * The result of passing a checkpoint, delivered to [com.revenuecat.purchases.ui.revenuecatui.checkpoints.checkpoint]'s
  * callback.
  */
-@InviteOnlyCheckpointsAPI
+@ExperimentalPreviewRevenueCatUIPurchasesAPI
 @Poko
 public class CheckpointResult internal constructor(
     /**
