@@ -260,13 +260,11 @@ platform :android do
     gradle(task: ":test-apps:testpurchasesuiandroidcompatibility:emergeUploadSnapshotBundleDebug")
   end
 
-  desc "Build SDK size app and upload it to Emerge and Sentry"
+  desc "Build SDK size app and upload it to Sentry"
   lane :sdk_size_tests do
     gradle(task: "publishToMavenLocal")
     Dir.chdir("../test-apps/sdksizetesting/app") do
-      # Keep Emerge enabled during the migration. This task produces the APK
-      # that Sentry uploads below, so both services analyze the same file.
-      gradle(task: "emergeUploadReleaseApk")
+      gradle(task: "assembleRelease")
     end
 
     release_apks = Dir.glob(File.join(sdk_size_analysis_apk_output_dir, '*.apk')).sort

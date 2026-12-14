@@ -71,7 +71,7 @@ Emerge snapshot tests
 [bundle exec] fastlane android sdk_size_tests
 ```
 
-Build SDK size app and upload it to Emerge and Sentry
+Build SDK size app and upload it to Sentry
 
 ### android bump
 

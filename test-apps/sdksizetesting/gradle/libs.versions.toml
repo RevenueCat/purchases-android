@@ -9,7 +9,6 @@ lifecycleRuntimeKtx = "2.10.0"
 activityCompose = "1.12.2"
 composeBom = "2024.09.00"
 purchases = "11.10.0-SNAPSHOT"
-emergeGradlePlugin = "4.4.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -32,4 +31,3 @@ revenuecat-ui = { group = "com.revenuecat.purchases", name = "purchases-ui", ver
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
-emerge = { id = "com.emergetools.android", version.ref = "emergeGradlePlugin" }
