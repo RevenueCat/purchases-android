@@ -549,51 +549,76 @@ internal class QueryProductDetailsUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If ExceptionInInitializerError is thrown when building QueryProductDetailsParams, returns StoreProblemError`() {
-        val productIDs = setOf("product_a")
-        var receivedError: PurchasesError? = null
-
-        // Mock QueryProductDetailsParams.Builder to throw ExceptionInInitializerError when setProductList is called
-        val mockBuilder = mockk<QueryProductDetailsParams.Builder>()
-        every { mockBuilder.setProductList(any()) } throws ExceptionInInitializerError(
-            RuntimeException("Simulated ExceptionInInitializerError"),
+        val receivedError = queryProductDetailsWithSetProductListThrowing(
+            ExceptionInInitializerError(RuntimeException("Simulated ExceptionInInitializerError")),
         )
-
-        mockkStatic(QueryProductDetailsParams::class)
-        every { QueryProductDetailsParams.newBuilder() } returns mockBuilder
-
-        val useCase = QueryProductDetailsUseCase(
-            QueryProductDetailsUseCaseParams(
-                mockDateProvider,
-                mockDiagnosticsTracker,
-                productIDs,
-                ProductType.SUBS,
-                appInBackground = false,
-            ),
-            { _ ->
-                fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { _, request ->
-                request(null)
-            },
-        )
-
-        useCase.run()
-
-        unmockkStatic(QueryProductDetailsParams::class)
 
         assertThat(receivedError).isNotNull
         assertThat(receivedError!!.code).isEqualTo(PurchasesErrorCode.StoreProblemError)
         assertThat(
-            receivedError!!.underlyingErrorMessage,
+            receivedError.underlyingErrorMessage,
         ).isEqualTo(
             "Error while building QueryProductDetailsParams in Billing client: Simulated ExceptionInInitializerError",
         )
+    }
+
+    @Test
+    fun `If NoClassDefFoundError is thrown when building QueryProductDetailsParams, returns StoreProblemError`() {
+        // A class whose static initializer failed throws ExceptionInInitializerError only on first use.
+        // Later uses in the same process throw NoClassDefFoundError caused by the original error.
+        val receivedError = queryProductDetailsWithSetProductListThrowing(
+            NoClassDefFoundError("Simulated NoClassDefFoundError").apply {
+                initCause(ExceptionInInitializerError(RuntimeException("Simulated root cause")))
+            },
+        )
+
+        assertThat(receivedError).isNotNull
+        assertThat(receivedError!!.code).isEqualTo(PurchasesErrorCode.StoreProblemError)
+        assertThat(
+            receivedError.underlyingErrorMessage,
+        ).isEqualTo(
+            "Error while building QueryProductDetailsParams in Billing client: Simulated root cause",
+        )
+    }
+
+    private fun queryProductDetailsWithSetProductListThrowing(error: Throwable): PurchasesError? {
+        var receivedError: PurchasesError? = null
+
+        val mockBuilder = mockk<QueryProductDetailsParams.Builder>()
+        every { mockBuilder.setProductList(any()) } throws error
+
+        mockkStatic(QueryProductDetailsParams::class)
+        try {
+            every { QueryProductDetailsParams.newBuilder() } returns mockBuilder
+
+            val useCase = QueryProductDetailsUseCase(
+                QueryProductDetailsUseCaseParams(
+                    mockDateProvider,
+                    mockDiagnosticsTracker,
+                    setOf("product_a"),
+                    ProductType.SUBS,
+                    appInBackground = false,
+                ),
+                { _ ->
+                    fail("shouldn't be success")
+                },
+                { error ->
+                    receivedError = error
+                },
+                withConnectedClient = {
+                    it.invoke(mockClient)
+                },
+                executeRequestOnUIThread = { _, request ->
+                    request(null)
+                },
+            )
+
+            useCase.run()
+        } finally {
+            unmockkStatic(QueryProductDetailsParams::class)
+        }
+
+        return receivedError
     }
 
     // region diagnostics
