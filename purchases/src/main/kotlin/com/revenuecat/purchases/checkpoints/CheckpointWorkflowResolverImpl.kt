@@ -176,13 +176,28 @@ internal class CheckpointWorkflowResolverImpl(
             customVariables = CustomVariableKeyValidator.validateAndFilter(customVariables),
             entryCheckpointIdentifier = null,
             logPrefix = "[Checkpoint '$identifier'] ",
-            additionalCondition = ::matchesTimingFrequencyPredicate,
+            additionalCondition = ::matchesCheckpointConditions,
         ) { rule ->
             audiences[rule.audienceId]
                 ?.let { audience -> Result.success(audience.rules) }
                 ?: Result.failure(AudienceUnavailableException(rule.audienceId))
         }
     }
+
+    private suspend fun matchesCheckpointConditions(
+        rule: CheckpointRule,
+        snapshot: RulesDimensionSnapshot,
+    ): Result<Boolean> = if (rule.hasUnsupportedSkipRequirement()) {
+        Result.success(false)
+    } else {
+        matchesTimingFrequencyPredicate(rule, snapshot)
+    }
+
+    private fun CheckpointRule.hasUnsupportedSkipRequirement(): Boolean =
+        (requiredFeatures as? JsonObject)?.any { (feature, fallback) ->
+            feature !in SUPPORTED_FEATURES &&
+                (fallback as? JsonObject)?.get("type") == JsonPrimitive("skip")
+        } == true
 
     // Raw failure messages can carry SQLite details or evaluated customer values, so only a fixed reason is logged.
     @Suppress("ReturnCount")
@@ -456,6 +471,7 @@ internal class CheckpointWorkflowResolverImpl(
         Exception("the audiences configuration could not be read")
 
     private companion object {
+        val SUPPORTED_FEATURES = setOf("frequency_cap_v1")
         const val SIMULATED_ERROR_CHECKPOINT_ID = "f0rc3_3rr0r"
         const val AD_IDENTIFIER_PARAM = "ad_identifier"
         const val MEDIATOR_PARAM = "mediator"

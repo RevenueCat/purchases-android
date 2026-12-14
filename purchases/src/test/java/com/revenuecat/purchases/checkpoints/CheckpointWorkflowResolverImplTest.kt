@@ -367,6 +367,40 @@ class CheckpointWorkflowResolverImplTest {
     }
 
     @Test
+    fun `unsupported skip selects the next matching rule`() = runTest {
+        val first = cappedRule("wf5678").copy(
+            requiredFeatures = Json.parseToJsonElement("""{"future_v1":{"type":"skip"}}"""),
+        )
+        configureRules(first, rule("wf1234"))
+
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
+    }
+
+    @Test
+    fun `supported requirements and absent requirements keep the first matching rule`() = runTest {
+        val first = cappedRule("wf5678")
+        eventCountSource = EventCountSource { _, _ -> 0 }
+        val supported = Json.parseToJsonElement("""{"frequency_cap_v1":{"type":"skip"}}""")
+
+        configureRules(first, rule("wf1234"))
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf5678")
+        configureRules(first.copy(requiredFeatures = supported), rule("wf1234"))
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf5678")
+    }
+
+    @Test
+    fun `nonmatching audience does not evaluate unsupported requirements or its predicate`() = runTest {
+        val first = cappedRule("wf5678").copy(
+            requiredFeatures = Json.parseToJsonElement("""{"future_v1":{"type":"skip"}}"""),
+        )
+        configureRules(first, rule("wf1234"))
+        configureAudiences(Audience("aud_wf5678", "false"), alwaysMatching("aud_wf1234"))
+        eventCountSource = EventCountSource { _, _ -> throw AssertionError("unexpected count read") }
+
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
+    }
+
+    @Test
     fun `a false audience short circuits its timing frequency predicate`() = runTest {
         configureRules(cappedRule("wf5678"), rule("wf1234"))
         configureAudiences(Audience("aud_wf5678", "false"), alwaysMatching("aud_wf1234"))
