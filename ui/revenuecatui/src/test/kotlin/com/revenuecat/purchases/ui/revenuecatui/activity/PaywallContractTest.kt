@@ -2,6 +2,7 @@ package com.revenuecat.purchases.ui.revenuecatui.activity
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Parcel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.ui.revenuecatui.PaywallListener
 import io.mockk.mockk
@@ -42,6 +43,25 @@ class PaywallContractTest {
         val result = contract.parseResult(Activity.RESULT_OK, intent)
 
         assertThat(result).isInstanceOf(PaywallResult.Error::class.java)
+    }
+
+    @Test
+    @Config(sdk = [24, 33, 34])
+    fun `parses result restored from a parcel read with a different class loader`() {
+        val parcel = Parcel.obtain()
+        val restored = try {
+            Intent().putExtra(PaywallActivity.RESULT_EXTRA, PaywallResult.Cancelled).writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            Intent.CREATOR.createFromParcel(parcel).apply {
+                setExtrasClassLoader(ClassLoader.getSystemClassLoader().parent)
+            }
+        } finally {
+            parcel.recycle()
+        }
+
+        val result = contract.parseResult(Activity.RESULT_OK, restored)
+
+        assertThat(result).isEqualTo(PaywallResult.Cancelled)
     }
 
     @Test
