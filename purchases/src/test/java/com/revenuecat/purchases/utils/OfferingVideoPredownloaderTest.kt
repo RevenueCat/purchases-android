@@ -3,7 +3,6 @@ package com.revenuecat.purchases.utils
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.ColorAlias
 import com.revenuecat.purchases.Offering
-import com.revenuecat.purchases.paywalls.PaywallAssetWarmer
 import com.revenuecat.purchases.paywalls.PaywallAssetWarming
 import com.revenuecat.purchases.paywalls.components.StackComponent
 import com.revenuecat.purchases.paywalls.components.VideoComponent
@@ -42,7 +41,7 @@ class OfferingVideoPredownloaderTest {
             context = mockk(relaxed = true),
             assetWarming = PaywallAssetWarming(
                 context = mockk(relaxed = true),
-                warmerProvider = { mockk<PaywallAssetWarmer>(relaxed = true) },
+                warmerProvider = { RecordingPaywallAssetWarmer() },
             ),
             fileRepository = fileRepository,
         )
