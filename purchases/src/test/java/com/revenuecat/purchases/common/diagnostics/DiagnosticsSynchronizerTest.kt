@@ -7,6 +7,7 @@ import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.common.Backend
 import com.revenuecat.purchases.common.Delay
 import com.revenuecat.purchases.common.Dispatcher
+import com.revenuecat.purchases.common.CurrentThreadExecutorService
 import com.revenuecat.purchases.common.SyncDispatcher
 import io.mockk.Runs
 import io.mockk.every
@@ -304,7 +305,7 @@ class DiagnosticsSynchronizerTest {
             diagnosticsFileHelper,
             diagnosticsTracker,
             backend,
-            object : Dispatcher(mockk()) {
+            object : Dispatcher(CurrentThreadExecutorService()) {
                 override fun enqueue(command: Runnable, delay: Delay) {
                     queue.addLast(command)
                 }

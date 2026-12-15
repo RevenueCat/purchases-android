@@ -31,8 +31,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.SynchronousQueue
-import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
@@ -324,24 +322,5 @@ class DispatcherTest {
 
         verify(exactly = 0) { mainHandler.post(any()) }
         assertThat(receivedError.get()?.code).isEqualTo(PurchasesErrorCode.NetworkError)
-    }
-
-    class CurrentThreadExecutorService(
-        private val callerRunsPolicy: CallerRunsPolicy = CallerRunsPolicy()
-    ): ThreadPoolExecutor(
-        0,
-        1,
-        0L,
-        TimeUnit.SECONDS,
-        SynchronousQueue(),
-        callerRunsPolicy
-    ) {
-
-        var executeCalled = false
-
-        override fun execute(command: Runnable?) {
-            executeCalled = true
-            callerRunsPolicy.rejectedExecution(command, this)
-        }
     }
 }

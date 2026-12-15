@@ -1,10 +1,9 @@
 package com.revenuecat.purchases.common
 
-import io.mockk.mockk
 import java.util.concurrent.Delayed
 import java.util.concurrent.RejectedExecutionException
 
-internal class SyncDispatcher : Dispatcher(mockk()) {
+internal class SyncDispatcher : Dispatcher(CurrentThreadExecutorService()) {
 
     private var closed = false
     var calledDelay: Delay? = null

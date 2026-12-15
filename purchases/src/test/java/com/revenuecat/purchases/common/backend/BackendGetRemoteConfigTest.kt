@@ -8,6 +8,7 @@ import com.revenuecat.purchases.common.Backend
 import com.revenuecat.purchases.common.BackendHelper
 import com.revenuecat.purchases.common.Delay
 import com.revenuecat.purchases.common.Dispatcher
+import com.revenuecat.purchases.common.CurrentThreadExecutorService
 import com.revenuecat.purchases.common.GetRemoteConfigErrorHandlingBehavior
 import com.revenuecat.purchases.common.HTTPClient
 import com.revenuecat.purchases.common.SyncDispatcher
@@ -128,7 +129,7 @@ class BackendGetRemoteConfigTest {
         // serializing on the shared backend dispatcher. Prove getRemoteConfig routes to the remote-config
         // dispatcher (delivers synchronously here) and never touches the main backend dispatcher.
         var mainDispatcherUsed = false
-        val mainDispatcher = object : Dispatcher(mockk()) {
+        val mainDispatcher = object : Dispatcher(CurrentThreadExecutorService()) {
             override fun enqueue(command: Runnable, delay: Delay) {
                 mainDispatcherUsed = true
             }

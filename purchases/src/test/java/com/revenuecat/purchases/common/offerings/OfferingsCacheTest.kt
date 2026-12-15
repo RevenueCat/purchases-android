@@ -9,6 +9,7 @@ import com.revenuecat.purchases.common.DateProvider
 import com.revenuecat.purchases.common.DefaultLocaleProvider
 import com.revenuecat.purchases.common.Delay
 import com.revenuecat.purchases.common.Dispatcher
+import com.revenuecat.purchases.common.CurrentThreadExecutorService
 import com.revenuecat.purchases.common.FakeLocaleProvider
 import com.revenuecat.purchases.common.HTTPResponseOriginalSource
 import com.revenuecat.purchases.common.LocaleProvider
@@ -719,7 +720,7 @@ class OfferingsCacheTest {
         localeProvider = localeProvider,
     )
 
-    private class CapturingDispatcher : Dispatcher(mockk()) {
+    private class CapturingDispatcher : Dispatcher(CurrentThreadExecutorService()) {
         private val commands = mutableListOf<Runnable>()
 
         override fun enqueue(command: Runnable, delay: Delay) {

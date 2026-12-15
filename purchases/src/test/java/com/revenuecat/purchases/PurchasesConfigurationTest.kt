@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.PurchasesAreCompletedBy.MY_APP
 import com.revenuecat.purchases.PurchasesAreCompletedBy.REVENUECAT
+import com.revenuecat.purchases.common.CurrentThreadExecutorService
 import com.revenuecat.purchases.common.isDeviceProtectedStorageCompat
 import com.revenuecat.purchases.galaxy.GalaxyBillingMode
 import io.mockk.every
@@ -104,7 +105,7 @@ class PurchasesConfigurationTest {
 
     @Test
     fun `PurchasesConfiguration sets service correctly`() {
-        val serviceMock: ExecutorService = mockk()
+        val serviceMock: ExecutorService = CurrentThreadExecutorService()
         val purchasesConfiguration = builder.service(serviceMock).build()
         assertThat(purchasesConfiguration.service).isEqualTo(serviceMock)
     }

@@ -16,6 +16,7 @@ import com.revenuecat.purchases.VerificationResult
 import com.revenuecat.purchases.common.AppConfig
 import com.revenuecat.purchases.common.Delay
 import com.revenuecat.purchases.common.Dispatcher
+import com.revenuecat.purchases.common.CurrentThreadExecutorService
 import com.revenuecat.purchases.common.PlatformInfo
 import com.revenuecat.purchases.common.SyncDispatcher
 import com.revenuecat.purchases.common.events.EventsManager
@@ -1257,7 +1258,7 @@ class DiagnosticsTrackerTest {
     @Test
     fun `an event queued before a disable is dropped when it runs after it, one tracked after is never queued`() {
         val queue = ArrayDeque<Runnable>()
-        dispatcher = object : Dispatcher(mockk()) {
+        dispatcher = object : Dispatcher(CurrentThreadExecutorService()) {
             override fun enqueue(command: Runnable, delay: Delay) {
                 queue.addLast(command)
             }
@@ -1326,7 +1327,7 @@ class DiagnosticsTrackerTest {
 
     private fun useQueueingDispatcher(): ArrayDeque<Runnable> {
         val queue = ArrayDeque<Runnable>()
-        dispatcher = object : Dispatcher(mockk()) {
+        dispatcher = object : Dispatcher(CurrentThreadExecutorService()) {
             override fun enqueue(command: Runnable, delay: Delay) {
                 queue.addLast(command)
             }

@@ -13,6 +13,7 @@ import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.common.Backend
 import com.revenuecat.purchases.common.Delay
 import com.revenuecat.purchases.common.Dispatcher
+import com.revenuecat.purchases.common.CurrentThreadExecutorService
 import com.revenuecat.purchases.common.GetOfferingsErrorHandlingBehavior
 import com.revenuecat.purchases.common.HTTPResponseOriginalSource
 import com.revenuecat.purchases.common.diagnostics.DiagnosticsTracker
@@ -577,7 +578,7 @@ class OfferingsManagerTest {
     @Test
     fun `getOfferings enqueues placement target warming rather than running it on the response thread`() {
         val commands = mutableListOf<Runnable>()
-        val holdingDispatcher = object : Dispatcher(mockk(), MockHandlerFactory.createMockHandler()) {
+        val holdingDispatcher = object : Dispatcher(CurrentThreadExecutorService(), MockHandlerFactory.createMockHandler()) {
             override fun enqueue(command: Runnable, delay: Delay) {
                 commands += command
             }

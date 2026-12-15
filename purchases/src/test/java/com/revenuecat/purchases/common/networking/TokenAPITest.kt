@@ -11,6 +11,7 @@ import com.revenuecat.purchases.common.AppConfig
 import com.revenuecat.purchases.common.BackendHelper
 import com.revenuecat.purchases.common.Delay
 import com.revenuecat.purchases.common.Dispatcher
+import com.revenuecat.purchases.common.CurrentThreadExecutorService
 import com.revenuecat.purchases.common.HTTPClient
 import com.revenuecat.purchases.common.createResult
 import com.revenuecat.purchases.identity.Identity
@@ -240,7 +241,7 @@ class TokenAPITest {
     private fun fail(error: PurchasesError? = null): Nothing = throw AssertionError("Unexpected callback: $error")
 
     /** Holds enqueued calls until [runAll], so tests can make concurrent calls before any completes. */
-    private class DeferredDispatcher : Dispatcher(mockk()) {
+    private class DeferredDispatcher : Dispatcher(CurrentThreadExecutorService()) {
         val pending = mutableListOf<Runnable>()
 
         override fun enqueue(command: Runnable, delay: Delay) {
