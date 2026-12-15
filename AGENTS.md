@@ -2,6 +2,10 @@
 
 This file provides guidance to AI coding agents when working with code in this repository.
 
+## Where to make changes
+
+RevenueCat employees should make SDK changes in [`RevenueCat/purchases`](https://github.com/RevenueCat/purchases). External contributors should open pull requests in [`RevenueCat/purchases-android`](https://github.com/RevenueCat/purchases-android).
+
 ## Common Development Commands
 
 ### Building and Testing
