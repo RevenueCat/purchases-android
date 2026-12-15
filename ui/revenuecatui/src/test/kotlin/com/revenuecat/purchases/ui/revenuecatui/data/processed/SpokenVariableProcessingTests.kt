@@ -14,6 +14,7 @@ import com.revenuecat.purchases.ui.revenuecatui.components.variableLocalizationK
 import com.revenuecat.purchases.ui.revenuecatui.data.processed.VariableProcessor.PackageContext
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.MockResourceProvider
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
+import com.revenuecat.purchases.ui.revenuecatui.helpers.stubDiscountedSubscriptionOption
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -168,15 +169,14 @@ class SpokenVariableProcessingTests {
 
     @Test
     fun `offer periods are spoken as full words`() {
-        val twoWeekTrial = mockk<SubscriptionOption> {
-            every { freePhase } returns mockk<PricingPhase> {
+        val twoWeekTrial = stubDiscountedSubscriptionOption(
+            mockk<PricingPhase> {
                 every { price } returns Price(amountMicros = 0, currencyCode = "USD", formatted = "$0.00")
                 every { billingPeriod } returns Period(value = 2, unit = Period.Unit.WEEK, iso8601 = "P2W")
                 every { billingCycleCount } returns 1
                 every { recurrenceMode } returns RecurrenceMode.FINITE_RECURRING
-            }
-            every { introPhase } returns null
-        }
+            },
+        )
         val template = "Free for {{ product.offer_period_abbreviated }}"
 
         assertThat(process(template, monthlyPackage, spoken = false, subscriptionOption = twoWeekTrial))

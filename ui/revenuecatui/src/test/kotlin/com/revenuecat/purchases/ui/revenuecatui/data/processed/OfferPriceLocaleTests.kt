@@ -13,6 +13,7 @@ import com.revenuecat.purchases.models.TestStoreProduct
 import com.revenuecat.purchases.ui.revenuecatui.components.variableLocalizationKeysForEnUs
 import com.revenuecat.purchases.ui.revenuecatui.data.processed.VariableProcessor.PackageContext
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.MockResourceProvider
+import com.revenuecat.purchases.ui.revenuecatui.helpers.stubDiscountedSubscriptionOption
 import io.mockk.every
 import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
@@ -104,10 +105,7 @@ class OfferPriceLocaleTests {
             every { recurrenceMode } returns RecurrenceMode.FINITE_RECURRING
         }
 
-        val freeOption = mockk<SubscriptionOption> {
-            every { freePhase } returns freePricingPhase
-            every { introPhase } returns null
-        }
+        val freeOption = stubDiscountedSubscriptionOption(freePricingPhase)
 
         val template = "{{ product.offer_price }}"
 
@@ -149,10 +147,7 @@ class OfferPriceLocaleTests {
             every { recurrenceMode } returns RecurrenceMode.FINITE_RECURRING
         }
 
-        val promoOption = mockk<SubscriptionOption> {
-            every { freePhase } returns freePricingPhase
-            every { introPhase } returns introPricingPhase
-        }
+        val promoOption = stubDiscountedSubscriptionOption(freePricingPhase, introPricingPhase)
 
         val template = "{{ product.secondary_offer_price }}"
 

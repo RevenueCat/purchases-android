@@ -5,7 +5,7 @@ import com.revenuecat.purchases.customercenter.CustomerCenterConfigData
 import com.revenuecat.purchases.customercenter.CustomerCenterConfigData.Localization.CommonLocalizedString
 import com.revenuecat.purchases.models.Period
 import com.revenuecat.purchases.models.PricingPhase
-import com.revenuecat.purchases.models.SubscriptionOption
+import com.revenuecat.purchases.ui.revenuecatui.helpers.stubSubscriptionOption
 import com.revenuecat.purchases.ui.revenuecatui.utils.previewPricingPhase
 import io.mockk.every
 import io.mockk.mockk
@@ -355,8 +355,11 @@ class SubscriptionOptionExtensionsTest(
 
     @Test
     fun `getLocalizedDescription returns correct description`() {
-        val subscriptionOption = mockk<SubscriptionOption>()
-        every { subscriptionOption.pricingPhases } returns testCase.pricingPhases
+        val subscriptionOption = stubSubscriptionOption(
+            id = "monthly",
+            productId = "product",
+            pricingPhases = testCase.pricingPhases,
+        )
 
         val result = subscriptionOption.getLocalizedDescription(
             testCase.localization,

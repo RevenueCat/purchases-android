@@ -85,9 +85,7 @@ class PromoOfferResolverTest {
 
     @Test
     fun `resolve ignores non-GoogleSubscriptionOption options`() {
-        val nonGoogleOption = mockk<SubscriptionOption> {
-            every { id } returns "some-id"
-        }
+        val nonGoogleOption = stubSubscriptionOption(id = "some-id", productId = "product")
         val googleOption = createGoogleSubscriptionOption("google-offer")
         val rcPackage = createPackageWithSubscriptionOptions(listOf(nonGoogleOption, googleOption))
         val offerConfig = PromoOfferConfig(offerId = "google-offer")
@@ -132,10 +130,7 @@ class PromoOfferResolverTest {
     }
 
     private fun createPackageWithoutSubscriptionOptions(): Package {
-        val product = mockk<StoreProduct> {
-            every { subscriptionOptions } returns null
-            every { defaultOption } returns null
-        }
+        val product = stubINAPPStoreProduct("product")
 
         return mockk<Package> {
             every { this@mockk.product } returns product

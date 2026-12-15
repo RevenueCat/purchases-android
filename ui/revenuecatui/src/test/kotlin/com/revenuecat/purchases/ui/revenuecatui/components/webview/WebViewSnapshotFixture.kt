@@ -10,12 +10,12 @@ import com.revenuecat.purchases.models.Price
 import com.revenuecat.purchases.models.PricingPhase
 import com.revenuecat.purchases.models.RecurrenceMode
 import com.revenuecat.purchases.models.StoreProduct
-import com.revenuecat.purchases.models.SubscriptionOption
 import com.revenuecat.purchases.paywalls.components.properties.Size
 import com.revenuecat.purchases.paywalls.components.properties.SizeConstraint
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
 import com.revenuecat.purchases.ui.revenuecatui.components.style.WebViewComponentStyle
 import com.revenuecat.purchases.ui.revenuecatui.data.WorkflowScreenContext
+import com.revenuecat.purchases.ui.revenuecatui.helpers.stubSubscriptionOption
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.serialization.json.JsonObject
@@ -62,11 +62,11 @@ internal fun prepaidPackage(): Package {
         billingCycleCount = null,
         price = price,
     )
-    val option = mockk<SubscriptionOption>()
-    // `fullPricePhase` derives from `pricingPhases` on the interface, but mockk stubs it as its own
-    // member, so stubbing the list alone leaves it unanswered.
-    every { option.pricingPhases } returns listOf(basePhase)
-    every { option.fullPricePhase } returns basePhase
+    val option = stubSubscriptionOption(
+        id = "prepaid",
+        productId = "prepaid_monthly",
+        pricingPhases = listOf(basePhase),
+    )
 
     val product = mockk<StoreProduct>()
     every { product.id } returns "prepaid_monthly"

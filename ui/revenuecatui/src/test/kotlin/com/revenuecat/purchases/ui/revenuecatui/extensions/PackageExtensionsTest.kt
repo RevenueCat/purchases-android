@@ -3,16 +3,15 @@ package com.revenuecat.purchases.ui.revenuecatui.extensions
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.Package
 import com.revenuecat.purchases.PresentedOfferingContext
-import com.revenuecat.purchases.models.InstallmentsInfo
 import com.revenuecat.purchases.models.Period
 import com.revenuecat.purchases.models.Price
 import com.revenuecat.purchases.models.PricingPhase
-import com.revenuecat.purchases.models.PurchasingData
 import com.revenuecat.purchases.models.RecurrenceMode
-import com.revenuecat.purchases.models.StoreProduct
 import com.revenuecat.purchases.models.SubscriptionOption
 import com.revenuecat.purchases.ui.revenuecatui.composables.OfferEligibility
 import com.revenuecat.purchases.ui.revenuecatui.helpers.ResolvedOffer
+import com.revenuecat.purchases.ui.revenuecatui.helpers.stubStoreProduct
+import com.revenuecat.purchases.ui.revenuecatui.helpers.stubSubscriptionOption
 import io.mockk.every
 import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
@@ -96,38 +95,21 @@ class PackageExtensionsTest {
     }
 
     private fun createSubscriptionOption(freeTrial: Boolean = false, introOffer: Boolean = false): SubscriptionOption {
-        return object : SubscriptionOption {
-            override val id: String = "option-id"
-            override val pricingPhases: List<PricingPhase> = getPricingPhases(freeTrial, introOffer)
-            override val tags: List<String> = emptyList()
-            override val presentedOfferingIdentifier: String? = "offering_id"
-            override val presentedOfferingContext: PresentedOfferingContext = PresentedOfferingContext("offering_id")
-            override val purchasingData: PurchasingData = mockk()
-            override val installmentsInfo: InstallmentsInfo? = null
-        }
+        return stubSubscriptionOption(
+            id = "option-id",
+            productId = "product",
+            pricingPhases = getPricingPhases(freeTrial, introOffer),
+            presentedOfferingContext = PresentedOfferingContext("offering_id"),
+            tags = emptyList(),
+        )
     }
 
     private fun createPackage(freeTrial: Boolean = false, introOffer: Boolean = false): Package {
         return mockk<Package>().apply {
-            every { product } returns mockk<StoreProduct>().apply {
-                every { defaultOption } returns object : SubscriptionOption {
-                    override val id: String
-                        get() = "id"
-
-                    override val pricingPhases: List<PricingPhase> = getPricingPhases(freeTrial, introOffer)
-
-                    override val tags: List<String>
-                        get() = listOf("tag_1")
-                    override val presentedOfferingIdentifier: String?
-                        get() = presentedOfferingContext.offeringIdentifier
-                    override val presentedOfferingContext: PresentedOfferingContext
-                        get() = PresentedOfferingContext("offering_id")
-                    override val purchasingData: PurchasingData
-                        get() = mockk()
-                    override val installmentsInfo: InstallmentsInfo?
-                        get() = null
-                }
-            }
+            every { product } returns stubStoreProduct(
+                productId = "product",
+                defaultOption = createSubscriptionOption(freeTrial, introOffer),
+            )
         }
     }
 }

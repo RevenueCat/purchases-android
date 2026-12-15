@@ -7,8 +7,7 @@ import com.revenuecat.purchases.interfaces.GetPackagesForPurchaseCallback
 import com.revenuecat.purchases.interfaces.ReceiveOfferingsCallback
 import com.revenuecat.purchases.utils.SyncDispatcher
 import com.revenuecat.purchases.models.GooglePurchasingData
-import com.revenuecat.purchases.models.Period
-import com.revenuecat.purchases.models.StoreProduct
+import com.revenuecat.purchases.utils.stubStoreProductWithGoogleSubscriptionPurchaseData
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -96,12 +95,11 @@ internal class PurchaseOfferingsReadinessTest : BasePurchasesTest() {
         }
     }
     private fun googlePackage(offeringId: String, packageId: String, productId: String): Package {
-        val data = GooglePurchasingData.Subscription(
-            productId, "monthly-option", mockk(), "offer-token",
-            billingPeriod = Period(1, Period.Unit.MONTH, "P1M"),
+        val product = stubStoreProductWithGoogleSubscriptionPurchaseData(
+            productId = productId,
+            optionId = "monthly-option",
+            token = "offer-token",
         )
-        val product = mockk<StoreProduct>()
-        every { product.purchasingData } returns data
         return Package(packageId, PackageType.CUSTOM, product, PresentedOfferingContext(offeringId))
     }
 }

@@ -13,13 +13,13 @@ import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.PurchasesException
 import com.revenuecat.purchases.common.offlineentitlements.ProductEntitlementMapping
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
-import com.revenuecat.purchases.models.StoreProduct
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
 import com.revenuecat.purchases.ui.revenuecatui.PaywallDismissReason
 import com.revenuecat.purchases.ui.revenuecatui.PaywallOptions
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.PaywallPresenter.Completion.Result
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
+import com.revenuecat.purchases.ui.revenuecatui.helpers.stubStoreProduct
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -40,10 +40,7 @@ import org.robolectric.annotation.Config
 class DefaultPaywallPresenterTest {
 
     // Named apart from Offering.monthly, which the offering mock's block would otherwise resolve to.
-    private val monthlyProduct = mockk<StoreProduct> {
-        every { id } returns "monthly"
-        every { purchasingData.productId } returns "monthly"
-    }
+    private val monthlyProduct = stubStoreProduct("monthly")
     private val offering = mockk<Offering> {
         every { availablePackages } returns listOf(mockk<Package> { every { product } returns monthlyProduct })
     }
@@ -281,10 +278,7 @@ class DefaultPaywallPresenterTest {
         mappingGrants("annual" to listOf("pro", "premium"))
         present()
         val paywallOptions = options()
-        val annual = mockk<StoreProduct> {
-            every { id } returns "annual"
-            every { purchasingData.productId } returns "annual"
-        }
+        val annual = stubStoreProduct("annual")
         displayedOffering = mockk {
             every { availablePackages } returns listOf(mockk<Package> { every { product } returns annual })
         }

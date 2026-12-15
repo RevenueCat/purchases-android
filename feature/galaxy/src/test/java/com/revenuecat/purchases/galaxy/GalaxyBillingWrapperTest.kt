@@ -37,6 +37,7 @@ import com.revenuecat.purchases.models.PurchasingData
 import com.revenuecat.purchases.models.StoreProduct
 import com.revenuecat.purchases.models.StoreReplacementMode
 import com.revenuecat.purchases.models.StoreTransaction
+import com.revenuecat.purchases.models.TestStoreProduct
 import com.revenuecat.purchases.strings.PurchaseStrings
 import com.samsung.android.sdk.iap.lib.constants.HelperDefine
 import com.samsung.android.sdk.iap.lib.vo.AcknowledgeVo
@@ -181,7 +182,16 @@ class GalaxyBillingWrapperTest : GalaxyStoreTest() {
         assertThat(idsSlot.captured).containsExactlyInAnyOrderElementsOf(productIds)
         assertThat(typeSlot.captured).isEqualTo(expectedType)
 
-        val expectedProducts = listOf(mockk<StoreProduct>())
+        val expectedProducts = listOf(
+            TestStoreProduct(
+                id = "prod_1",
+                name = "Monthly",
+                title = "Monthly",
+                description = "",
+                price = Price("$1.00", 1_000_000, "USD"),
+                period = Period.create("P1M"),
+            ),
+        )
         onReceiveSlot.captured(expectedProducts)
         verify(exactly = 1) { onReceive(expectedProducts) }
 

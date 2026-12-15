@@ -36,10 +36,8 @@ import com.revenuecat.purchases.customercenter.Resumable
 import com.revenuecat.purchases.models.GoogleStoreProduct
 import com.revenuecat.purchases.models.GoogleSubscriptionOption
 import com.revenuecat.purchases.models.Period
+import com.revenuecat.purchases.models.Price
 import com.revenuecat.purchases.models.PricingPhase
-import com.revenuecat.purchases.models.StoreProduct
-import com.revenuecat.purchases.models.SubscriptionOption
-import com.revenuecat.purchases.models.SubscriptionOptions
 import com.revenuecat.purchases.models.Transaction
 import com.revenuecat.purchases.ui.revenuecatui.customercenter.CustomerCenterPreviewAction
 import com.revenuecat.purchases.ui.revenuecatui.customercenter.CustomerCenterPreviewDiagnostic
@@ -53,6 +51,8 @@ import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
 import com.revenuecat.purchases.ui.revenuecatui.helpers.createGoogleStoreProduct
 import com.revenuecat.purchases.ui.revenuecatui.helpers.stubGoogleSubscriptionOption
 import com.revenuecat.purchases.ui.revenuecatui.helpers.stubPricingPhase
+import com.revenuecat.purchases.ui.revenuecatui.helpers.stubStoreProduct
+import com.revenuecat.purchases.ui.revenuecatui.helpers.stubSubscriptionOption
 import com.revenuecat.purchases.ui.revenuecatui.helpers.subtract
 import com.revenuecat.purchases.virtualcurrencies.VirtualCurrencies
 import io.mockk.Runs
@@ -174,14 +174,12 @@ class CustomerCenterViewModelTests {
 
         val model = setupViewModel()
 
-        // Mock the product
-        val product = mockk<StoreProduct>(relaxed = true)
-        every { product.id } returns "product_id"
-
-        // Mock empty SubscriptionOptions
-        val emptySubscriptionOptions = mockk<SubscriptionOptions>()
-        every { emptySubscriptionOptions.iterator() } returns emptyList<SubscriptionOption>().iterator()
-        every { product.subscriptionOptions } returns emptySubscriptionOptions
+        val product = stubStoreProduct(
+            productId = "product_id",
+            defaultOption = null,
+            subscriptionOptions = emptyList(),
+            price = Price("$1.00", 1_000_000, "USD"),
+        )
 
         val ineligibleOffer = createPromotionalOffer(
             eligible = false,
@@ -1269,8 +1267,7 @@ class CustomerCenterViewModelTests {
             isDarkMode = false
         )
 
-        // Create a mock subscription option
-        val subscriptionOption = mockk<SubscriptionOption>(relaxed = true)
+        val subscriptionOption = stubSubscriptionOption(id = "monthly", productId = "product_id")
         val activity = mockk<Activity>(relaxed = true)
 
         // Wait for initial load to complete
@@ -1304,7 +1301,7 @@ class CustomerCenterViewModelTests {
             listener = directListener
         )
 
-        val subscriptionOption = mockk<SubscriptionOption>(relaxed = true)
+        val subscriptionOption = stubSubscriptionOption(id = "monthly", productId = "product_id")
         val activity = mockk<Activity>(relaxed = true)
 
         model.state.first { it is CustomerCenterState.Success }
@@ -1335,7 +1332,7 @@ class CustomerCenterViewModelTests {
             listener = directListener
         )
 
-        val subscriptionOption = mockk<SubscriptionOption>(relaxed = true)
+        val subscriptionOption = stubSubscriptionOption(id = "monthly", productId = "product_id")
         val activity = mockk<Activity>(relaxed = true)
 
         model.state.first { it is CustomerCenterState.Success }
@@ -3286,11 +3283,10 @@ class CustomerCenterViewModelTests {
     }
 
     private fun createMockPurchaseInformation(productId: String): PurchaseInformation {
-        val mockProduct = mockk<StoreProduct>()
-        every { mockProduct.id } returns productId
+        val storeProduct = stubStoreProduct(productId)
 
         return mockk<PurchaseInformation>().apply {
-            every { product } returns mockProduct
+            every { product } returns storeProduct
         }
     }
 

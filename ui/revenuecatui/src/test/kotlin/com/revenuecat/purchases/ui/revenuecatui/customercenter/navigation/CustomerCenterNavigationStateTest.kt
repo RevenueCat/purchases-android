@@ -2,9 +2,9 @@ package com.revenuecat.purchases.ui.revenuecatui.customercenter.navigation
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.customercenter.CustomerCenterConfigData
-import com.revenuecat.purchases.models.SubscriptionOption
 import com.revenuecat.purchases.ui.revenuecatui.customercenter.data.FeedbackSurveyData
 import com.revenuecat.purchases.ui.revenuecatui.customercenter.data.PromotionalOfferData
+import com.revenuecat.purchases.ui.revenuecatui.helpers.stubSubscriptionOption
 import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
@@ -392,7 +392,7 @@ class CustomerCenterNavigationStateTest {
     private fun createMockPromotionalOffer(): PromotionalOfferData {
         return PromotionalOfferData(
             configuredPromotionalOffer = mockk(),
-            subscriptionOption = mockk<SubscriptionOption>(),
+            subscriptionOption = stubSubscriptionOption(id = "monthly", productId = "product"),
             originalPath = mockk(),
             localizedPricingPhasesDescription = "Test Description"
         )

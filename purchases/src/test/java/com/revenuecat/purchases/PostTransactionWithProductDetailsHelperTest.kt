@@ -11,6 +11,7 @@ import com.revenuecat.purchases.models.SubscriptionOption
 import com.revenuecat.purchases.models.SubscriptionOptions
 import com.revenuecat.purchases.utils.stubGooglePurchase
 import com.revenuecat.purchases.utils.stubStoreProduct
+import com.revenuecat.purchases.utils.stubSubscriptionOption
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -330,10 +331,9 @@ class PostTransactionWithProductDetailsHelperTest {
         every { googleStoreProduct.productId } returns productID
         every { googleStoreProduct.basePlanId } returns basePlanID
 
-        val mockSubscriptionOption: SubscriptionOption = mockk()
-        every { mockSubscriptionOption.id } returns basePlanID
+        val subscriptionOption = stubSubscriptionOption(id = basePlanID, productId = productID)
         val subOptions = SubscriptionOptions(
-            subscriptionOptions = listOf(mockSubscriptionOption)
+            subscriptionOptions = listOf(subscriptionOption)
         )
         every { googleStoreProduct.subscriptionOptions } returns subOptions
 

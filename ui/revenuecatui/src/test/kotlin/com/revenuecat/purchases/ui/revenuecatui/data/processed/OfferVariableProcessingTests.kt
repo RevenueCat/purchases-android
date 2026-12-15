@@ -14,6 +14,7 @@ import com.revenuecat.purchases.ui.revenuecatui.components.variableLocalizationK
 import com.revenuecat.purchases.ui.revenuecatui.data.processed.VariableProcessor.PackageContext
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.MockResourceProvider
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
+import com.revenuecat.purchases.ui.revenuecatui.helpers.stubDiscountedSubscriptionOption
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -80,10 +81,7 @@ class OfferVariableProcessingTests {
             presentedOfferingContext = PresentedOfferingContext(offeringIdentifier = OFFERING_ID),
         )
 
-        private val optionWithNoDiscountPhases = mockk<SubscriptionOption> {
-            every { freePhase } returns null
-            every { introPhase } returns null
-        }
+        private val optionWithNoDiscountPhases = requireNotNull(productWithNoIntroOffer.defaultOption)
     }
 
     @Test
@@ -108,10 +106,7 @@ class OfferVariableProcessingTests {
             every { recurrenceMode } returns RecurrenceMode.FINITE_RECURRING
         }
 
-        val promoOption = mockk<SubscriptionOption> {
-            every { freePhase } returns null
-            every { introPhase } returns promoPricingPhase
-        }
+        val promoOption = stubDiscountedSubscriptionOption(promoPricingPhase)
 
         val template = "{{ product.offer_price }}"
 
@@ -133,10 +128,7 @@ class OfferVariableProcessingTests {
             every { recurrenceMode } returns RecurrenceMode.FINITE_RECURRING
         }
 
-        val promoOption = mockk<SubscriptionOption> {
-            every { freePhase } returns null
-            every { introPhase } returns promoPricingPhase
-        }
+        val promoOption = stubDiscountedSubscriptionOption(promoPricingPhase)
 
         val template = "{{ product.offer_period }}"
 
@@ -158,10 +150,7 @@ class OfferVariableProcessingTests {
             every { recurrenceMode } returns RecurrenceMode.FINITE_RECURRING
         }
 
-        val promoOption = mockk<SubscriptionOption> {
-            every { freePhase } returns null
-            every { introPhase } returns promoPricingPhase
-        }
+        val promoOption = stubDiscountedSubscriptionOption(promoPricingPhase)
 
         val template = "{{ product.offer_period_with_unit }}"
 
@@ -310,10 +299,7 @@ class OfferVariableProcessingTests {
             every { recurrenceMode } returns RecurrenceMode.FINITE_RECURRING
         }
 
-        val promoOption = mockk<SubscriptionOption> {
-            every { freePhase } returns freePricingPhase
-            every { introPhase } returns introPricingPhase
-        }
+        val promoOption = stubDiscountedSubscriptionOption(freePricingPhase, introPricingPhase)
 
         val template = "{{ product.secondary_offer_price }}"
 
@@ -415,10 +401,7 @@ class OfferVariableProcessingTests {
             every { recurrenceMode } returns RecurrenceMode.FINITE_RECURRING
         }
 
-        val optionWithWeeklyDiscount = mockk<SubscriptionOption> {
-            every { freePhase } returns null
-            every { introPhase } returns weeklyDiscountPhase
-        }
+        val optionWithWeeklyDiscount = stubDiscountedSubscriptionOption(weeklyDiscountPhase)
 
         val result = processTemplate(
             template = "{{ product.offer_price_per_month }}",
@@ -441,10 +424,7 @@ class OfferVariableProcessingTests {
             every { recurrenceMode } returns RecurrenceMode.FINITE_RECURRING
         }
 
-        val optionWithWeeklyDiscount = mockk<SubscriptionOption> {
-            every { freePhase } returns null
-            every { introPhase } returns weeklyDiscountPhase
-        }
+        val optionWithWeeklyDiscount = stubDiscountedSubscriptionOption(weeklyDiscountPhase)
 
         val result = processTemplate(
             template = "{{ product.offer_price_per_year }}",
@@ -478,10 +458,7 @@ class OfferVariableProcessingTests {
             every { pricePerDay(any()) } returns pricePerDayResult
         }
 
-        val optionWithWeeklyDiscount = mockk<SubscriptionOption> {
-            every { freePhase } returns null
-            every { introPhase } returns weeklyDiscountPhase
-        }
+        val optionWithWeeklyDiscount = stubDiscountedSubscriptionOption(weeklyDiscountPhase)
 
         val result = processTemplate(
             template = "{{ product.offer_price_per_day }}",
@@ -537,9 +514,8 @@ class OfferVariableProcessingTests {
 
     /// Distinct value per unit, so a swapped unit in the shared per-period path is visible.
     /// A free trial cannot catch this: the word is returned whichever price was computed.
-    private val paidYearlyOption = mockk<SubscriptionOption> {
-        every { freePhase } returns null
-        every { introPhase } returns mockk<PricingPhase> {
+    private val paidYearlyOption = stubDiscountedSubscriptionOption(
+        mockk<PricingPhase> {
             every { price } returns Price(
                 amountMicros = 12_000_000, currencyCode = "USD", formatted = "$12.00",
             )
@@ -558,8 +534,8 @@ class OfferVariableProcessingTests {
             every { pricePerYear(any()) } returns Price(
                 amountMicros = 4_000_000, currencyCode = "USD", formatted = "$4.00",
             )
-        }
-    }
+        },
+    )
 
     @Test
     fun `each offer_price_per_unit reads its own per period price`() {
@@ -589,8 +565,8 @@ class OfferVariableProcessingTests {
 
     // region offer_price_with_zero
 
-    private val freeTrialOption = mockk<SubscriptionOption> {
-        every { freePhase } returns mockk<PricingPhase> {
+    private val freeTrialOption = stubDiscountedSubscriptionOption(
+        mockk<PricingPhase> {
             every { price } returns Price(amountMicros = 0, currencyCode = "USD", formatted = "$0.00")
             every { billingPeriod } returns Period(value = 1, unit = Period.Unit.MONTH, iso8601 = "P1M")
             every { billingCycleCount } returns 1
@@ -604,9 +580,8 @@ class OfferVariableProcessingTests {
             every { pricePerMonth(any()) } returns Price(
                 amountMicros = 0, currencyCode = "USD", formatted = "$0.00",
             )
-        }
-        every { introPhase } returns null
-    }
+        },
+    )
 
     @Test
     fun `offer_price_with_zero renders the amount for a free trial`() {

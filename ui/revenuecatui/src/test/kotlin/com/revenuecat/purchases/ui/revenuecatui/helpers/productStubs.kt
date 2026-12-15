@@ -264,6 +264,13 @@ fun stubSubscriptionOption(
         get() = installmentsInfo
 }
 
+internal fun stubDiscountedSubscriptionOption(vararg discountPhases: PricingPhase): SubscriptionOption =
+    stubSubscriptionOption(
+        id = "offer",
+        productId = "product",
+        pricingPhases = discountPhases.toList() + stubPricingPhase(),
+    )
+
 @SuppressWarnings("LongParameterList")
 @JvmSynthetic
 internal fun stubGoogleSubscriptionOption(

@@ -2,9 +2,10 @@ package com.revenuecat.purchases.simulatedstore
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.PresentedOfferingContext
+import com.revenuecat.purchases.models.Price
 import com.revenuecat.purchases.models.StoreProduct
-import io.mockk.every
-import io.mockk.mockk
+import com.revenuecat.purchases.models.TestStoreProduct
+import com.revenuecat.purchases.utils.stubINAPPStoreProduct
 import org.assertj.core.api.Assertions.assertThat
 import org.json.JSONObject
 import org.junit.Before
@@ -23,12 +24,15 @@ class SimulatedStoreOfferingParserTest {
     @Before
     fun setup() {
         parser = SimulatedStoreOfferingParser()
-        mockProduct1 = mockk(relaxed = true) {
-            every { copyWithPresentedOfferingContext(any()) } returns this@mockk
-        }
-        mockProduct2 = mockk(relaxed = true) {
-            every { copyWithPresentedOfferingContext(any()) } returns this@mockk
-        }
+        mockProduct1 = TestStoreProduct(
+            id = "test_product_id",
+            name = "Product 1",
+            title = "Product 1",
+            description = "",
+            price = Price("$1.00", 1_000_000, "USD"),
+            presentedOfferingContext = PresentedOfferingContext("test_offering"),
+        )
+        mockProduct2 = stubINAPPStoreProduct("test_product_id")
     }
 
     @Test
