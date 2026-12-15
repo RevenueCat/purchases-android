@@ -143,8 +143,8 @@ class BannerAdFlowTest {
     fun `calling loadAndTrackBannerAd twice does not double-wrap listeners`() {
         // Use vars to simulate what the AdView stores — the mock getter returns
         // whatever was last set, just like a real AdView property.
-        var storedAdListener: AdListener = mockk(relaxed = true)
-        var storedPaidListener: OnPaidEventListener = mockk(relaxed = true)
+        var storedAdListener: AdListener = RecordingAdListener()
+        var storedPaidListener: OnPaidEventListener = RecordingPaidEventListener()
 
         val adView = mockk<AdView>(relaxed = true)
         val adRequest = mockk<AdRequest>()

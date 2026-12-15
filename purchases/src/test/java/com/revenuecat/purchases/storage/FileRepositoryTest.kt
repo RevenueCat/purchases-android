@@ -1,6 +1,7 @@
 package com.revenuecat.purchases.storage
 
 import com.revenuecat.purchases.LogHandler
+import com.revenuecat.purchases.NoOpLogHandler
 import com.revenuecat.purchases.models.Checksum
 import com.revenuecat.purchases.utils.CoroutineTest
 import com.revenuecat.purchases.utils.TestUrlConnection
@@ -64,7 +65,7 @@ class FileRepositoryTest : CoroutineTest() {
         val defaultFileRepository = DefaultFileRepository(
             store = KeyedDeferredValueStore(),
             fileCacheManager = mockCache,
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -87,7 +88,7 @@ class FileRepositoryTest : CoroutineTest() {
             store = KeyedDeferredValueStore(),
             fileCacheManager = mockCache,
             ioScope = this,
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -112,7 +113,7 @@ class FileRepositoryTest : CoroutineTest() {
         val defaultFileRepository = DefaultFileRepository(
             store = KeyedDeferredValueStore(),
             fileCacheManager = mockCache,
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -131,7 +132,7 @@ class FileRepositoryTest : CoroutineTest() {
         val defaultFileRepository = DefaultFileRepository(
             store = KeyedDeferredValueStore(),
             fileCacheManager = mockCache,
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -154,7 +155,7 @@ class FileRepositoryTest : CoroutineTest() {
         val defaultFileRepository = DefaultFileRepository(
             store = KeyedDeferredValueStore(),
             fileCacheManager = mockCache,
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -176,7 +177,7 @@ class FileRepositoryTest : CoroutineTest() {
         val defaultFileRepository = DefaultFileRepository(
             store = KeyedDeferredValueStore(),
             fileCacheManager = mockCache,
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -202,7 +203,7 @@ class FileRepositoryTest : CoroutineTest() {
         val defaultFileRepository = DefaultFileRepository(
             store = KeyedDeferredValueStore(),
             fileCacheManager = mockCache,
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -229,7 +230,7 @@ class FileRepositoryTest : CoroutineTest() {
         val defaultFileRepository = DefaultFileRepository(
             store = KeyedDeferredValueStore(),
             fileCacheManager = mockCache,
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -264,7 +265,7 @@ class FileRepositoryTest : CoroutineTest() {
         val defaultFileRepository = DefaultFileRepository(
             store = KeyedDeferredValueStore(),
             fileCacheManager = mockCache,
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -291,7 +292,7 @@ class FileRepositoryTest : CoroutineTest() {
             store = store,
             fileCacheManager = mockCache,
             ioScope = this,
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -340,7 +341,7 @@ class FileRepositoryTest : CoroutineTest() {
             store = KeyedDeferredValueStore(),
             fileCacheManager = fakeCache,
             ioScope = CoroutineScope(Dispatchers.IO.limitedParallelism(CONCURRENCY_LIMIT)),
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -387,7 +388,7 @@ class FileRepositoryTest : CoroutineTest() {
         val defaultFileRepository = DefaultFileRepository(
             store = KeyedDeferredValueStore(),
             fileCacheManager = mockCache,
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -422,7 +423,7 @@ class FileRepositoryTest : CoroutineTest() {
         val defaultFileRepository = DefaultFileRepository(
             store = KeyedDeferredValueStore(),
             fileCacheManager = mockCache,
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -456,7 +457,7 @@ class FileRepositoryTest : CoroutineTest() {
         val defaultFileRepository = DefaultFileRepository(
             store = KeyedDeferredValueStore(),
             fileCacheManager = mockCache,
-            logHandler = mockk<LogHandler>(relaxed = true),
+            logHandler = NoOpLogHandler,
             urlConnectionFactory = factory,
         )
 
@@ -487,7 +488,7 @@ class FileRepositoryTest : CoroutineTest() {
     private fun cdnRepository(
         factory: TestUrlConnectionFactory,
         cache: LocalFileCache,
-        logHandler: LogHandler = mockk(relaxed = true),
+        logHandler: LogHandler = NoOpLogHandler,
         candidates: List<URL> = listOf(primaryUrl, backupUrl),
     ) = DefaultFileRepository(
         store = KeyedDeferredValueStore(),
