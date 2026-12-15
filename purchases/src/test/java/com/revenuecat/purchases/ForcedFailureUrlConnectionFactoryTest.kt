@@ -1,6 +1,7 @@
 package com.revenuecat.purchases
 
 import com.revenuecat.purchases.common.networking.Endpoint
+import com.revenuecat.purchases.utils.TestUrlConnection
 import com.revenuecat.purchases.utils.UrlConnection
 import com.revenuecat.purchases.utils.UrlConnectionFactory
 import io.mockk.every
@@ -27,7 +28,7 @@ class ForcedFailureUrlConnectionFactoryTest {
 
     @Before
     fun setUp() {
-        delegateConnection = mockk(relaxed = true)
+        delegateConnection = TestUrlConnection(responseCode = 200, inputStream = ByteArray(0).inputStream())
         delegate = mockk<UrlConnectionFactory>().apply {
             every { createConnection(any(), any(), any(), any()) } returns delegateConnection
         }

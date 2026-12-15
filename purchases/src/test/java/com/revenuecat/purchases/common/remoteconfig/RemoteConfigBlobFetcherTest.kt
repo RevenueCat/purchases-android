@@ -6,6 +6,7 @@ import com.revenuecat.purchases.common.AppConfig
 import com.revenuecat.purchases.common.DateProvider
 import com.revenuecat.purchases.common.networking.HTTPTimeoutManager
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigSourceHandle.Purpose
+import com.revenuecat.purchases.utils.TestUrlConnection
 import com.revenuecat.purchases.utils.UrlConnection
 import com.revenuecat.purchases.utils.UrlConnectionFactory
 import io.mockk.every
@@ -758,10 +759,7 @@ class RemoteConfigBlobFetcherTest {
     }
 
     private fun connection(code: Int, body: ByteArray = ByteArray(0)): UrlConnection {
-        val connection = mockk<UrlConnection>(relaxed = true)
-        every { connection.responseCode } returns code
-        every { connection.inputStream } returns ByteArrayInputStream(body)
-        return connection
+        return TestUrlConnection(code, ByteArrayInputStream(body))
     }
 
     /** A connection whose status line says 200 but whose body never arrives. */
