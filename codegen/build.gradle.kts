@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     `java-gradle-plugin`
@@ -9,7 +11,16 @@ if (!project.properties["ANDROID_VARIANT_TO_PUBLISH"].toString().contains("custo
 
 kotlin {
     explicitApi()
-    jvmToolchain(17)
+    jvmToolchain(21)
+    // Keep the published plugin usable by consumers running Gradle on Java 17.
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+        freeCompilerArgs.add("-Xjdk-release=17")
+    }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(17)
 }
 
 dependencies {

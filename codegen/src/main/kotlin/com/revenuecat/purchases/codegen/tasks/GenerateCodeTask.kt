@@ -17,9 +17,9 @@ import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 
-// Note: @CacheableTask is intentionally omitted. The cache JSON includes a timestamp that
-// changes on every fresh fetch, so the Gradle build cache would never produce a hit.
+@DisableCachingByDefault(because = "The schema input includes a timestamp that changes with every fetch.")
 public abstract class GenerateCodeTask : DefaultTask() {
 
     @get:Input
