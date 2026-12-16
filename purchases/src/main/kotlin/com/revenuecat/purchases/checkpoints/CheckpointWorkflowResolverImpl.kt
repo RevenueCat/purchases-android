@@ -169,64 +169,54 @@ internal class CheckpointWorkflowResolverImpl(
         customVariables: Map<String, RulesDimensionValue>,
         evaluationTimeMillis: Long,
     ): Result<CheckpointRule?> {
-        val rules = checkpoint.rules.filter { it.schedule?.includes(evaluationTimeMillis) != false }
-        if (rules.isEmpty()) return Result.success(null)
+        val eligibleRules = mutableListOf<CheckpointRule>()
+        var ifUnmatched: Result<CheckpointRule?> = Result.success(null)
+        for (rule in checkpoint.rules) {
+            val resolved = checkpoint.resolveRequirements(rule)
+            if (resolved.isFailure) {
+                // Earlier candidates can still win, so return this stop only if none of them matches.
+                ifUnmatched = resolved
+                break
+            }
+            val candidate = resolved.getOrNull()
+            if (candidate != null && candidate.schedule?.includes(evaluationTimeMillis) != false) {
+                eligibleRules += candidate
+            }
+        }
+        if (eligibleRules.isEmpty()) return ifUnmatched
+
         val audiences = audiencesConfigProvider.getAudiences()
             ?: return Result.failure(AudiencesUnavailableException())
         suspend fun audienceFor(rule: CheckpointRule): Result<String> =
             audiences[rule.audienceId]?.let { Result.success(it.rules) }
                 ?: Result.failure(AudienceUnavailableException(rule.audienceId))
-        val logPrefix = "[Checkpoint '$identifier'] "
-        suspend fun evaluateFallback(
-            key: String,
-            snapshot: RulesDimensionSnapshot,
-        ): Result<CheckpointRule?> {
-            val target = checkpoint.fallbackTarget(key)
-                ?: return Result.failure(IllegalStateException("fallback target is invalid or unavailable"))
-            val decision = target.requirementDecision()
-            return when {
-                decision == RequirementDecision.Invalid || decision is RequirementDecision.Rule ->
-                    Result.failure(IllegalStateException("fallback target requirements are invalid"))
-                target.schedule?.includes(evaluationTimeMillis) == false -> Result.success(null)
-                else -> localRulesEvaluator.match(
-                    rules = listOf(target),
-                    snapshot = snapshot,
-                    logPrefix = logPrefix,
-                    additionalCondition = { candidate, dimensions ->
-                        evaluateConditions(
-                            candidate,
-                            dimensions,
-                            decision,
-                        )
-                    },
-                    predicateFor = ::audienceFor,
-                )
-            }
-        }
-        return localRulesEvaluator.match(
-            rules = rules,
+        val match = localRulesEvaluator.match(
+            rules = eligibleRules,
             customVariables = CustomVariableKeyValidator.validateAndFilter(customVariables),
             entryCheckpointIdentifier = null,
-            logPrefix = logPrefix,
+            logPrefix = "[Checkpoint '$identifier'] ",
             additionalCondition = { rule, snapshot ->
-                when (val decision = rule.requirementDecision()) {
-                    is RequirementDecision.Rule -> evaluateFallback(decision.id, snapshot)
-                    else -> evaluateConditions(rule, snapshot, decision)
-                }
+                matchesTimingFrequencyPredicate(rule, snapshot).map { matches -> rule.takeIf { matches } }
             },
             predicateFor = ::audienceFor,
-        )
+        ).getOrElse { return Result.failure(it) }
+        return if (match == null) ifUnmatched else Result.success(match)
     }
 
-    private suspend fun evaluateConditions(
-        rule: CheckpointRule,
-        snapshot: RulesDimensionSnapshot,
-        decision: RequirementDecision,
-    ): Result<CheckpointRule?> = when (decision) {
-        RequirementDecision.Continue -> matchesTimingFrequencyPredicate(rule, snapshot)
-            .map { matches -> rule.takeIf { matches } }
-        RequirementDecision.Skip -> Result.success(null)
-        else -> predicateFailure("required features cannot be satisfied")
+    private fun CheckpointResponse.resolveRequirements(rule: CheckpointRule): Result<CheckpointRule?> {
+        var candidate = rule
+        var decision = rule.requirementDecision()
+        if (decision is RequirementDecision.Rule) {
+            candidate = fallbackTarget(decision.id)
+                ?: return predicateFailure("fallback target is invalid or unavailable")
+            decision = candidate.requirementDecision()
+        }
+        return when (decision) {
+            RequirementDecision.Continue -> Result.success(candidate)
+            RequirementDecision.Skip -> Result.success(null)
+            RequirementDecision.Stop, RequirementDecision.Invalid, is RequirementDecision.Rule ->
+                predicateFailure("required features cannot be satisfied")
+        }
     }
 
     private fun CheckpointResponse.fallbackTarget(key: String): CheckpointRule? {

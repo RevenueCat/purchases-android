@@ -26,6 +26,7 @@ import com.revenuecat.purchases.common.audiences.Audience
 import com.revenuecat.purchases.common.audiences.AudiencesConfigProvider
 import com.revenuecat.purchases.common.checkpoints.CheckpointResponse
 import com.revenuecat.purchases.common.checkpoints.CheckpointRule
+import com.revenuecat.purchases.common.checkpoints.CheckpointRuleSchedule
 import com.revenuecat.purchases.common.checkpoints.CheckpointRulesResolution
 import com.revenuecat.purchases.common.checkpoints.CheckpointsConfigProvider
 import com.revenuecat.purchases.common.events.BackendEvent
@@ -374,13 +375,44 @@ class CheckpointWorkflowResolverImplTest {
     }
 
     @Test
-    fun `unsupported skip selects the next matching rule`() = runTest {
-        val first = cappedRule("wf5678").copy(
+    fun `skip bypasses schedule, missing audience and history before the next rule`() = runTest {
+        val schedule = mockk<CheckpointRuleSchedule>()
+        val skipped = cappedRule("wf5678").copy(
+            schedule = schedule,
             requiredFeatures = Json.parseToJsonElement("""{"future_v1":{"type":"skip"}}"""),
         )
-        configureRules(first, rule("wf1234"))
+        configureRules(skipped, rule("wf1234"))
+        configureAudiences(alwaysMatching("aud_wf1234"))
+        eventCountSource = EventCountSource { _, _ -> throw AssertionError("unexpected count read") }
 
         assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
+        verify(exactly = 0) { schedule.includes(any()) }
+    }
+
+    @Test
+    fun `skip with no remaining rule returns no match without reading audiences`() = runTest {
+        val skipped = rule("wf5678").copy(requiredFeatures = Json.parseToJsonElement("""{"future":{"type":"skip"}}"""))
+        configureRules(skipped)
+        coEvery { mockAudiencesConfigProvider.getAudiences() } throws AssertionError("unexpected audience read")
+
+        assertThat(noActionReason(resolve())).isEqualTo(CheckpointResolution.NoAction.Reason.NO_MATCH)
+    }
+
+    @Test
+    fun `only the eligible rule reads a shared audience with mixed conditions`() = runTest {
+        val shared = mockk<Audience>()
+        every { shared.rules } returns """{"or":[{"and":[true,false]},true]}"""
+        coEvery { mockAudiencesConfigProvider.getAudiences() } returns mapOf("shared" to shared)
+        configureRules(
+            rule("wf5678").copy(
+                audienceId = "shared",
+                requiredFeatures = Json.parseToJsonElement("""{"future":{"type":"skip"}}"""),
+            ),
+            rule("wf1234").copy(audienceId = "shared"),
+        )
+
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
+        verify(exactly = 1) { shared.rules }
     }
 
     @Test
@@ -432,7 +464,8 @@ class CheckpointWorkflowResolverImplTest {
     }
 
     @Test
-    fun `map entry wins over matching normal lookup key`() = runTest {
+    fun `map entry wins over matching normal lookup key without reading the source audience`() = runTest {
+        configureAudiences(alwaysMatching("aud_wf1234"))
         val response = Json.decodeFromString<CheckpointResponse>(
             """{"rules":[{"id":"source","audience_id":"aud_wf5678","workflow_id":"wf5678",
                 "required_features":{"future":{"type":"rule","rule_id":"target"}}},
@@ -487,10 +520,11 @@ class CheckpointWorkflowResolverImplTest {
     }
 
     @Test
-    fun `invalid fallback-only metadata stops even when target audience is false`() = runTest {
+    fun `fallback stop and invalid requirements bypass the target audience`() = runTest {
         configureAudiences(alwaysMatching("aud_wf5678"), alwaysMatching("aud_wf1234"), Audience("no-match", "false"))
         val requirements = listOf(
             "null",
+            """{"future":{"type":"stop"}}""",
             """{"future":{"type":"rule","rule_id":"middle"}}""",
             """{"a":{"type":"rule","rule_id":"middle"},"b":{"type":"rule","rule_id":"other"}}""",
         )
@@ -502,6 +536,7 @@ class CheckpointWorkflowResolverImplTest {
             assertThat(noActionReason(resolve())).describedAs(requirement)
                 .isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
         }
+        coVerify(exactly = 0) { mockAudiencesConfigProvider.getAudiences() }
     }
 
     @Test
@@ -553,7 +588,7 @@ class CheckpointWorkflowResolverImplTest {
         val targets = listOf(
             """{"id":"source","audience_id":"no-match","workflow_id":"wf1234"}""",
             """{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234","schedule":{"end":"1970-01-01T00:00:01Z"}}""",
-            """{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234","required_features":{"future":{"type":"skip"}}}""",
+            """{"id":"source","audience_id":"missing","workflow_id":"wf1234","required_features":{"future":{"type":"skip"}}}""",
             """{"id":"source","audience_id":"aud_wf1234","workflow_id":"wf1234","timing_frequency_predicate":{"==":[1,2]}}""",
         )
         targets.forEach { target ->
@@ -571,7 +606,19 @@ class CheckpointWorkflowResolverImplTest {
     }
 
     @Test
-    fun `nonmatching alternative audience bypasses stop requirement`() = runTest {
+    fun `an unsupported fallback audience operator fails only when no later rule matches`() = runTest {
+        val fallbackAudience = Audience("fallback", """{"future_operator":[]}""")
+        configureFallbackTarget("""{"id":"target","audience_id":"fallback","workflow_id":"wf5678"}""")
+
+        configureAudiences(fallbackAudience, alwaysMatching("aud_wf1234"))
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("middle")
+
+        configureAudiences(fallbackAudience, Audience("aud_wf1234", "false"))
+        assertThat(noActionReason(resolve())).isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+    }
+
+    @Test
+    fun `nonmatching fallback audience shares the dimension snapshot with the next rule`() = runTest {
         var collections = 0
         val provider = object : RulesDimensionProvider {
             override val name = "counting"
@@ -586,15 +633,31 @@ class CheckpointWorkflowResolverImplTest {
             alwaysMatching("aud_wf1234"),
             Audience("no-match", """{"==":[{"var":"app_version"},"2"]}"""),
         )
-        configureStopFallback("no-match")
+        configureFallbackTarget("""{"id":"target","audience_id":"no-match","workflow_id":"wf5678"}""")
         assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("middle")
         assertThat(collections).isEqualTo(1)
     }
 
     @Test
-    fun `alternative stop requirement stops before the next rule`() = runTest {
-        configureStopFallback("aud_wf1234")
+    fun `fallback stop precedes its schedule and audience`() = runTest {
+        configureFallbackTarget(
+            """{"id":"target","audience_id":"missing","workflow_id":"wf1234",
+                "schedule":{"end":"1970-01-01T00:00:01Z"},"required_features":{"future":{"type":"stop"}}}""",
+        )
+
         assertThat(noActionReason(resolve())).isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
+        coVerify(exactly = 0) { mockAudiencesConfigProvider.getAudiences() }
+    }
+
+    @Test
+    fun `redirect uses only the target schedule, audience and predicate`() = runTest {
+        val payload = """{"rules":[{"id":"source","audience_id":"missing","workflow_id":"wf5678",
+            "schedule":{"end":"1970-01-01T00:00:01Z"},"timing_frequency_predicate":false,
+            "required_features":{"future":{"type":"rule","rule_id":"lookup"}}}],
+            "fallback_rules":{"lookup":{"id":"target","audience_id":"aud_wf1234","workflow_id":"wf1234"}}}"""
+        configureResolution(CheckpointRulesResolution.Found(Json.decodeFromString<CheckpointResponse>(payload), 0))
+
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("target")
     }
 
     private fun configureFallbackTarget(target: String) {
@@ -604,13 +667,6 @@ class CheckpointWorkflowResolverImplTest {
             {"id":"middle","audience_id":"aud_wf1234","workflow_id":"wf1234"}
         ],"fallback_rules":{"lookup":$target}}"""
         configureResolution(CheckpointRulesResolution.Found(Json.decodeFromString<CheckpointResponse>(payload), 0))
-    }
-
-    private fun configureStopFallback(audience: String) {
-        configureFallbackTarget(
-            """{"id":"source","audience_id":"$audience","workflow_id":"wf1234",
-                "required_features":{"future":{"type":"stop"}}}""",
-        )
     }
 
     @Test
@@ -654,7 +710,8 @@ class CheckpointWorkflowResolverImplTest {
     }
 
     @Test
-    fun `unsupported stop and malformed requirements stop before the next workflow`() = runTest {
+    fun `stop and malformed requirements bypass schedule and audience`() = runTest {
+        val schedule = mockk<CheckpointRuleSchedule>()
         val requirements = listOf(
             """{"future_v1":{"type":"stop"}}""",
             "null",
@@ -667,25 +724,25 @@ class CheckpointWorkflowResolverImplTest {
         )
         requirements.forEach { requirement ->
             configureRules(
-                rule("wf5678").copy(requiredFeatures = Json.parseToJsonElement(requirement)),
+                rule("wf5678").copy(schedule = schedule, requiredFeatures = Json.parseToJsonElement(requirement)),
                 rule("wf1234"),
             )
             assertThat(noActionReason(resolve())).describedAs(requirement)
                 .isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
         }
+        verify(exactly = 0) { schedule.includes(any()) }
         coVerify(exactly = 0) { mockWorkflowManager.getWorkflowBody(any()) }
+        coVerify(exactly = 0) { mockAudiencesConfigProvider.getAudiences() }
     }
 
     @Test
-    fun `nonmatching audience bypasses stop and malformed requirements`() = runTest {
+    fun `stop only applies if no earlier rule matches`() = runTest {
+        val stop = rule("missing").copy(requiredFeatures = Json.parseToJsonElement("""{"future":{"type":"stop"}}"""))
+        configureRules(rule("wf5678"), stop, rule("wf1234"))
+        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf5678")
+
         configureAudiences(Audience("aud_wf5678", "false"), alwaysMatching("aud_wf1234"))
-        listOf("""{"future_v1":{"type":"stop"}}""", "null").forEach { requirement ->
-            configureRules(
-                rule("wf5678").copy(requiredFeatures = Json.parseToJsonElement(requirement)),
-                rule("wf1234"),
-            )
-            assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
-        }
+        assertThat(noActionReason(resolve())).isEqualTo(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE)
     }
 
     @Test
@@ -707,18 +764,6 @@ class CheckpointWorkflowResolverImplTest {
         eventCountSource = EventCountSource { _, _ -> 0 }
         assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf5678")
         eventCountSource = EventCountSource { _, _ -> 1 }
-        assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
-    }
-
-    @Test
-    fun `nonmatching audience does not evaluate unsupported requirements or its predicate`() = runTest {
-        val first = cappedRule("wf5678").copy(
-            requiredFeatures = Json.parseToJsonElement("""{"future_v1":{"type":"skip"}}"""),
-        )
-        configureRules(first, rule("wf1234"))
-        configureAudiences(Audience("aud_wf5678", "false"), alwaysMatching("aud_wf1234"))
-        eventCountSource = EventCountSource { _, _ -> throw AssertionError("unexpected count read") }
-
         assertThat(matchedWorkflow(resolve()).checkpointRuleId).isEqualTo("rule_wf1234")
     }
 
