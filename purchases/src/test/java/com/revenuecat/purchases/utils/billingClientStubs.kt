@@ -42,7 +42,7 @@ fun mockProductDetails(
     every { getTitle() } returns title
     every { getOneTimePurchaseOfferDetails() } returns oneTimePurchaseOfferDetails
     every { getSubscriptionOfferDetails() } returns subscriptionOfferDetails
-    every { zza() } returns "mock-package-name" // This seems to return the packageName property from the response json
+    every { getPackageName() } returns "mock-package-name"
 }
 
 fun mockSubscriptionOfferDetails(

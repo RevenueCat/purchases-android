@@ -1631,8 +1631,8 @@ class BillingWrapperTest {
             val capturedProductDetailsParams = productDetailsParamsSlot.captured
 
             assertThat(1).isEqualTo(capturedProductDetailsParams.size)
-            assertThat(productId).isEqualTo(capturedProductDetailsParams[0].zza().productId)
-            assertThat(subsGoogleProductType).isEqualTo(capturedProductDetailsParams[0].zza().productType)
+            assertThat(productId).isEqualTo(capturedProductDetailsParams[0].productDetails.productId)
+            assertThat(subsGoogleProductType).isEqualTo(capturedProductDetailsParams[0].productDetails.productType)
 
             assertThat(upgradeInfo.oldPurchase.purchaseToken).isEqualTo(oldPurchaseTokenSlot.captured)
             assertThat((upgradeInfo.replacementMode as StoreReplacementMode?)?.toPlayBillingClientMode())
@@ -1706,8 +1706,8 @@ class BillingWrapperTest {
             val capturedProductDetailsParams = productDetailsParamsSlot.captured
 
             assertThat(1).isEqualTo(capturedProductDetailsParams.size)
-            assertThat(productId).isEqualTo(capturedProductDetailsParams[0].zza().productId)
-            assertThat(subsGoogleProductType).isEqualTo(capturedProductDetailsParams[0].zza().productType)
+            assertThat(productId).isEqualTo(capturedProductDetailsParams[0].productDetails.productId)
+            assertThat(subsGoogleProductType).isEqualTo(capturedProductDetailsParams[0].productDetails.productType)
 
             assertThat(oldPurchase.purchaseToken).isEqualTo(oldPurchaseTokenSlot.captured)
             assertThat(GoogleReplacementMode.DEFERRED.playBillingClientMode).isEqualTo(replacementModeSlot.captured)
@@ -1788,8 +1788,8 @@ class BillingWrapperTest {
             val capturedProductDetailsParams = productDetailsParamsSlot.captured
 
             assertThat(1).isEqualTo(capturedProductDetailsParams.size)
-            assertThat(productId).isEqualTo(capturedProductDetailsParams[0].zza().productId)
-            assertThat(subsGoogleProductType).isEqualTo(capturedProductDetailsParams[0].zza().productType)
+            assertThat(productId).isEqualTo(capturedProductDetailsParams[0].productDetails.productId)
+            assertThat(subsGoogleProductType).isEqualTo(capturedProductDetailsParams[0].productDetails.productType)
 
             assertThat(replaceProductInfo.oldPurchase.purchaseToken).isEqualTo(oldPurchaseTokenSlot.captured)
 
@@ -3480,10 +3480,10 @@ class BillingWrapperTest {
             val capturedProductDetailsParams = productDetailsParamsSlot.captured
 
             assertThat(capturedProductDetailsParams.size).isEqualTo(2)
-            assertThat(capturedProductDetailsParams[0].zza().productId).isEqualTo(productId)
-            assertThat(capturedProductDetailsParams[0].zza().productType).isEqualTo(subsGoogleProductType)
-            assertThat(capturedProductDetailsParams[1].zza().productId).isEqualTo(productId2)
-            assertThat(capturedProductDetailsParams[1].zza().productType).isEqualTo(subsGoogleProductType)
+            assertThat(capturedProductDetailsParams[0].productDetails.productId).isEqualTo(productId)
+            assertThat(capturedProductDetailsParams[0].productDetails.productType).isEqualTo(subsGoogleProductType)
+            assertThat(capturedProductDetailsParams[1].productDetails.productId).isEqualTo(productId2)
+            assertThat(capturedProductDetailsParams[1].productDetails.productType).isEqualTo(subsGoogleProductType)
             assertThat(upgradeInfo.oldPurchase.purchaseToken).isEqualTo(oldPurchaseTokenSlot.captured)
             assertThat((upgradeInfo.replacementMode as StoreReplacementMode?)?.toPlayBillingClientMode())
                 .isEqualTo(replacementModeSlot.captured)
