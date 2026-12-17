@@ -1175,6 +1175,24 @@ DESC
     end
   end
 
+  desc "Regenerate the Dependency Guard baselines and push them to the current branch"
+  lane :update_dependency_guard_baselines do
+    branch_name = ENV["CIRCLE_BRANCH"] || UI.user_error!("CIRCLE_BRANCH is not set")
+
+    gradle(task: "dependencyGuardBaseline")
+
+    Dir.chdir("..") do
+      sh("git", "add", "--", ":(glob)**/dependencies/*.txt")
+
+      if sh("git", "diff", "--cached", "--name-only").strip.empty?
+        UI.message("Dependency Guard baselines are up to date.")
+      else
+        sh("git", "commit", "-m", "Update Dependency Guard baselines")
+        sh("git", "push", "origin", "HEAD:#{branch_name}")
+      end
+    end
+  end
+
   desc "Generate baseline profiles using Gradle Managed Devices and create a PR with the updated profiles"
   lane :generate_baseline_profiles do
     branch_name = "actions/baseline-profiles"
