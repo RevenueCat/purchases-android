@@ -55,6 +55,12 @@ RevenueCat employees should make SDK changes in [`RevenueCat/purchases`](https:/
 
 # Generate API signatures (using Metalava)
 ./scripts/api-dump.sh
+
+# Check the dependencies shipped with the published modules (using Dependency Guard)
+./gradlew dependencyGuard
+
+# Accept intended dependency changes (rewrites the `dependencies/*.txt` baselines)
+./gradlew dependencyGuardBaseline
 ```
 
 ### UI Screenshot Testing (Paparazzi)

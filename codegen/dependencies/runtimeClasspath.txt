@@ -1,0 +1,6 @@
+com.squareup:kotlinpoet-jvm:1.18.1
+com.squareup:kotlinpoet:1.18.1
+org.jetbrains.kotlin:kotlin-reflect:2.0.0
+org.jetbrains.kotlin:kotlin-stdlib:2.2.21
+org.jetbrains:annotations:13.0
+org.json:json:20240303

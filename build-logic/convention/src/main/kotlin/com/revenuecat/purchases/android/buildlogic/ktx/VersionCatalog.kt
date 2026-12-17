@@ -31,6 +31,7 @@ internal class PluginAccessor(private val catalog: VersionCatalog) {
     val mavenPublish: Provider<PluginDependency> get() = catalog.findPlugin("mavenPublish").get()
     val baselineprofile: Provider<PluginDependency> get() = catalog.findPlugin("baselineprofile").get()
     val metalava: Provider<PluginDependency> get() = catalog.findPlugin("metalava").get()
+    val dependencyGuard: Provider<PluginDependency> get() = catalog.findPlugin("dependencyGuard").get()
 }
 
 internal class PluginGroup(private val catalog: VersionCatalog, private val prefix: String) {

@@ -30,6 +30,7 @@ constraintlayout = "1.1.0"
 coroutines = "1.9.0"
 datastorePreference = "1.0.0"
 dependencyGraph = "0.9"
+dependencyGuard = "0.5.0"
 detekt = "1.23.8"
 detektRulesCompose = "0.4.10"
 dokka = "2.2.0"
@@ -82,6 +83,7 @@ unityAds = "4.16.6"
 
 [libraries]
 android-gradlePlugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
+dependencyGuard-gradlePlugin = { module = "com.dropbox.dependency-guard:dependency-guard", version.ref = "dependencyGuard" }
 kotlin-gradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-annotation-experimental = { module = "androidx.annotation:annotation-experimental", version.ref = "annotationExperimental" }
@@ -207,6 +209,7 @@ android-library = { id = "com.android.library", version.ref = "agp" }
 androidx-navigation-safeargs = { id = "androidx.navigation.safeargs.kotlin", version.ref = "androidxNavigation" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 dependencyGraph = { id = "com.savvasdalkitsis.module-dependency-graph", version.ref = "dependencyGraph" }
+dependencyGuard = { id = "com.dropbox.dependency-guard", version.ref = "dependencyGuard" }
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 dokka = { id ="org.jetbrains.dokka", version.ref = "dokka"}
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
@@ -221,6 +224,7 @@ android-test = { id = "com.android.test", version.ref = "agp" }
 baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineprofile" }
 revenuecat-android-application = { id = "revenuecat-android-application" }
 revenuecat-api-tester-application = { id = "revenuecat-api-tester-application" }
+revenuecat-dependency-guard = { id = "revenuecat-dependency-guard" }
 revenuecat-public-library = { id = "revenuecat-public-library" }
 
 [bundles]

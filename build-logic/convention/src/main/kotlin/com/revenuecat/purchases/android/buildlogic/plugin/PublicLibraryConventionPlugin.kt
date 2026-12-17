@@ -3,6 +3,7 @@ package com.revenuecat.purchases.android.buildlogic.plugin
 import com.revenuecat.purchases.android.buildlogic.convention.configureAndroidLibrary
 import com.revenuecat.purchases.android.buildlogic.convention.configureApisFlavors
 import com.revenuecat.purchases.android.buildlogic.convention.configureConditionalPublishing
+import com.revenuecat.purchases.android.buildlogic.convention.configureDependencyGuard
 import com.revenuecat.purchases.android.buildlogic.convention.configureDokka
 import com.revenuecat.purchases.android.buildlogic.convention.configureMetalava
 import com.revenuecat.purchases.android.buildlogic.convention.configurePublishedCapabilities
@@ -29,6 +30,7 @@ class PublicLibraryConventionPlugin : Plugin<Project> {
         configurePublishedCapabilities()
         configureConditionalPublishing()
         configureMetalava()
+        configureDependencyGuard()
         configureDokka()
 
         // Workaround for https://issuetracker.google.com/issues/328687152:

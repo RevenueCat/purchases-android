@@ -99,6 +99,15 @@ if grown_baselines.any?
   end
 end
 
+dependency_baselines = sdk_files(git.modified_files + git.added_files + git.deleted_files).uniq
+  .map { |file| file.delete_prefix(sdk_folder_prefix) }
+  .select { |file| file.match?(%r{(^|/)dependencies/[^/]+\.txt$}) }
+
+if dependency_baselines.any?
+  message("This PR changes the dependencies shipped with the SDK. Review the diff of: " \
+          "#{dependency_baselines.map { |file| "`#{file}`" }.join(', ')}.")
+end
+
 fail_on_generated_edits([
   "purchases/src/main/kotlin/generated/",
   "api-tester/src/main/java/com/revenuecat/apitester/kotlin/PurchasesErrorCodeAPI.kt",

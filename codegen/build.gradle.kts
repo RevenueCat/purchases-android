@@ -1,8 +1,10 @@
+import com.revenuecat.purchases.android.buildlogic.convention.guardShippedConfiguration
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
     `java-gradle-plugin`
+    alias(libs.plugins.revenuecat.dependency.guard)
 }
 
 if (!project.properties["ANDROID_VARIANT_TO_PUBLISH"].toString().contains("customEntitlementComputation")) {
@@ -32,6 +34,10 @@ dependencies {
 
     testImplementation(libs.kotlin.test)
     testImplementation(libs.okhttp.mockwebserver)
+}
+
+dependencyGuard {
+    guardShippedConfiguration("runtimeClasspath")
 }
 
 gradlePlugin {

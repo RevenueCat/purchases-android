@@ -21,6 +21,7 @@ tasks.withType<KotlinCompile>().configureEach {
 dependencies {
     compileOnly(libs.android.gradlePlugin)
     compileOnly(libs.kotlin.gradlePlugin)
+    compileOnly(libs.dependencyGuard.gradlePlugin)
 }
 
 gradlePlugin {
@@ -29,6 +30,11 @@ gradlePlugin {
             id = "revenuecat-public-library"
             implementationClass =
                 "com.revenuecat.purchases.android.buildlogic.plugin.PublicLibraryConventionPlugin"
+        }
+        register("DependencyGuard") {
+            id = "revenuecat-dependency-guard"
+            implementationClass =
+                "com.revenuecat.purchases.android.buildlogic.plugin.DependencyGuardConventionPlugin"
         }
         register("AndroidApplication") {
             id = "revenuecat-android-application"

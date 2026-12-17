@@ -1,3 +1,4 @@
+import com.revenuecat.purchases.android.buildlogic.convention.guardShippedConfiguration
 import org.jetbrains.dokka.gradle.engine.parameters.DokkaSourceSetSpec
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 import java.io.FileInputStream
@@ -127,6 +128,10 @@ androidComponents {
             }
         }
     }
+}
+
+dependencyGuard {
+    guardShippedConfiguration("customEntitlementComputationReleaseRuntimeClasspath")
 }
 
 val variantName = project.gradle.startParameter.taskNames.joinToString(" ")
