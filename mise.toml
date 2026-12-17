@@ -6,4 +6,4 @@ compile = false
 
 [tools]
 java = "liberica-21.0.13.1+5"
-ruby = "3.3.14"
+ruby = "3.4.13"
