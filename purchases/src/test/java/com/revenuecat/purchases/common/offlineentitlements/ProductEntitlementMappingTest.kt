@@ -70,7 +70,7 @@ class ProductEntitlementMappingTest {
         assertThat(productEntitlementMapping.mappings["com.revenuecat.foo_2"]).isEqualTo(
             ProductEntitlementMapping.Mapping("com.revenuecat.foo_2", null, listOf("pro_3"))
         )
-        val expectedEntitlementMapping = createProductEntitlementMapping(originalSource = null)
+        val expectedEntitlementMapping = createProductEntitlementMapping()
         assertThat(productEntitlementMapping).isEqualTo(expectedEntitlementMapping)
     }
 

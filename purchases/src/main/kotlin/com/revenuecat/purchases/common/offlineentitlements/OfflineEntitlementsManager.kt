@@ -6,7 +6,6 @@ import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.Store
 import com.revenuecat.purchases.common.AppConfig
-import com.revenuecat.purchases.common.Backend
 import com.revenuecat.purchases.common.caching.DeviceCache
 import com.revenuecat.purchases.common.debugLog
 import com.revenuecat.purchases.common.diagnostics.DiagnosticsTracker
@@ -23,9 +22,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 @OptIn(InternalRevenueCatAPI::class)
-@Suppress("LongParameterList", "UnusedPrivateProperty")
+@Suppress("LongParameterList")
 internal class OfflineEntitlementsManager(
-    private val backend: Backend,
     private val offlineCustomerInfoCalculator: OfflineCustomerInfoCalculator,
     private val deviceCache: DeviceCache,
     private val appConfig: AppConfig,

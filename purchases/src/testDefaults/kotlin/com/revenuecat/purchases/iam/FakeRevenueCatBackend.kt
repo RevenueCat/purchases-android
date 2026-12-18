@@ -155,7 +155,6 @@ internal class FakeRevenueCatBackend : Dispatcher() {
             path == "/v1/customer/virtual_currencies/spend" -> tokenOwner?.let { spend(it, request) } ?: unauthorized()
             path == "/v1/receipts" -> postReceipt(tokenOwner ?: request.body?.optString("app_user_id"), request.body)
             path.endsWith("/offerings") -> json(OFFERINGS)
-            path == "/v1/product_entitlement_mapping" -> json("""{"product_entitlement_mapping":{}}""")
             path.endsWith("/attributes") -> json("{}")
             else -> notFound()
         }

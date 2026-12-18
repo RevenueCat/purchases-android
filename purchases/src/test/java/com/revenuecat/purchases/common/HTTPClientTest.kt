@@ -1942,42 +1942,6 @@ internal class HTTPClientTest: BaseHTTPClientTest() {
     }
 
     @Test
-    fun `performRequest returns successful response of fallback request if main server returns 500`() {
-        // This test requires an endpoint that supports fallback host URLs
-        val endpoint = Endpoint.GetProductEntitlementMapping
-        assert(endpoint.supportsFallbackBaseURLs)
-
-        val fallbackServer = MockWebServer()
-        val fallbackBaseURL = fallbackServer.url("/v1").toUrl()
-
-        val serverDownResponseCode = RCHTTPStatusCodes.ERROR
-
-        enqueue(
-            endpoint.getPath(),
-            expectedResult = HTTPResult.createResult(responseCode = serverDownResponseCode)
-        )
-
-        enqueue(
-            endpoint.getPath(useFallback = true),
-            expectedResult = HTTPResult.createResult(223, "{'response': 'OK'}"),
-            server = fallbackServer,
-            isFallbackURL = true,
-        )
-
-        val result = client.performRequest(
-            baseURL,
-            endpoint,
-            body = null,
-            postFieldsToSign = null,
-            mapOf("" to ""),
-            fallbackBaseURLs = listOf(fallbackBaseURL),
-        )
-
-        assertThat(result.responseCode).`as`("responsecode is 223").isEqualTo(223)
-        assertThat(result.body.getString("response")).`as`("response is OK").isEqualTo("OK")
-    }
-
-    @Test
     fun `if performRequest uses a fallback host URL, then the correct track diagnostics calls happen`() {
         val diagnosticsTracker = mockk<DiagnosticsTracker>()
         every { diagnosticsTracker.trackHttpRequestPerformed(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } just Runs
@@ -2347,57 +2311,6 @@ internal class HTTPClientTest: BaseHTTPClientTest() {
     }
 
     @Test
-    fun `HTTPClient records OTHER_RESULT when request fails without timeout`() {
-        val endpoint = Endpoint.GetProductEntitlementMapping
-
-        val appConfig = createAppConfig()
-        val timeoutManager = spyk(HTTPTimeoutManager(appConfig))
-        val host = baseURL.host
-
-        // Create app config with main backend URL
-        client = createClient(appConfig = appConfig, timeoutManager = timeoutManager)
-
-        // Record a timeout first
-        timeoutManager.recordRequestResult(host, HTTPTimeoutManager.RequestResult.MAIN_SOURCE_TIMED_OUT)
-        assertThat(
-            timeoutManager.getTimeoutForRequest(
-                host = host, isFallback = false, fallbackAvailable = true, isProxied = false,
-            )
-        ).isEqualTo(HTTPTimeoutManager.REDUCED_TIMEOUT_MS / HTTPTimeoutManager.TEST_DIVIDER)
-
-        // Setup error response (non-timeout error)
-        enqueue(
-            endpoint.getPath(),
-            expectedResult = HTTPResult.createResult(RCHTTPStatusCodes.NOT_FOUND, """{"error": "not found"}""")
-        )
-
-        verify(exactly = 0) {
-            timeoutManager.recordRequestResult(host, HTTPTimeoutManager.RequestResult.OTHER_RESULT)
-        }
-
-        // Perform request - should record OTHER_RESULT for non-successful response
-        val result = client.performRequest(
-            baseURL,
-            endpoint,
-            body = null,
-            postFieldsToSign = null,
-            mapOf("" to ""),
-            fallbackBaseURLs = emptyList(),
-        )
-
-        // Verify HTTPClient recorded OTHER_RESULT and did NOT reset the timeout
-        assertThat(result.responseCode).isEqualTo(RCHTTPStatusCodes.NOT_FOUND)
-        assertThat(
-            timeoutManager.getTimeoutForRequest(
-                host = host, isFallback = false, fallbackAvailable = true, isProxied = false,
-            )
-        ).isEqualTo(HTTPTimeoutManager.REDUCED_TIMEOUT_MS / HTTPTimeoutManager.TEST_DIVIDER)
-        verify(exactly = 1) {
-            timeoutManager.recordRequestResult(host, HTTPTimeoutManager.RequestResult.OTHER_RESULT)
-        }
-    }
-
-    @Test
     fun `a connection that goes silent after connecting fails within the configured timeout instead of hanging`() {
         val endpoint = Endpoint.GetOfferings("test_user_id")
 
@@ -2525,9 +2438,6 @@ internal class ParameterizedNonJsonResponseBodyTest(
                 arrayOf(Endpoint.GetOfferings("test_user"), 500),
                 arrayOf(Endpoint.GetOfferings("test_user"), 503),
                 arrayOf(Endpoint.GetOfferings("test_user"), 504),
-                arrayOf(Endpoint.GetProductEntitlementMapping, 500),
-                arrayOf(Endpoint.GetProductEntitlementMapping, 503),
-                arrayOf(Endpoint.GetProductEntitlementMapping, 504),
             )
         }
     }
@@ -2618,7 +2528,6 @@ internal class ParameterizedConnectionFailureFallbackTest(
         fun parameters(): Collection<Array<Any>> {
             return listOf(
                 arrayOf(Endpoint.GetOfferings("test_user")),
-                arrayOf(Endpoint.GetProductEntitlementMapping),
             )
         }
     }

@@ -16,7 +16,6 @@ class EndpointTest {
         Endpoint.LogIn,
         Endpoint.PostReceipt,
         Endpoint.GetOfferings("test-user-id"),
-        Endpoint.GetProductEntitlementMapping,
         Endpoint.GetAmazonReceipt("test-user-id", "test-receipt-id"),
         Endpoint.PostAttributes("test-user-id"),
         Endpoint.PostDiagnostics,
@@ -86,13 +85,6 @@ class EndpointTest {
     fun `GetAmazonReceipt has correct path`() {
         val endpoint = Endpoint.GetAmazonReceipt("test user-id", "test-receipt-id")
         val expectedPath = "/v1/receipts/amazon/test%20user-id/test-receipt-id"
-        assertThat(endpoint.getPath()).isEqualTo(expectedPath)
-    }
-
-    @Test
-    fun `GetProductEntitlementMapping has correct path`() {
-        val endpoint = Endpoint.GetProductEntitlementMapping
-        val expectedPath = "/v1/product_entitlement_mapping"
         assertThat(endpoint.getPath()).isEqualTo(expectedPath)
     }
 
@@ -250,7 +242,6 @@ class EndpointTest {
             Endpoint.LogIn,
             Endpoint.PostReceipt,
             Endpoint.GetOfferings("test-user-id"),
-            Endpoint.GetProductEntitlementMapping,
             Endpoint.PostRedeemWebPurchase,
             Endpoint.GetVirtualCurrencies(userId = "test-user-id"),
             Endpoint.SpendVirtualCurrencies,
@@ -319,7 +310,6 @@ class EndpointTest {
     fun `needsNonceToPerformSigning is false for expected values`() {
         val expectedEndpoints = listOf(
             Endpoint.GetOfferings("test-user-id"),
-            Endpoint.GetProductEntitlementMapping,
             Endpoint.GetAmazonReceipt("test-user-id", "test-receipt-id"),
             Endpoint.PostAttributes("test-user-id"),
             Endpoint.PostDiagnostics,
@@ -348,7 +338,6 @@ class EndpointTest {
             Endpoint.AliasUsers("test-user-id"),
             Endpoint.PostAttributes("test-user-id"),
             Endpoint.GetAmazonReceipt("test-user-id", "test-receipt-id"),
-            Endpoint.GetProductEntitlementMapping,
             Endpoint.GetCustomerCenterConfig("test-user-id"),
             Endpoint.GetRemoteConfig("app"),
             Endpoint.PostCreateSupportTicket,
@@ -442,13 +431,6 @@ class EndpointTest {
         assertErrorLog("LogIn has no IAM-path equivalent; falling back to the API-key path.") {
             assertThat(Endpoint.LogIn.getPath(useIAMPath = true)).isEqualTo("/v1/subscribers/identify")
         }
-    }
-
-    @Test
-    fun `GetProductEntitlementMapping has an unchanged IAM path`() {
-        val endpoint = Endpoint.GetProductEntitlementMapping
-        assertThat(endpoint.getPath()).isEqualTo("/v1/product_entitlement_mapping")
-        assertThat(endpoint.getPath(useIAMPath = true)).isEqualTo("/v1/product_entitlement_mapping")
     }
 
     @Test

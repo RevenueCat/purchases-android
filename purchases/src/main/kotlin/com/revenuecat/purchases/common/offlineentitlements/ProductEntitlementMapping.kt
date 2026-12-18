@@ -1,9 +1,6 @@
 package com.revenuecat.purchases.common.offlineentitlements
 
 import com.revenuecat.purchases.InternalRevenueCatAPI
-import com.revenuecat.purchases.common.HTTPResponseOriginalSource
-import com.revenuecat.purchases.common.networking.HTTPResult
-import com.revenuecat.purchases.common.originalDataSource
 import com.revenuecat.purchases.utils.optNullableString
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,7 +9,6 @@ import org.json.JSONObject
 @InternalRevenueCatAPI
 public data class ProductEntitlementMapping(
     val mappings: Map<String, Mapping>,
-    val originalSource: HTTPResponseOriginalSource? = null,
     val loadedFromCache: Boolean = false,
 ) {
     public companion object {
@@ -39,10 +35,6 @@ public data class ProductEntitlementMapping(
                 mappings[mappingIdentifier] = Mapping(productIdentifier, basePlanId, entitlements)
             }
             return ProductEntitlementMapping(mappings, loadedFromCache = loadedFromCache)
-        }
-
-        internal fun fromNetwork(json: JSONObject, httpResult: HTTPResult): ProductEntitlementMapping {
-            return fromJson(json, loadedFromCache = false).copy(originalSource = httpResult.originalDataSource)
         }
     }
 

@@ -16,7 +16,6 @@ import com.revenuecat.purchases.common.events.toBackendEvent
 import com.revenuecat.purchases.common.networking.ETagCacheMetadata
 import com.revenuecat.purchases.common.networking.Endpoint
 import com.revenuecat.purchases.common.networking.HTTPResult
-import com.revenuecat.purchases.common.offlineentitlements.ProductEntitlementMapping
 import com.revenuecat.purchases.common.verification.SignatureVerificationMode
 import com.revenuecat.purchases.common.verification.SignatureVerificationResult
 import com.revenuecat.purchases.customercenter.CustomerCenterConfigData
@@ -31,66 +30,6 @@ import java.net.URL
 
 internal class ProductionBackendIntegrationTest: BaseBackendIntegrationTest() {
     override fun apiKey() = Constants.apiKey
-
-    @Test
-    fun `can perform product entitlement mapping backend request`() {
-        var error: PurchasesError? = null
-        ensureBlockFinishes { latch ->
-            backend.getProductEntitlementMapping(
-                onSuccessHandler = { productEntitlementMapping ->
-                    assertThat(productEntitlementMapping.mappings.size).isEqualTo(2)
-                    assertThat(productEntitlementMapping.mappings["cheapest_subs"]).isEqualTo(
-                        ProductEntitlementMapping.Mapping(
-                            productIdentifier = "cheapest_subs",
-                            basePlanId = "annual",
-                            entitlements = listOf("pro_cat")
-                        )
-                    )
-                    assertThat(productEntitlementMapping.originalSource).isEqualTo(HTTPResponseOriginalSource.MAIN)
-                    assertThat(productEntitlementMapping.loadedFromCache).isFalse
-                    latch.countDown()
-                },
-                onErrorHandler = {
-                    error = it
-                    latch.countDown()
-                }
-            )
-        }
-        assertThat(error).isNull()
-        val urlString = URL(appConfig.baseURL, Endpoint.GetProductEntitlementMapping.getPath()).toString()
-        verify(exactly = 1) {
-            // Verify we save the backend response in the shared preferences
-            sharedPreferencesEditor.putString(urlString, any())
-        }
-        verify(exactly = 1) { sharedPreferencesEditor.apply() }
-        assertSigningNotPerformed()
-    }
-
-    @Test
-    fun `can perform verified product entitlement mapping backend request`() {
-        setupTest(SignatureVerificationMode.Enforced())
-        ensureBlockFinishes { latch ->
-            backend.getProductEntitlementMapping(
-                onSuccessHandler = { productEntitlementMapping ->
-                    assertThat(productEntitlementMapping.mappings.size).isEqualTo(2)
-                    assertThat(productEntitlementMapping.mappings["cheapest_subs"]).isEqualTo(
-                        ProductEntitlementMapping.Mapping(
-                            productIdentifier = "cheapest_subs",
-                            basePlanId = "annual",
-                            entitlements = listOf("pro_cat")
-                        )
-                    )
-                    assertThat(productEntitlementMapping.originalSource).isEqualTo(HTTPResponseOriginalSource.MAIN)
-                    assertThat(productEntitlementMapping.loadedFromCache).isFalse
-                    latch.countDown()
-                },
-                onErrorHandler = {
-                    fail("Expected success but got error: $it")
-                }
-            )
-        }
-        assertSigningPerformed()
-    }
 
     @Test
     fun `can perform offerings backend request`() {

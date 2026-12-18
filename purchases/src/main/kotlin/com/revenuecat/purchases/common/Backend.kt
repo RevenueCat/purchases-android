@@ -30,7 +30,6 @@ import com.revenuecat.purchases.common.networking.WebBillingProductsResponse
 import com.revenuecat.purchases.common.networking.buildPostReceiptResponse
 import com.revenuecat.purchases.common.offerings.OfferingsResponse
 import com.revenuecat.purchases.common.offerings.OfferingsResponseReader
-import com.revenuecat.purchases.common.offlineentitlements.ProductEntitlementMapping
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigFetchContext
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfiguration
 import com.revenuecat.purchases.common.responses.CustomerInfoResponseJsonKeys
@@ -106,10 +105,6 @@ internal typealias DiagnosticsCallback = Pair<(JSONObject) -> Unit, (PurchasesEr
 
 /** @suppress */
 internal typealias PaywallEventsCallback = Pair<() -> Unit, (PurchasesError, Boolean) -> Unit>
-
-/** @suppress */
-@OptIn(InternalRevenueCatAPI::class)
-internal typealias ProductEntitlementCallback = Pair<(ProductEntitlementMapping) -> Unit, (PurchasesError) -> Unit>
 
 @OptIn(InternalRevenueCatAPI::class)
 internal typealias CustomerCenterCallback = Pair<(CustomerCenterConfigData) -> Unit, (PurchasesError) -> Unit>
@@ -207,9 +202,6 @@ internal class Backend(
 
     @get:Synchronized @set:Synchronized
     @Volatile var paywallEventsCallbacks = mutableMapOf<CallbackCacheKey, MutableList<PaywallEventsCallback>>()
-
-    @get:Synchronized @set:Synchronized
-    @Volatile var productEntitlementCallbacks = mutableMapOf<String, MutableList<ProductEntitlementCallback>>()
 
     @get:Synchronized @set:Synchronized
     @Volatile var customerCenterCallbacks = mutableMapOf<String, MutableList<CustomerCenterCallback>>()
@@ -789,59 +781,6 @@ internal class Backend(
                 paywallEventRequest.cacheKey,
                 onSuccessHandler to onErrorHandler,
                 delay,
-            )
-        }
-    }
-
-    fun getProductEntitlementMapping(
-        onSuccessHandler: (ProductEntitlementMapping) -> Unit,
-        onErrorHandler: (PurchasesError) -> Unit,
-    ) {
-        val endpoint = Endpoint.GetProductEntitlementMapping
-        val path = endpoint.getPath()
-        val call = object : Dispatcher.AsyncCall() {
-            override fun call(): HTTPResult {
-                return httpClient.performRequest(
-                    appConfig.baseURL,
-                    endpoint,
-                    body = null,
-                    postFieldsToSign = null,
-                    backendHelper.authenticationHeaders,
-                    fallbackBaseURLs = appConfig.fallbackBaseURLs,
-                )
-            }
-
-            override fun onError(error: PurchasesError) {
-                synchronized(this@Backend) {
-                    productEntitlementCallbacks.remove(path)
-                }?.forEach { (_, onError) ->
-                    onError(error)
-                }
-            }
-
-            override fun onCompletion(result: HTTPResult) {
-                synchronized(this@Backend) {
-                    productEntitlementCallbacks.remove(path)
-                }?.forEach { (onSuccess, onError) ->
-                    if (result.isSuccessful()) {
-                        try {
-                            onSuccess(ProductEntitlementMapping.fromNetwork(result.body, result))
-                        } catch (e: JSONException) {
-                            onError(e.toPurchasesError().also { errorLog(it) })
-                        }
-                    } else {
-                        onError(result.toPurchasesError().also { errorLog(it) })
-                    }
-                }
-            }
-        }
-        synchronized(this@Backend) {
-            productEntitlementCallbacks.addCallback(
-                call,
-                dispatcher,
-                path,
-                onSuccessHandler to onErrorHandler,
-                Delay.LONG,
             )
         }
     }

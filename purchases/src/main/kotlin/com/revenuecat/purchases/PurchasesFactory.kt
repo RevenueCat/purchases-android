@@ -375,7 +375,6 @@ internal class PurchasesFactory(
             )
 
             val offlineEntitlementsManager = OfflineEntitlementsManager(
-                backend,
                 offlineCustomerInfoCalculator,
                 cache,
                 appConfig,

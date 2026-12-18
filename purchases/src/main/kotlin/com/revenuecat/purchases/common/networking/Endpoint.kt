@@ -120,20 +120,6 @@ internal sealed class Endpoint(
         override fun getPath(useFallback: Boolean, useIAMPath: Boolean) =
             templateFor(useIAMPath).format(Uri.encode(userId), receiptId)
     }
-    object GetProductEntitlementMapping : Endpoint(
-        "/v1/product_entitlement_mapping",
-        "get_product_entitlement_mapping",
-        fallbackPath = "/v1/product_entitlement_mapping",
-    ) {
-        override fun getPath(useFallback: Boolean, useIAMPath: Boolean): String {
-            return if (useFallback && fallbackPath != null) {
-                fallbackPath
-            } else {
-                templateFor(useIAMPath)
-            }
-        }
-        override val iamPathTemplate: String? = "/v1/product_entitlement_mapping"
-    }
     data class GetCustomerCenterConfig(val userId: String) : Endpoint(
         "/v1/customercenter/%s",
         "get_customer_center_config",
@@ -249,7 +235,6 @@ internal sealed class Endpoint(
             LogIn,
             PostReceipt,
             is GetOfferings,
-            GetProductEntitlementMapping,
             PostRedeemWebPurchase,
             is GetVirtualCurrencies,
             SpendVirtualCurrencies,
@@ -291,7 +276,6 @@ internal sealed class Endpoint(
             is PostAttributes,
             PostDiagnostics,
             PostEvents,
-            GetProductEntitlementMapping,
             is GetWorkflowPreview,
             is GetCustomerCenterConfig,
             PostCreateSupportTicket,
@@ -330,7 +314,6 @@ internal sealed class Endpoint(
             is AliasUsers,
             is PostAttributes,
             is GetAmazonReceipt,
-            GetProductEntitlementMapping,
             is GetWorkflowPreview,
             is GetCustomerCenterConfig,
             is GetRemoteConfig,
