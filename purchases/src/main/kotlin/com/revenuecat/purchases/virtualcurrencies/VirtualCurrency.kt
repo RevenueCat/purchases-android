@@ -11,6 +11,8 @@ import kotlinx.serialization.Serializable
  * A class representing information about a virtual currency in the app.
  *
  * @property balance The customer's current balance of the virtual currency.
+ *  The maximum supported balance is 2,000,000,000 (two billion).
+ *  Negative balances are not supported.
  * @property name The virtual currency's name defined in the RevenueCat dashboard.
  * @property code The virtual currency's code defined in the RevenueCat dashboard.
  * @property serverDescription The virtual currency description defined in the RevenueCat dashboard.
