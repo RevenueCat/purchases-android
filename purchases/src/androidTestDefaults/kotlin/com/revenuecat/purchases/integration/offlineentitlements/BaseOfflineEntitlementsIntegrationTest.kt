@@ -5,6 +5,8 @@ import com.revenuecat.purchases.Constants
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.common.localrules.CustomerInfoDimensionProvider
 import com.revenuecat.purchases.common.localrules.RulesDimensionValue
+import com.revenuecat.purchases.common.remoteconfig.RemoteConfigBlobStore
+import com.revenuecat.purchases.common.remoteconfig.RemoteConfigDiskCache
 import com.revenuecat.purchases.common.sha1
 import com.revenuecat.purchases.factories.StoreTransactionFactory
 import com.revenuecat.purchases.models.StoreTransaction
@@ -61,6 +63,13 @@ abstract class BaseOfflineEntitlementsIntegrationTest : BasePurchasesIntegration
         Assertions.assertThat(customerInfo.activeSubscriptions).containsExactly(
             "${Constants.productIdToPurchase}:${Constants.basePlanIdToPurchase}",
         )
+    }
+
+    protected fun clearRemoteConfigCache() {
+        onActivityReady { activity ->
+            RemoteConfigDiskCache(activity.applicationContext).clear()
+            RemoteConfigBlobStore(activity.applicationContext).clear()
+        }
     }
 
     // endregion helpers

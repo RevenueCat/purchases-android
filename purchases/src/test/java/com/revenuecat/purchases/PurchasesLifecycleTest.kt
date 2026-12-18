@@ -166,7 +166,7 @@ internal class PurchasesLifecycleTest: BasePurchasesTest() {
         verify(exactly = 0) { mockOfferingsManager.onAppForeground(any()) }
         verify(exactly = 0) { mockPostPendingTransactionsHelper.syncPendingPurchaseQueue(any()) }
         verify(exactly = 0) { mockSubscriberAttributesManager.synchronizeSubscriberAttributesForAllUsers(any(), any(), any()) }
-        verify(exactly = 0) { mockOfflineEntitlementsManager.updateProductEntitlementMappingCacheIfStale() }
+        verify(exactly = 0) { mockOfflineEntitlementsManager.updateProductEntitlementMappingCache() }
         verify(exactly = 0) { mockEventsManager.flushEvents(any()) }
         verify(exactly = 0) { mockAdEventsManager.flushEvents(any()) }
     }

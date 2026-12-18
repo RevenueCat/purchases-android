@@ -162,7 +162,10 @@ internal open class BasePurchasesTest {
             mockDiagnosticsSynchronizer.syncDiagnosticsFileIfNeeded()
         } just Runs
         every {
-            mockOfflineEntitlementsManager.updateProductEntitlementMappingCacheIfStale()
+            mockOfflineEntitlementsManager.updateProductEntitlementMappingCache()
+        } returns null
+        every {
+            mockOfflineEntitlementsManager.close()
         } just Runs
         every {
             mockEventsManager.flushEvents(any())

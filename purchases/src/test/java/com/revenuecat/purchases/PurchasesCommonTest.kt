@@ -2515,7 +2515,22 @@ internal class PurchasesCommonTest: BasePurchasesTest() {
         mockOfferingsManagerAppForeground()
         Purchases.sharedInstance.purchasesOrchestrator.onAppForegrounded()
         verify(exactly = 1) {
-            mockOfflineEntitlementsManager.updateProductEntitlementMappingCacheIfStale()
+            mockOfflineEntitlementsManager.updateProductEntitlementMappingCache()
+        }
+    }
+
+    @Test
+    fun `foreground starts product entitlement mapping update before fetching customer info`() {
+        mockCacheStale(customerInfoStale = true)
+        mockSynchronizeSubscriberAttributesForAllUsers()
+        mockOfferingsManagerAppForeground()
+
+        Purchases.sharedInstance.purchasesOrchestrator.onAppForegrounded()
+
+        verifyOrder {
+            mockRemoteConfigManager.refreshRemoteConfigIfStale(any(), any(), any())
+            mockOfflineEntitlementsManager.updateProductEntitlementMappingCache()
+            mockCustomerInfoHelper.retrieveCustomerInfo(any(), any(), any(), any(), any(), any())
         }
     }
 
@@ -3515,6 +3530,7 @@ internal class PurchasesCommonTest: BasePurchasesTest() {
 
     private fun verifyClose() {
         verify {
+            mockOfflineEntitlementsManager.close()
             mockBackend.close()
             mockRemoteConfigManager.close()
             mockBillingAbstract.close()

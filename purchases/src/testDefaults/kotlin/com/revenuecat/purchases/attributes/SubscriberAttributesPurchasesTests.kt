@@ -84,8 +84,8 @@ class SubscriberAttributesPurchasesTests {
     fun setup() {
         every { customerInfoUpdateHandlerMock.checkPromotionalEntitlementExpirations() } just Runs
         every {
-            offlineEntitlementsManagerMock.updateProductEntitlementMappingCacheIfStale()
-        } just runs
+            offlineEntitlementsManagerMock.updateProductEntitlementMappingCache()
+        } returns null
 
         val cache: DeviceCache = mockk(relaxed = true)
 

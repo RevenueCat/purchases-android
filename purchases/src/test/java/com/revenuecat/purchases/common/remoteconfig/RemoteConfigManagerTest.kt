@@ -27,11 +27,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
@@ -482,6 +484,30 @@ class RemoteConfigManagerTest {
         manager.refreshRemoteConfig(appInBackground = false, appUserID = TEST_APP_USER_ID, fetchContext = DEFAULT_FETCH_CONTEXT)
 
         verify(exactly = 2) { backend.getRemoteConfig(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `in-flight topic read returns committed topic after refresh failure`() = runTest {
+        manager = readManager()
+        every { diskCache.read() } returns persisted(
+            manifest = "v1.1.sources:etag1",
+            activeTopics = listOf(RemoteConfigTopic.Sources.wireName),
+            topics = mapOf(RemoteConfigTopic.Sources.wireName to ConfigTopic(emptyMap())),
+        )
+        manager.refreshRemoteConfig(
+            appInBackground = false,
+            appUserID = TEST_APP_USER_ID,
+            fetchContext = DEFAULT_FETCH_CONTEXT,
+        )
+        val topic = async { manager.committedTopicAfterInFlightRefresh(RemoteConfigTopic.Sources) }
+        runCurrent()
+
+        onError.invoke(
+            PurchasesError(PurchasesErrorCode.NetworkError),
+            GetRemoteConfigErrorHandlingBehavior.SHOULD_RETRY,
+        )
+
+        assertThat(topic.await()).isNotNull()
     }
 
     @Test
@@ -2042,6 +2068,59 @@ class RemoteConfigManagerTest {
 
         assertThat(result).isEqualTo(byteArrayOf(4, 2))
         coVerify(exactly = 1) { blobFetcher.ensureDownloaded(REF_VALID) }
+    }
+
+    @Test
+    fun `blobData retains legacy behavior when identity changes during blob resolution`() = runTest {
+        every { diskCache.read() } returns persisted(
+            manifest = "m",
+            activeTopics = listOf("workflows"),
+            topics = mapOf(
+                "workflows" to ConfigTopic(mapOf("wf1" to RemoteConfiguration.ConfigItem(blobRef = REF_VALID))),
+            ),
+        )
+        coEvery { blobFetcher.ensureDownloaded(REF_VALID) } answers {
+            manager.clearCache("new-user")
+            true
+        }
+        every { blobStore.read(REF_VALID) } returns byteArrayOf(4, 2)
+
+        val result = manager.blobData(RemoteConfigTopic.Workflows, "wf1") { it }
+
+        assertThat(result).isEqualTo(byteArrayOf(4, 2))
+    }
+
+    @Test
+    fun `blobData retains legacy behavior when the item ref changes during blob resolution`() = runTest {
+        every { diskCache.read() } returns persisted(
+            manifest = "m",
+            activeTopics = listOf("workflows"),
+            topics = mapOf(
+                "workflows" to ConfigTopic(mapOf("wf1" to RemoteConfiguration.ConfigItem(blobRef = REF_VALID))),
+            ),
+        )
+        every { blobStore.read(REF_VALID) } returns byteArrayOf(4, 2)
+        manager.refreshRemoteConfig(
+            appInBackground = false,
+            appUserID = TEST_APP_USER_ID,
+            fetchContext = DEFAULT_FETCH_CONTEXT,
+        )
+        coEvery { blobFetcher.ensureDownloaded(REF_VALID) } answers {
+            val response = """
+                {
+                  "domain": "app",
+                  "manifest": "v2",
+                  "active_topics": ["workflows"],
+                  "topics": { "workflows": { "wf1": { "blob_ref": "$REF_TAMPERED" } } }
+                }
+            """.trimIndent()
+            onSuccess.invoke(containerWithConfig(response), Date(), SignatureVerificationResult.Verified)
+            true
+        }
+
+        val result = manager.blobData(RemoteConfigTopic.Workflows, "wf1") { it }
+
+        assertThat(result).isEqualTo(byteArrayOf(4, 2))
     }
 
     @Test

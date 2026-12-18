@@ -8,8 +8,6 @@ import com.revenuecat.purchases.common.BillingAbstract
 import com.revenuecat.purchases.common.caching.DeviceCache
 import com.revenuecat.purchases.common.networking.Endpoint
 import com.revenuecat.purchases.common.networking.HTTPResult
-import com.revenuecat.purchases.common.safeResume
-import com.revenuecat.purchases.common.safeResumeWithException
 import com.revenuecat.purchases.models.StoreTransaction
 import io.mockk.every
 import io.mockk.mockk
@@ -17,7 +15,6 @@ import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.suspendCancellableCoroutine
 import org.assertj.core.api.Assertions
 import org.assertj.core.api.Assertions.fail
 import org.junit.After
@@ -279,29 +276,19 @@ abstract class BasePurchasesIntegrationTest {
     }
 
     protected suspend fun waitForProductEntitlementMappingToUpdate() {
-        suspendCancellableCoroutine { continuation ->
-            Purchases.sharedInstance.purchasesOrchestrator.offlineEntitlementsManager
-                .updateProductEntitlementMappingCacheIfStale {
-                    if (it != null) {
-                        continuation.safeResumeWithException(
-                            AssertionError("Expected to get product entitlement mapping but got error: $it"),
-                        )
-                    } else {
-                        continuation.safeResume(Unit)
-                    }
-                }
-        }
+        Purchases.sharedInstance.purchasesOrchestrator.offlineEntitlementsManager
+            .updateProductEntitlementMappingCache()
+            ?.join()
     }
 
     protected fun waitForProductEntitlementMappingToUpdate(completion: () -> Unit) {
-        Purchases.sharedInstance.purchasesOrchestrator.offlineEntitlementsManager
-            .updateProductEntitlementMappingCacheIfStale {
-                if (it != null) {
-                    fail("Expected to get product entitlement mapping but got error: $it")
-                } else {
-                    completion()
-                }
-            }
+        val updateJob = Purchases.sharedInstance.purchasesOrchestrator.offlineEntitlementsManager
+            .updateProductEntitlementMappingCache()
+        if (updateJob == null) {
+            completion()
+        } else {
+            updateJob.invokeOnCompletion { completion() }
+        }
     }
 
     protected fun confirmProductionBackendEnvironment() {

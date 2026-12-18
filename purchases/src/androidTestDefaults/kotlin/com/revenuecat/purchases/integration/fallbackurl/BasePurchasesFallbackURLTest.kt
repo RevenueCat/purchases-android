@@ -6,6 +6,7 @@ import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.Constants
 import com.revenuecat.purchases.CustomerInfoOriginalSource
 import com.revenuecat.purchases.ForceServerErrorStrategy
+import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.PurchaseParams
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.VerificationResult
@@ -63,9 +64,14 @@ abstract class BasePurchasesFallbackURLTest : BasePurchasesIntegrationTest() {
         assertThat(offerings.all).isNotEmpty
     }
 
+    @OptIn(InternalRevenueCatAPI::class)
     @Test
     fun productEntitlementMappingCanBeFetchedFromFallbackURL() = runTest {
         waitForProductEntitlementMappingToUpdate()
+        val mapping = checkNotNull(Purchases.sharedInstance.internalProductEntitlementMapping())
+        assertThat(mapping.mappings).containsKey(Constants.productIdToPurchase)
+        val product = mapping.mappings.getValue(Constants.productIdToPurchase)
+        assertThat(product.entitlements).containsExactlyInAnyOrderElementsOf(entitlementsToVerify)
     }
 
     @Test

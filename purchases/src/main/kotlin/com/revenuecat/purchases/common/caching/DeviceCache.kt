@@ -38,9 +38,7 @@ import kotlinx.serialization.json.Json
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.Date
-import kotlin.time.Duration.Companion.hours
 
-private val PRODUCT_ENTITLEMENT_MAPPING_CACHE_REFRESH_PERIOD = 25.hours
 private const val SHARED_PREFERENCES_PREFIX = "com.revenuecat.purchases."
 private val tokenMapSerializer = MapSerializer(String.serializer(), TokenCacheEntry.serializer())
 internal const val CUSTOMER_INFO_SCHEMA_VERSION = 3
@@ -120,9 +118,6 @@ public open class DeviceCache(
 
     private val productEntitlementMappingCacheKey: String by lazy {
         "$apiKeyPrefix.productEntitlementMapping"
-    }
-    private val productEntitlementMappingLastUpdatedCacheKey: String by lazy {
-        "$apiKeyPrefix.productEntitlementMappingLastUpdated"
     }
 
     private val customerInfoCachesLastUpdatedCacheBaseKey: String by lazy {
@@ -697,26 +692,6 @@ public open class DeviceCache(
                 json.toString(),
             )
             .apply()
-
-        setProductEntitlementMappingCacheTimestampToNow()
-    }
-
-    @Synchronized
-    @VisibleForTesting
-    internal fun setProductEntitlementMappingCacheTimestampToNow() {
-        setProductEntitlementMappingCacheTimestamp(dateProvider.now)
-    }
-
-    private fun setProductEntitlementMappingCacheTimestamp(date: Date) {
-        preferences.edit().putLong(productEntitlementMappingLastUpdatedCacheKey, date.time).apply()
-    }
-
-    @Synchronized
-    internal fun isProductEntitlementMappingCacheStale(): Boolean {
-        return getProductEntitlementMappingLastUpdated().isCacheStale(
-            PRODUCT_ENTITLEMENT_MAPPING_CACHE_REFRESH_PERIOD,
-            dateProvider,
-        )
     }
 
     @Suppress("NestedBlockDepth")
@@ -733,14 +708,6 @@ public open class DeviceCache(
                     .apply()
                 null
             }
-        }
-    }
-
-    private fun getProductEntitlementMappingLastUpdated(): Date? {
-        return if (preferences.contains(productEntitlementMappingLastUpdatedCacheKey)) {
-            Date(preferences.getLong(productEntitlementMappingLastUpdatedCacheKey, -1))
-        } else {
-            null
         }
     }
 

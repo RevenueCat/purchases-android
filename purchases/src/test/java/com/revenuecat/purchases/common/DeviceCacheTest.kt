@@ -17,7 +17,6 @@ import com.revenuecat.purchases.common.caching.DeviceCache
 import com.revenuecat.purchases.common.offlineentitlements.createProductEntitlementMapping
 import com.revenuecat.purchases.models.StoreTransaction
 import com.revenuecat.purchases.utils.Responses
-import com.revenuecat.purchases.utils.subtract
 import com.revenuecat.purchases.virtualcurrencies.VirtualCurrenciesFactory
 import io.mockk.every
 import io.mockk.just
@@ -38,8 +37,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.util.Date
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.minutes
 
 @RunWith(AndroidJUnit4::class)
 @Config(manifest = Config.NONE)
@@ -64,7 +61,6 @@ class DeviceCacheTest {
     private val appUserID = "app_user_id"
     private val currentTime = Date()
 
-    private val productEntitlementMappingLastUpdatedCacheKey = "com.revenuecat.purchases.api_key.productEntitlementMappingLastUpdated"
     private val productEntitlementMappingCacheKey = "com.revenuecat.purchases.api_key.productEntitlementMapping"
     private val legacyOfferingsResponseCacheKey = "com.revenuecat.purchases.api_key.offeringsResponse"
     private val offeringsResponseChecksumCacheKey = "com.revenuecat.purchases.offeringsResponseChecksum.api_key"
@@ -594,10 +590,7 @@ class DeviceCacheTest {
                 "{\"product_entitlement_mapping\":{\"com.revenuecat.foo_1:p1m\":{\"product_identifier\":\"com.revenuecat.foo_1\",\"base_plan_id\":\"p1m\",\"entitlements\":[\"pro_1\"]},\"com.revenuecat.foo_1:p1y\":{\"product_identifier\":\"com.revenuecat.foo_1\",\"base_plan_id\":\"p1y\",\"entitlements\":[\"pro_1\",\"pro_2\"]},\"com.revenuecat.foo_1\":{\"product_identifier\":\"com.revenuecat.foo_1\",\"base_plan_id\":\"p1m\",\"entitlements\":[\"pro_1\"]},\"com.revenuecat.foo_2\":{\"product_identifier\":\"com.revenuecat.foo_2\",\"entitlements\":[\"pro_3\"]}}}"
             )
         }
-        verify(exactly = 1) {
-            mockEditor.putLong(productEntitlementMappingLastUpdatedCacheKey, currentTime.time)
-        }
-        verify(exactly = 2) { mockEditor.apply() }
+        verify { mockEditor.apply() }
     }
 
     @Test
@@ -609,49 +602,7 @@ class DeviceCacheTest {
                 "{\"product_entitlement_mapping\":{}}",
             )
         }
-        verify(exactly = 1) {
-            mockEditor.putLong(productEntitlementMappingLastUpdatedCacheKey, currentTime.time)
-        }
-        verify(exactly = 2) { mockEditor.apply() }
-    }
-
-    @Test
-    fun `setProductEntitlementMappingCacheTimestampToNow caches cache timestamp correctly`() {
-        cache.setProductEntitlementMappingCacheTimestampToNow()
-        verify(exactly = 1) {
-            mockEditor.putLong(productEntitlementMappingLastUpdatedCacheKey, currentTime.time)
-        }
-        verify(exactly = 1) { mockEditor.apply() }
-    }
-
-    @Test
-    fun `isProductEntitlementMappingCacheStale returns stale if nothing in cache`() {
-        every {
-            mockPrefs.contains(productEntitlementMappingLastUpdatedCacheKey)
-        } returns false
-        assertThat(cache.isProductEntitlementMappingCacheStale()).isTrue
-    }
-
-    @Test
-    fun `isProductEntitlementMappingCacheStale returns stale if cache older than cache period`() {
-        every {
-            mockPrefs.contains(productEntitlementMappingLastUpdatedCacheKey)
-        } returns true
-        every {
-            mockPrefs.getLong(productEntitlementMappingLastUpdatedCacheKey, any())
-        } returns currentTime.subtract(25.hours + 1.minutes).time
-        assertThat(cache.isProductEntitlementMappingCacheStale()).isTrue
-    }
-
-    @Test
-    fun `isProductEntitlementMappingCacheStale returns not stale if cache newer than cache period`() {
-        every {
-            mockPrefs.contains(productEntitlementMappingLastUpdatedCacheKey)
-        } returns true
-        every {
-            mockPrefs.getLong(productEntitlementMappingLastUpdatedCacheKey, any())
-        } returns currentTime.subtract(25.hours - 1.minutes).time
-        assertThat(cache.isProductEntitlementMappingCacheStale()).isFalse
+        verify { mockEditor.apply() }
     }
 
     @Test

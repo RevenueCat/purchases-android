@@ -9,14 +9,25 @@ import com.revenuecat.purchases.common.AppConfig
 import com.revenuecat.purchases.common.Backend
 import com.revenuecat.purchases.common.caching.DeviceCache
 import com.revenuecat.purchases.common.diagnostics.DiagnosticsTracker
+import com.revenuecat.purchases.common.remoteconfig.RemoteConfigManager
+import com.revenuecat.purchases.common.remoteconfig.RemoteConfigTopic
 import io.mockk.CapturingSlot
 import io.mockk.Runs
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.invoke
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.fail
 import org.junit.Before
@@ -26,6 +37,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 @Config(manifest = Config.NONE)
+@OptIn(ExperimentalCoroutinesApi::class)
 class OfflineEntitlementsManagerTest {
 
     private val appUserID = "test-app-user-id"
@@ -60,6 +72,7 @@ class OfflineEntitlementsManagerTest {
         every {
             deviceCache.clearCustomerInfoCache(appUserID)
         } just Runs
+        every { deviceCache.getProductEntitlementMapping() } returns null
         every {
             backend.getProductEntitlementMapping(capture(backendSuccessSlot), capture(backendErrorSlot))
         } just Runs
@@ -82,6 +95,7 @@ class OfflineEntitlementsManagerTest {
             deviceCache,
             appConfig,
             diagnosticsTracker,
+            productEntitlementMappingTopicProvider = null,
         )
     }
 
@@ -270,6 +284,54 @@ class OfflineEntitlementsManagerTest {
     }
 
     @Test
+    fun `calculateAndCacheOfflineCustomerInfo waits for product entitlement mapping update`() = runTest {
+        val topicProvider = mockk<ProductEntitlementMappingTopicProvider>()
+        val remoteResult = CompletableDeferred<ProductEntitlementMappingSnapshot?>()
+        val mapping = createProductEntitlementMapping()
+        val managerScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        offlineEntitlementsManager = managerWithTopicProvider(topicProvider, managerScope)
+        every { deviceCache.cacheProductEntitlementMapping(mapping) } just Runs
+        coEvery { topicProvider.getProductEntitlementMapping() } coAnswers { remoteResult.await() }
+        every { topicProvider.isCurrent(any()) } returns true
+        every {
+            offlineEntitlementsCalculator.computeOfflineCustomerInfo(appUserID, any(), any())
+        } just Runs
+
+        offlineEntitlementsManager.updateProductEntitlementMappingCache()
+        testScheduler.runCurrent()
+        offlineEntitlementsManager.calculateAndCacheOfflineCustomerInfo(appUserID, {}, {})
+
+        verify(exactly = 0) { offlineEntitlementsCalculator.computeOfflineCustomerInfo(any(), any(), any()) }
+
+        remoteResult.complete(ProductEntitlementMappingSnapshot(mapping, 0))
+        testScheduler.advanceUntilIdle()
+
+        verify(exactly = 1) { offlineEntitlementsCalculator.computeOfflineCustomerInfo(appUserID, any(), any()) }
+    }
+
+    @Test
+    fun `calculateAndCacheOfflineCustomerInfo uses cached mapping without waiting for update`() = runTest {
+        val topicProvider = mockk<ProductEntitlementMappingTopicProvider>()
+        val remoteResult = CompletableDeferred<ProductEntitlementMappingSnapshot?>()
+        val cachedMapping = createProductEntitlementMapping()
+        val managerScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        offlineEntitlementsManager = managerWithTopicProvider(topicProvider, managerScope)
+        every { deviceCache.getProductEntitlementMapping() } returns cachedMapping
+        coEvery { topicProvider.getProductEntitlementMapping() } coAnswers { remoteResult.await() }
+        every {
+            offlineEntitlementsCalculator.computeOfflineCustomerInfo(appUserID, any(), any())
+        } just Runs
+
+        offlineEntitlementsManager.updateProductEntitlementMappingCache()
+        testScheduler.runCurrent()
+        offlineEntitlementsManager.calculateAndCacheOfflineCustomerInfo(appUserID, {}, {})
+
+        verify(exactly = 1) { offlineEntitlementsCalculator.computeOfflineCustomerInfo(appUserID, any(), any()) }
+        assertThat(remoteResult.isCompleted).isFalse()
+        offlineEntitlementsManager.close()
+    }
+
+    @Test
     fun `calculateAndCacheOfflineCustomerInfo caches computed customer info on success`() {
         val customerInfo = mockk<CustomerInfo>()
         mockCalculateOfflineEntitlements(successCustomerInfo = customerInfo)
@@ -424,76 +486,318 @@ class OfflineEntitlementsManagerTest {
 
     // endregion
 
-    // region updateProductEntitlementMappingCacheIfStale
+    // region updateProductEntitlementMappingCache
 
     @Test
-    fun `updateProductEntitlementMappingCacheIfStale does nothing if cache not stale`() {
-        every { deviceCache.isProductEntitlementMappingCacheStale() } returns false
-        var completionCallCount = 0
-        offlineEntitlementsManager.updateProductEntitlementMappingCacheIfStale {
-            assertThat(it).isNull()
-            completionCallCount++
+    fun `remote config replaces a recently cached mapping`() = runTest {
+        val topicProvider = mockk<ProductEntitlementMappingTopicProvider>()
+        offlineEntitlementsManager = managerWithTopicProvider(topicProvider, this)
+        var cached = createProductEntitlementMapping()
+        val updated = createProductEntitlementMapping(
+            mapOf("monthly" to ProductEntitlementMapping.Mapping("monthly", null, listOf("plus"))),
+        )
+        every { deviceCache.getProductEntitlementMapping() } answers { cached }
+        every { deviceCache.cacheProductEntitlementMapping(any()) } answers { cached = firstArg() }
+        coEvery { topicProvider.getProductEntitlementMapping() } returns ProductEntitlementMappingSnapshot(updated, 1)
+        every { topicProvider.isCurrent(any()) } returns true
+
+        offlineEntitlementsManager.updateProductEntitlementMappingCache()?.join()
+
+        assertThat(cached.mappings).isEqualTo(updated.mappings)
+    }
+
+    @Test
+    fun `updateProductEntitlementMappingCache caches remote config mapping and skips legacy endpoint`() {
+        val topicProvider = mockk<ProductEntitlementMappingTopicProvider>()
+        val mapping = createProductEntitlementMapping()
+        offlineEntitlementsManager = managerWithTopicProvider(topicProvider)
+        every { deviceCache.cacheProductEntitlementMapping(mapping) } just Runs
+        coEvery { topicProvider.getProductEntitlementMapping() } returns
+            ProductEntitlementMappingSnapshot(mapping, 0)
+        every { topicProvider.isCurrent(any()) } returns true
+        val updateJob = offlineEntitlementsManager.updateProductEntitlementMappingCache()
+
+        assertThat(updateJob?.isCompleted).isTrue()
+        coVerify(exactly = 1) { topicProvider.getProductEntitlementMapping() }
+        verify(exactly = 1) { deviceCache.cacheProductEntitlementMapping(mapping) }
+        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
+    }
+
+    @Test
+    fun `joined update retries mapping invalidated before cache write`() = runTest {
+        val provider = mockk<ProductEntitlementMappingTopicProvider>()
+        offlineEntitlementsManager = managerWithTopicProvider(provider, this)
+        val release = CompletableDeferred<Unit>()
+        val stale = ProductEntitlementMappingSnapshot(createProductEntitlementMapping(), 0)
+        val updated = ProductEntitlementMappingSnapshot(
+            createProductEntitlementMapping(
+                mapOf("monthly" to ProductEntitlementMapping.Mapping("monthly", null, listOf("pro"))),
+            ),
+            1,
+        )
+        var current = stale
+        coEvery { provider.getProductEntitlementMapping() } coAnswers {
+            val snapshot = current
+            release.await()
+            snapshot
         }
-        assertThat(completionCallCount).isEqualTo(1)
-        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
+        every { provider.isCurrent(any()) } answers { firstArg<ProductEntitlementMappingSnapshot>() == current }
+        every { deviceCache.cacheProductEntitlementMapping(any()) } just Runs
+
+        val first = offlineEntitlementsManager.updateProductEntitlementMappingCache()
+        testScheduler.runCurrent()
+        current = updated
+        val joined = offlineEntitlementsManager.updateProductEntitlementMappingCache()
+        release.complete(Unit)
+        checkNotNull(joined).join()
+
+        assertThat(joined).isSameAs(first)
+        verify { deviceCache.cacheProductEntitlementMapping(updated.mapping) }
+        verify(exactly = 0) { deviceCache.cacheProductEntitlementMapping(stale.mapping) }
     }
 
     @Test
-    fun `updateProductEntitlementMappingCacheIfStale does nothing if not finishing transactions`() {
-        every { deviceCache.isProductEntitlementMappingCacheStale() } returns true
-        every { appConfig.finishTransactions } returns false
-        offlineEntitlementsManager.updateProductEntitlementMappingCacheIfStale()
-        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
-    }
+    fun `repeated invalidation stops after one retry and preserves the cache`() = runTest {
+        val provider = mockk<ProductEntitlementMappingTopicProvider>()
+        offlineEntitlementsManager = managerWithTopicProvider(provider, this)
+        val snapshot = ProductEntitlementMappingSnapshot(createProductEntitlementMapping(), 0)
+        coEvery { provider.getProductEntitlementMapping() } returns snapshot
+        every { provider.isCurrent(snapshot) } returns false
 
-    @Test
-    fun `updateProductEntitlementMappingCacheIfStale does nothing if offline entitlements disabled`() {
-        every { deviceCache.isProductEntitlementMappingCacheStale() } returns true
-        every { appConfig.enableOfflineEntitlements } returns false
-        offlineEntitlementsManager.updateProductEntitlementMappingCacheIfStale()
-        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
-    }
+        offlineEntitlementsManager.updateProductEntitlementMappingCache()?.join()
 
-    @Test
-    fun `updateProductEntitlementMappingCacheIfStale does nothing if backend request errors`() {
-        every { deviceCache.isProductEntitlementMappingCacheStale() } returns true
-        var completionCallCount = 0
-        offlineEntitlementsManager.updateProductEntitlementMappingCacheIfStale {
-            assertThat(it).isNotNull
-            completionCallCount++
-        }
-        verify(exactly = 1) { backend.getProductEntitlementMapping(any(), any()) }
-        backendErrorSlot.captured(PurchasesError(PurchasesErrorCode.NetworkError))
-        assertThat(completionCallCount).isEqualTo(1)
+        coVerify(exactly = 2) { provider.getProductEntitlementMapping() }
         verify(exactly = 0) { deviceCache.cacheProductEntitlementMapping(any()) }
     }
 
     @Test
-    fun `updateProductEntitlementMappingCacheIfStale caches mapping from backend if request successful`() {
-        every { deviceCache.isProductEntitlementMappingCacheStale() } returns true
-        every { deviceCache.cacheProductEntitlementMapping(any()) } just Runs
-        var completionCallCount = 0
-        offlineEntitlementsManager.updateProductEntitlementMappingCacheIfStale {
-            assertThat(it).isNull()
-            completionCallCount++
+    fun `remote config generation change after read retries without calling legacy endpoint`() {
+        val remoteConfigManager = mockk<RemoteConfigManager>()
+        val topicProvider = ProductEntitlementMappingTopicProvider(remoteConfigManager)
+        val remoteMapping = ProductEntitlementMapping(
+            mapOf("remote" to ProductEntitlementMapping.Mapping("remote", null, listOf("pro"))),
+        )
+        val blob = remoteMapping.toJson().toString().toByteArray()
+        offlineEntitlementsManager = managerWithTopicProvider(topicProvider)
+        every { deviceCache.cacheProductEntitlementMapping(remoteMapping) } just Runs
+        every { remoteConfigManager.configGeneration } returnsMany listOf(0, 0, 1)
+        coEvery {
+            remoteConfigManager.committedTopicAfterInFlightRefresh(RemoteConfigTopic.ProductEntitlementMapping)
+        } returns mockk()
+        coEvery {
+            remoteConfigManager.blobData(
+                RemoteConfigTopic.ProductEntitlementMapping,
+                "default",
+                any<(ByteArray) -> ProductEntitlementMappingSnapshot?>(),
+            )
+        } answers {
+            thirdArg<(ByteArray) -> ProductEntitlementMappingSnapshot?>().invoke(blob)
         }
-        verify(exactly = 1) { backend.getProductEntitlementMapping(any(), any()) }
-        val expectedMappings = createProductEntitlementMapping()
-        backendSuccessSlot.captured(expectedMappings)
-        assertThat(completionCallCount).isEqualTo(1)
-        verify(exactly = 1) { deviceCache.cacheProductEntitlementMapping(expectedMappings) }
+
+        offlineEntitlementsManager.updateProductEntitlementMappingCache()
+
+        verify(exactly = 1) { deviceCache.cacheProductEntitlementMapping(remoteMapping) }
+        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
     }
 
     @Test
-    fun `updateProductEntitlementMappingCacheIfStale does nothing in custom entitlement computation mode`() {
+    fun `valid empty remote config mapping is cached and skips legacy endpoint`() {
+        val remoteConfigManager = mockk<RemoteConfigManager>()
+        val topicProvider = ProductEntitlementMappingTopicProvider(remoteConfigManager)
+        val emptyMapping = ProductEntitlementMapping(emptyMap())
+        val blob = """{"product_entitlement_mapping":{}}""".toByteArray()
+        offlineEntitlementsManager = managerWithTopicProvider(topicProvider)
+        every { deviceCache.cacheProductEntitlementMapping(emptyMapping) } just Runs
+        every { remoteConfigManager.configGeneration } returns 0
+        coEvery {
+            remoteConfigManager.committedTopicAfterInFlightRefresh(RemoteConfigTopic.ProductEntitlementMapping)
+        } returns mockk()
+        coEvery {
+            remoteConfigManager.blobData(
+                RemoteConfigTopic.ProductEntitlementMapping,
+                "default",
+                any<(ByteArray) -> ProductEntitlementMappingSnapshot?>(),
+            )
+        } answers {
+            thirdArg<(ByteArray) -> ProductEntitlementMappingSnapshot?>().invoke(blob)
+        }
+
+        offlineEntitlementsManager.updateProductEntitlementMappingCache()
+
+        verify(exactly = 1) { deviceCache.cacheProductEntitlementMapping(emptyMapping) }
+        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
+    }
+
+    @Test
+    fun `empty remote config blob preserves cached mapping without calling legacy endpoint`() {
+        val remoteConfigManager = mockk<RemoteConfigManager>()
+        val topicProvider = ProductEntitlementMappingTopicProvider(remoteConfigManager)
+        val cachedMapping = createProductEntitlementMapping()
+        offlineEntitlementsManager = managerWithTopicProvider(topicProvider)
+        every { deviceCache.getProductEntitlementMapping() } returns cachedMapping
+        every { deviceCache.cacheProductEntitlementMapping(any()) } just Runs
+        every { remoteConfigManager.configGeneration } returns 0
+        coEvery {
+            remoteConfigManager.committedTopicAfterInFlightRefresh(RemoteConfigTopic.ProductEntitlementMapping)
+        } returns mockk()
+        coEvery {
+            remoteConfigManager.blobData(
+                RemoteConfigTopic.ProductEntitlementMapping,
+                "default",
+                any<(ByteArray) -> ProductEntitlementMappingSnapshot?>(),
+            )
+        } answers {
+            thirdArg<(ByteArray) -> ProductEntitlementMappingSnapshot?>().invoke(byteArrayOf())
+        }
+
+        offlineEntitlementsManager.updateProductEntitlementMappingCache()
+
+        assertThat(deviceCache.getProductEntitlementMapping()).isEqualTo(cachedMapping)
+        verify(exactly = 0) { deviceCache.cacheProductEntitlementMapping(any()) }
+        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
+    }
+
+    @Test
+    fun `mapping update returns the current job when a remote config job is already pending`() = runTest {
+        val topicProvider = mockk<ProductEntitlementMappingTopicProvider>()
+        val result = CompletableDeferred<ProductEntitlementMappingSnapshot?>()
+        val mapping = createProductEntitlementMapping()
+        val managerScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        offlineEntitlementsManager = managerWithTopicProvider(topicProvider, managerScope)
+        every { deviceCache.cacheProductEntitlementMapping(mapping) } just Runs
+        coEvery { topicProvider.getProductEntitlementMapping() } coAnswers { result.await() }
+        every { topicProvider.isCurrent(any()) } returns true
+        val firstUpdateJob = offlineEntitlementsManager.updateProductEntitlementMappingCache()
+        val secondUpdateJob = offlineEntitlementsManager.updateProductEntitlementMappingCache()
+        testScheduler.runCurrent()
+
+        assertThat(secondUpdateJob).isSameAs(firstUpdateJob)
+        result.complete(ProductEntitlementMappingSnapshot(mapping, 0))
+        testScheduler.advanceUntilIdle()
+
+        coVerify(exactly = 1) { topicProvider.getProductEntitlementMapping() }
+        verify(exactly = 1) { deviceCache.cacheProductEntitlementMapping(mapping) }
+        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
+        assertThat(firstUpdateJob?.isCompleted).isTrue()
+    }
+
+    @Test
+    fun `mapping update handles remote config read failure`() = runTest {
+        val topicProvider = mockk<ProductEntitlementMappingTopicProvider>()
+        val managerScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        offlineEntitlementsManager = managerWithTopicProvider(topicProvider, managerScope)
+        coEvery { topicProvider.getProductEntitlementMapping() } throws IllegalStateException("boom")
+        val firstUpdateJob = offlineEntitlementsManager.updateProductEntitlementMappingCache()
+        val secondUpdateJob = offlineEntitlementsManager.updateProductEntitlementMappingCache()
+        testScheduler.advanceUntilIdle()
+
+        coVerify(exactly = 1) { topicProvider.getProductEntitlementMapping() }
+        assertThat(secondUpdateJob).isSameAs(firstUpdateJob)
+        assertThat(firstUpdateJob?.isCompleted).isTrue()
+    }
+
+    @Test
+    fun `unavailable remote config mapping preserves cached mapping without calling legacy endpoint`() {
+        val topicProvider = mockk<ProductEntitlementMappingTopicProvider>()
+        val cachedMapping = createProductEntitlementMapping()
+        offlineEntitlementsManager = managerWithTopicProvider(topicProvider)
+        every { deviceCache.getProductEntitlementMapping() } returns cachedMapping
+        every { deviceCache.cacheProductEntitlementMapping(any()) } just Runs
+        coEvery { topicProvider.getProductEntitlementMapping() } returns null
+        val updateJob = offlineEntitlementsManager.updateProductEntitlementMappingCache()
+
+        coVerify(exactly = 1) { topicProvider.getProductEntitlementMapping() }
+        assertThat(deviceCache.getProductEntitlementMapping()).isEqualTo(cachedMapping)
+        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
+        assertThat(updateJob?.isCompleted).isTrue()
+        verify(exactly = 0) { deviceCache.cacheProductEntitlementMapping(any()) }
+    }
+
+    @Test
+    fun `close cancels an in-flight remote config mapping read without starting legacy fallback`() = runTest {
+        val topicProvider = mockk<ProductEntitlementMappingTopicProvider>()
+        val result = CompletableDeferred<ProductEntitlementMappingSnapshot?>()
+        val managerScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        offlineEntitlementsManager = managerWithTopicProvider(topicProvider, managerScope)
+        coEvery { topicProvider.getProductEntitlementMapping() } coAnswers { result.await() }
+
+        val updateJob = offlineEntitlementsManager.updateProductEntitlementMappingCache()
+        testScheduler.runCurrent()
+        offlineEntitlementsManager.close()
+        result.complete(ProductEntitlementMappingSnapshot(createProductEntitlementMapping(), 0))
+        testScheduler.advanceUntilIdle()
+
+        verify(exactly = 0) { deviceCache.cacheProductEntitlementMapping(any()) }
+        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
+        assertThat(updateJob?.isCancelled).isTrue()
+    }
+
+    @Test
+    fun `close after remote config read returns prevents the cache write`() = runTest {
+        val topicProvider = mockk<ProductEntitlementMappingTopicProvider>()
+        val mapping = createProductEntitlementMapping()
+        val managerScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        offlineEntitlementsManager = managerWithTopicProvider(topicProvider, managerScope)
+        every { deviceCache.cacheProductEntitlementMapping(mapping) } just Runs
+        coEvery { topicProvider.getProductEntitlementMapping() } coAnswers {
+            offlineEntitlementsManager.close()
+            ProductEntitlementMappingSnapshot(mapping, 0)
+        }
+
+        offlineEntitlementsManager.updateProductEntitlementMappingCache()
+        testScheduler.advanceUntilIdle()
+
+        verify(exactly = 0) { deviceCache.cacheProductEntitlementMapping(any()) }
+        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
+    }
+
+    @Test
+    fun `updateProductEntitlementMappingCache does nothing if not finishing transactions`() {
+        every { appConfig.finishTransactions } returns false
+        offlineEntitlementsManager.updateProductEntitlementMappingCache()
+        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
+    }
+
+    @Test
+    fun `updateProductEntitlementMappingCache does nothing if offline entitlements disabled`() {
+        every { appConfig.enableOfflineEntitlements } returns false
+        offlineEntitlementsManager.updateProductEntitlementMappingCache()
+        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
+    }
+
+    @Test
+    fun `updateProductEntitlementMappingCache does not call legacy endpoint when remote config is disabled`() {
+
+        val updateJob = offlineEntitlementsManager.updateProductEntitlementMappingCache()
+
+        verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
+        assertThat(updateJob).isNull()
+        verify(exactly = 0) { deviceCache.cacheProductEntitlementMapping(any()) }
+    }
+
+    @Test
+    fun `updateProductEntitlementMappingCache does nothing in custom entitlement computation mode`() {
         every { appConfig.customEntitlementComputation } returns true
-        offlineEntitlementsManager.updateProductEntitlementMappingCacheIfStale()
+        offlineEntitlementsManager.updateProductEntitlementMappingCache()
         verify(exactly = 0) { backend.getProductEntitlementMapping(any(), any()) }
     }
 
     // endregion
 
     // region helpers
+
+    private fun managerWithTopicProvider(
+        topicProvider: ProductEntitlementMappingTopicProvider,
+        managerScope: CoroutineScope = CoroutineScope(UnconfinedTestDispatcher()),
+    ): OfflineEntitlementsManager = OfflineEntitlementsManager(
+        backend,
+        offlineEntitlementsCalculator,
+        deviceCache,
+        appConfig,
+        diagnosticsTracker,
+        topicProvider,
+        managerScope,
+    )
 
     private fun mockCalculateOfflineEntitlements(
         successCustomerInfo: CustomerInfo? = null,

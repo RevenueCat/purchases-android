@@ -13,14 +13,25 @@ import com.revenuecat.purchases.common.diagnostics.DiagnosticsTracker
 import com.revenuecat.purchases.common.errorLog
 import com.revenuecat.purchases.common.warnLog
 import com.revenuecat.purchases.strings.OfflineEntitlementsStrings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 @OptIn(InternalRevenueCatAPI::class)
+@Suppress("LongParameterList", "UnusedPrivateProperty")
 internal class OfflineEntitlementsManager(
     private val backend: Backend,
     private val offlineCustomerInfoCalculator: OfflineCustomerInfoCalculator,
     private val deviceCache: DeviceCache,
     private val appConfig: AppConfig,
     private val diagnosticsTracker: DiagnosticsTracker?,
+    private val productEntitlementMappingTopicProvider: ProductEntitlementMappingTopicProvider?,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
     // We cache the offline customer info in memory, so it's not persisted.
     val offlineCustomerInfo: CustomerInfo?
@@ -30,6 +41,10 @@ internal class OfflineEntitlementsManager(
     private var _offlineCustomerInfo: CustomerInfo? = null
 
     private val offlineCustomerInfoCallbackCache = mutableMapOf<String, List<OfflineCustomerInfoCallback>>()
+
+    private val productEntitlementMappingUpdateLock = Any()
+    private var productEntitlementMappingUpdateJob: Job? = null
+    private var isClosed = false
 
     @Synchronized
     fun resetOfflineCustomerInfoCache() {
@@ -73,6 +88,21 @@ internal class OfflineEntitlementsManager(
                 return
             }
         }
+        val mappingUpdateJob = if (deviceCache.getProductEntitlementMapping() == null) {
+            synchronized(productEntitlementMappingUpdateLock) { productEntitlementMappingUpdateJob }
+        } else {
+            null
+        }
+        if (mappingUpdateJob == null) {
+            calculateAndCacheOfflineCustomerInfo(appUserId)
+        } else {
+            mappingUpdateJob.invokeOnCompletion {
+                calculateAndCacheOfflineCustomerInfo(appUserId)
+            }
+        }
+    }
+
+    private fun calculateAndCacheOfflineCustomerInfo(appUserId: String) {
         offlineCustomerInfoCalculator.computeOfflineCustomerInfo(
             appUserId,
             onSuccess = { customerInfo ->
@@ -98,26 +128,75 @@ internal class OfflineEntitlementsManager(
         )
     }
 
-    fun updateProductEntitlementMappingCacheIfStale(completion: ((PurchasesError?) -> Unit)? = null) {
-        if (isOfflineEntitlementsEnabled() && deviceCache.isProductEntitlementMappingCacheStale()) {
-            debugLog { OfflineEntitlementsStrings.UPDATING_PRODUCT_ENTITLEMENT_MAPPING }
-            backend.getProductEntitlementMapping(
-                onSuccessHandler = { productEntitlementMapping ->
-                    deviceCache.cacheProductEntitlementMapping(productEntitlementMapping)
-                    debugLog { OfflineEntitlementsStrings.SUCCESSFULLY_UPDATED_PRODUCT_ENTITLEMENTS }
-                    completion?.invoke(null)
-                },
-                onErrorHandler = { e ->
-                    errorLog { OfflineEntitlementsStrings.ERROR_UPDATING_PRODUCT_ENTITLEMENTS.format(e) }
-                    completion?.invoke(e)
-                },
-            )
-        } else {
-            completion?.invoke(null)
+    fun updateProductEntitlementMappingCache(): Job? {
+        if (!isOfflineEntitlementsEnabled()) return null
+        return productEntitlementMappingTopicProvider?.let { startProductEntitlementMappingUpdate(it) }
+    }
+
+    fun close() {
+        synchronized(productEntitlementMappingUpdateLock) {
+            isClosed = true
+            productEntitlementMappingUpdateJob = null
+        }
+        scope.cancel()
+    }
+
+    private fun startProductEntitlementMappingUpdate(
+        topicProvider: ProductEntitlementMappingTopicProvider,
+    ): Job? {
+        fun finishUpdate(updateJob: Job) =
+            synchronized(productEntitlementMappingUpdateLock) {
+                if (productEntitlementMappingUpdateJob === updateJob) {
+                    productEntitlementMappingUpdateJob = null
+                }
+            }
+
+        val updateJob = synchronized(productEntitlementMappingUpdateLock) {
+            if (isClosed) {
+                return@synchronized null
+            }
+            productEntitlementMappingUpdateJob?.let { return@synchronized it }
+
+            scope.launch(start = CoroutineStart.LAZY) {
+                val currentJob = coroutineContext[Job] ?: return@launch
+                try {
+                    updateMappingFromRemoteConfig(topicProvider, currentJob)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (@Suppress("TooGenericExceptionCaught") error: Exception) {
+                    errorLog { OfflineEntitlementsStrings.ERROR_UPDATING_PRODUCT_ENTITLEMENTS.format(error) }
+                } finally {
+                    finishUpdate(currentJob)
+                }
+            }.also {
+                productEntitlementMappingUpdateJob = it
+            }
+        }
+        updateJob?.start()
+        return updateJob
+    }
+
+    private suspend fun updateMappingFromRemoteConfig(
+        topicProvider: ProductEntitlementMappingTopicProvider,
+        currentJob: Job,
+    ) {
+        // A generation change after the provider's read can invalidate the snapshot for all joined callers.
+        repeat(2) {
+            val snapshot = topicProvider.getProductEntitlementMapping()
+            synchronized(productEntitlementMappingUpdateLock) {
+                val isCurrentJob = !isClosed && !currentJob.isCancelled &&
+                    productEntitlementMappingUpdateJob === currentJob
+                if (!isCurrentJob || snapshot == null) return
+                if (!topicProvider.isCurrent(snapshot)) return@repeat
+
+                deviceCache.cacheProductEntitlementMapping(snapshot.mapping)
+            }
+            debugLog { OfflineEntitlementsStrings.SUCCESSFULLY_UPDATED_PRODUCT_ENTITLEMENTS }
+            return
         }
     }
 
-    // We disable offline entitlements in observer mode (finishTransactions = true) since it doesn't
+    // We disable offline entitlements in observer mode (finishTransactions = false) since it doesn't
     // provide any value and simplifies operations in that mode. Also on test store, since we don't have a store
     // to store purchases in the client.
     private fun isOfflineEntitlementsEnabled() = appConfig.finishTransactions &&

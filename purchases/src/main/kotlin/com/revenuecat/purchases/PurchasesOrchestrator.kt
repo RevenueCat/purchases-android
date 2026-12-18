@@ -506,6 +506,7 @@ internal class PurchasesOrchestrator(
             // After the refresh above so the resolution joins that request instead of priming its own.
             sdkSettingsConfigProvider.ensureSettingsDelivered()
         }
+        offlineEntitlementsManager.updateProductEntitlementMappingCache()
 
         if (refreshCustomerInfo && shouldRefreshCustomerInfo(firstTimeInForeground)) {
             log(LogIntent.DEBUG) { CustomerInfoStrings.CUSTOMERINFO_STALE_UPDATING_FOREGROUND }
@@ -529,7 +530,6 @@ internal class PurchasesOrchestrator(
         offeringsManager.onAppForeground(identityManager.currentAppUserID)
         postPendingTransactionsHelper.syncPendingPurchaseQueue(allowSharingPlayStoreAccount)
         synchronizeSubscriberAttributesIfNeeded(Delay.DEFAULT)
-        offlineEntitlementsManager.updateProductEntitlementMappingCacheIfStale()
         flushEvents(Delay.DEFAULT)
         if (firstTimeInForeground && isAndroidNOrNewer()) {
             diagnosticsSynchronizer?.syncDiagnosticsFileIfNeeded()
@@ -1181,6 +1181,7 @@ internal class PurchasesOrchestrator(
         synchronized(this@PurchasesOrchestrator) {
             state = state.copy(purchaseCallbacksByProductId = Collections.emptyMap())
         }
+        this.offlineEntitlementsManager.close()
         this.backend.close()
         this.configuredAdRewardsProvider.close()
         this.remoteConfigManager.close()
