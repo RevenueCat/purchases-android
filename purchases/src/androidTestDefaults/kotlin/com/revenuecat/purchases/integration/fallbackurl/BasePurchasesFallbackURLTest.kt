@@ -14,6 +14,7 @@ import com.revenuecat.purchases.awaitCustomerInfo
 import com.revenuecat.purchases.awaitOfferings
 import com.revenuecat.purchases.awaitPurchase
 import com.revenuecat.purchases.awaitRestore
+import com.revenuecat.purchases.common.HTTPResponseOriginalSource
 import com.revenuecat.purchases.common.sha1
 import com.revenuecat.purchases.factories.StoreTransactionFactory
 import com.revenuecat.purchases.helpers.mockQueryProductDetails
@@ -35,6 +36,7 @@ abstract class BasePurchasesFallbackURLTest : BasePurchasesIntegrationTest() {
 
     @Before
     fun setup() {
+        clearRemoteConfigCache()
         ensureBlockFinishes { latch ->
             setUpTest {
                 latch.countDown()
@@ -76,7 +78,19 @@ abstract class BasePurchasesFallbackURLTest : BasePurchasesIntegrationTest() {
 
     @Test
     fun canMakePurchasesFromFallbackURLUsingOfflineEntitlements() = runTest {
-        performPurchase()
+        val activePurchases = performPurchase()
+
+        simulateSdkRestart(
+            activity,
+            forceServerErrorsStrategy = ForceServerErrorStrategy.failExceptFallbackUrls,
+            initialActivePurchases = activePurchases,
+        )
+        waitForProductEntitlementMappingToUpdate()
+
+        verifyGetCustomerInfo(
+            shouldHaveAcknowledgedPurchase = false,
+            fetchPolicy = CacheFetchPolicy.FETCH_CURRENT,
+        )
     }
 
     @Test
@@ -150,6 +164,7 @@ abstract class BasePurchasesFallbackURLTest : BasePurchasesIntegrationTest() {
         mockBillingAbstract.mockQueryProductDetails()
 
         val offerings = Purchases.sharedInstance.awaitOfferings()
+        assertThat(offerings.originalSource).isEqualTo(HTTPResponseOriginalSource.FALLBACK)
 
         waitForProductEntitlementMappingToUpdate()
 

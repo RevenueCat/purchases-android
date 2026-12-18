@@ -77,6 +77,32 @@ abstract class BaseOfflineEntitlementsWithInitialRequestsAndInitialPurchasesTest
     override val initialActivePurchasesToUse: Map<String, StoreTransaction> get() = initialActivePurchases
 
     @Test
+    fun entersOfflineEntitlementsModeAfterSdkRestartUsingCachedProductEntitlementMapping() {
+        Purchases.sharedInstance.invalidateCustomerInfoCache()
+        simulateSdkRestart(
+            activity,
+            forceServerErrorsStrategy = ForceServerErrorStrategy.failAll,
+            initialActivePurchases = initialActivePurchases,
+        )
+
+        ensureBlockFinishes { latch ->
+            Purchases.sharedInstance.getCustomerInfoWith(
+                fetchPolicy = CacheFetchPolicy.FETCH_CURRENT,
+                onError = {
+                    fail("Expected success but got error: $it")
+                },
+                onSuccess = { customerInfo ->
+                    assertCustomerInfoHasExpectedPurchaseData(customerInfo)
+                    assertThat(customerInfo.originalSource)
+                        .isEqualTo(CustomerInfoOriginalSource.OFFLINE_ENTITLEMENTS)
+                    assertThat(customerInfo.loadedFromCache).isFalse
+                    latch.countDown()
+                },
+            )
+        }
+    }
+
+    @Test
     fun entersOfflineEntitlementsModeIfNoCachedCustomerInfoAndPostingPendingPurchasesReturns500() {
         ensureBlockFinishes { latch ->
             forceServerErrorsStrategy = ForceServerErrorStrategy.failAll
@@ -160,7 +186,7 @@ abstract class BaseOfflineEntitlementsWithInitialRequestsAndNoInitialPurchasesTe
     }
 
     @Test
-    fun entersOfflineEntitlementsModeIfPurchaseRequestReturns500() {
+    fun purchaseWhileBackendIsDownUsesProductEntitlementMappingFetchedFromRemoteConfig() {
         val storeProduct = StoreProductFactory.createGoogleStoreProduct()
 
         ensureBlockFinishes { latch ->

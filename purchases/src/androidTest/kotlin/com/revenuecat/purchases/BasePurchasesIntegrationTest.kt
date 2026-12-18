@@ -8,6 +8,8 @@ import com.revenuecat.purchases.common.BillingAbstract
 import com.revenuecat.purchases.common.caching.DeviceCache
 import com.revenuecat.purchases.common.networking.Endpoint
 import com.revenuecat.purchases.common.networking.HTTPResult
+import com.revenuecat.purchases.common.remoteconfig.RemoteConfigBlobStore
+import com.revenuecat.purchases.common.remoteconfig.RemoteConfigDiskCache
 import com.revenuecat.purchases.models.StoreTransaction
 import io.mockk.every
 import io.mockk.mockk
@@ -242,6 +244,13 @@ abstract class BasePurchasesIntegrationTest {
     ) {
         runBlocking(activity.lifecycleScope.coroutineContext) {
             testBody()
+        }
+    }
+
+    protected fun clearRemoteConfigCache() {
+        onActivityReady { activity ->
+            RemoteConfigDiskCache(activity.applicationContext).clear()
+            RemoteConfigBlobStore(activity.applicationContext).clear()
         }
     }
 
