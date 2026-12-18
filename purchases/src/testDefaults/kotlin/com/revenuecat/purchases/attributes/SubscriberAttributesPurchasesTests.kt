@@ -10,6 +10,7 @@ import com.revenuecat.purchases.CustomerAttribute
 import com.revenuecat.purchases.CustomerInfoHelper
 import com.revenuecat.purchases.CustomerInfoUpdateHandler
 import com.revenuecat.purchases.InternalRevenueCatAPI
+import com.revenuecat.purchases.LogHandler
 import com.revenuecat.purchases.PostPendingTransactionsHelper
 import com.revenuecat.purchases.PostReceiptHelper
 import com.revenuecat.purchases.PostTransactionWithProductDetailsHelper
@@ -28,6 +29,7 @@ import com.revenuecat.purchases.common.Delay
 import com.revenuecat.purchases.common.PlatformInfo
 import com.revenuecat.purchases.common.caching.DeviceCache
 import com.revenuecat.purchases.common.caching.LocalTransactionMetadataStore
+import com.revenuecat.purchases.common.currentLogHandler
 import com.revenuecat.purchases.common.events.EventsManager
 import com.revenuecat.purchases.common.offerings.OfferingsManager
 import com.revenuecat.purchases.common.offlineentitlements.OfflineEntitlementsManager
@@ -35,6 +37,7 @@ import com.revenuecat.purchases.common.subscriberattributes.SubscriberAttributeK
 import com.revenuecat.purchases.identity.IdentityManager
 import com.revenuecat.purchases.paywalls.PaywallPresentedCache
 import com.revenuecat.purchases.paywalls.FontLoader
+import com.revenuecat.purchases.strings.AttributionStrings
 import com.revenuecat.purchases.subscriberattributes.SubscriberAttribute
 import com.revenuecat.purchases.subscriberattributes.SubscriberAttributesManager
 import com.revenuecat.purchases.interfaces.SyncAttributesAndOfferingsCallback
@@ -167,6 +170,27 @@ class SubscriberAttributesPurchasesTests {
             localTransactionMetadataStore,
             postReceiptHelperMock,
         )
+    }
+
+    @Test
+    fun `setAttributes warns only for reserved keys and forwards all attributes`() {
+        val attributes = mapOf("\$appsflyerId" to "id", "\$custom" to null, "genre" to "rock")
+        every { subscriberAttributesManagerMock.setAttributes(any(), appUserId) } just Runs
+        val previousHandler = currentLogHandler
+        val handler = mockk<LogHandler>(relaxed = true)
+        currentLogHandler = handler
+        try {
+            underTest.setAttributes(attributes)
+
+            verify(exactly = 1) { subscriberAttributesManagerMock.setAttributes(attributes, appUserId) }
+            verify(exactly = 2) { handler.w(any(), any()) }
+            for (key in listOf("\$appsflyerId", "\$custom")) {
+                val warning = AttributionStrings.RESERVED_ATTRIBUTE.format(key)
+                verify { handler.w(any(), match { it.contains(warning) }) }
+            }
+        } finally {
+            currentLogHandler = previousHandler
+        }
     }
 
     @Test

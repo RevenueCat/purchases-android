@@ -1381,6 +1381,11 @@ internal class PurchasesOrchestrator(
 
     fun setAttributes(attributes: Map<String, String?>) {
         log(LogIntent.DEBUG) { AttributionStrings.METHOD_CALLED.format("setAttributes") }
+        for (key in attributes.keys) {
+            if (key.startsWith('$')) {
+                log(LogIntent.WARNING) { AttributionStrings.RESERVED_ATTRIBUTE.format(key) }
+            }
+        }
         subscriberAttributesManager.setAttributes(attributes, appUserID)
     }
 

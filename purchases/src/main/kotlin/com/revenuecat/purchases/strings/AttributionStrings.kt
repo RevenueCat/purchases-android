@@ -1,6 +1,9 @@
 package com.revenuecat.purchases.strings
 
 internal object AttributionStrings {
+    const val RESERVED_ATTRIBUTE = "RevenueCat reserves the '$' prefix used in '%s'. " +
+        "Use the dedicated SDK setter when available or choose a custom key without the prefix. " +
+        "Using setAttributes for reserved keys can prevent integrations from working."
     const val ATTRIBUTES_SYNC_ERROR = "Error when syncing subscriber attributes. App User ID: %s, Error: %s"
     const val ATTRIBUTES_SYNC_SUCCESS = "Subscriber attributes synced successfully for App User ID: %s"
     const val DELETING_ATTRIBUTES = "Deleting subscriber attributes for %s from cache"
