@@ -161,7 +161,7 @@ GEM
       xcodeproj (>= 1.13.0, < 2.0.0)
       xcpretty (~> 0.4.1)
       xcpretty-travis-formatter (>= 0.0.3, < 2.0.0)
-    fastlane-plugin-sentry (2.8.3)
+    fastlane-plugin-sentry (2.9.0)
       os (~> 1.1, >= 1.1.4)
     fastlane-plugin-versioning_android (0.1.1)
     fastlane-sirp (1.1.0)
@@ -417,7 +417,7 @@ CHECKSUMS
   fastimage (2.4.3) sha256=304457e3c35bfdaefda3f1dacab2222a96b230b8ce6977b6b54748c1cc7ec539
   fastlane (2.243.0) sha256=33a17d4eb216a40f6b4ec85986e62e5bce5074b85ec51998b1085e1a8701c0a7
   fastlane-plugin-revenuecat_internal (0.9.1)
-  fastlane-plugin-sentry (2.8.3) sha256=c7145f0a64e364c98c31cd7dc91ba11c702d8f127247afb89669efb234bbf01d
+  fastlane-plugin-sentry (2.9.0) sha256=7868c98614e78ff64549260ea68d5daf01bebe3accc088796db39a4990f1274f
   fastlane-plugin-versioning_android (0.1.1) sha256=92cb9388dea0af4df8bf24091356239558cc39657bc791a4d8717308411b742a
   fastlane-sirp (1.1.0) sha256=10bc94f9682efd8e1badfb31452a76dd8981f1f3a33717c765fde6d75b54d847
   gh_inspector (1.1.3) sha256=04cca7171b87164e053aa43147971d3b7f500fcb58177698886b48a9fc4a1939
