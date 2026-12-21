@@ -23,6 +23,7 @@ import com.revenuecat.purchases.PurchasesConfiguration
 import com.revenuecat.purchases.amazon.AmazonConfiguration
 import com.revenuecat.purchases.galaxy.GalaxyBillingMode
 import com.revenuecat.purchases.galaxy.GalaxyConfiguration
+import com.revenuecat.purchases.identity.AuthenticationConfiguration
 import com.revenuecat.purchases_sample.BuildConfig
 import com.revenuecat.purchases_sample.R
 import com.revenuecat.purchases_sample.databinding.FragmentConfigureBinding
@@ -164,17 +165,19 @@ class ConfigureFragment : Fragment() {
                 Store.GOOGLE -> PurchasesConfiguration.Builder(application, apiKey)
             }
 
-        val configuration = configurationBuilder
+        configurationBuilder
             .diagnosticsEnabled(true)
             .entitlementVerificationMode(entitlementVerificationMode)
             .purchasesAreCompletedBy(purchasesAreCompletedBy)
             .pendingTransactionsForPrepaidPlansEnabled(true)
-            .iamEnabled(binding.iamEnabledCheckbox.isChecked)
-            .build()
+        if (binding.iamEnabledCheckbox.isChecked) {
+            configurationBuilder.authenticationConfiguration(
+                AuthenticationConfiguration.Builder().delegate(application).build(),
+            )
+        }
+        val configuration = configurationBuilder.build()
         Purchases.configure(configuration)
         application.iamEnabled = binding.iamEnabledCheckbox.isChecked
-        // The application holds the delegate strongly; Authentication only keeps a weak reference.
-        if (application.iamEnabled) Purchases.sharedInstance.authentication.delegate = application
         Purchases.sharedInstance.debugEventListener = DebugEventListener { event ->
             android.util.Log.d("PurchaseTester", "DebugEvent: ${event.name} ${event.properties}")
         }

@@ -380,7 +380,7 @@ internal class PurchasesOrchestrator(
         ::dispatch,
         currentAppUserID = { identityManager.currentAppUserID },
         currentAccessToken = tokenManager::currentAccessToken,
-    )
+    ).apply { delegate = initialConfiguration.authenticationConfiguration?.delegate }
 
     /** IAM login and logout for other RevenueCat SDKs; see [Authentication]. */
     val authentication: Authentication by lazy {

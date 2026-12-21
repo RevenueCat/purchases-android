@@ -17,6 +17,7 @@ internal object VirtualCurrencyStrings {
     const val VIRTUAL_CURRENCIES_SPENT_ON_NETWORK = "VirtualCurrencies spent on the network."
     const val VIRTUAL_CURRENCIES_SPENT_ON_NETWORK_ERROR = "Attempt to spend VirtualCurrencies on network " +
         "failed. Error: %s"
-    const val SPEND_REQUIRES_IAM = "Spending virtual currencies requires configuring the SDK with iamEnabled(true)."
+    const val SPEND_REQUIRES_IAM =
+        "Spending virtual currencies requires configuring the SDK with authenticationConfiguration(...)."
     const val ERROR_DECODING_CACHED_VIRTUAL_CURRENCIES = "Couldn't decode cached VirtualCurrencies. Error: %s"
 }

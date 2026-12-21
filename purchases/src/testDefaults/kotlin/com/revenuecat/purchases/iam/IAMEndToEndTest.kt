@@ -23,6 +23,7 @@ import com.revenuecat.purchases.PurchasesFactory
 import com.revenuecat.purchases.PurchasesState
 import com.revenuecat.purchases.PurchasesStateCache
 import com.revenuecat.purchases.common.PlatformInfo
+import com.revenuecat.purchases.identity.AuthenticationConfiguration
 import com.revenuecat.purchases.identity.AuthenticationDelegate
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.interfaces.ReceiveOfferingsCallback
@@ -95,12 +96,12 @@ internal abstract class IAMEndToEndTest {
         billing = FakeBilling(PurchasesStateCache(PurchasesState()))
         val builder = PurchasesConfiguration.Builder(application, apiKey)
             .appUserID(appUserID)
-            .iamEnabled(iamEnabled)
             .dangerousSettings(DangerousSettings(autoSyncPurchases = autoSyncPurchases))
             .diagnosticsEnabled(false)
             // The fake's responses are unsigned. Verifying them fails every response, and failed responses are
             // never ETag-cached.
             .entitlementVerificationMode(EntitlementVerificationMode.DISABLED)
+        if (iamEnabled) builder.authenticationConfiguration(AuthenticationConfiguration.Builder().build())
         service?.let { builder.service(it) }
         val configuration = builder.build()
         purchases = PurchasesFactory(isDebugBuild = { true }).createPurchases(

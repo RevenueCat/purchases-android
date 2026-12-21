@@ -1,9 +1,12 @@
+@file:OptIn(InternalRevenueCatAPI::class)
+
 package com.revenuecat.purchases
 
 import android.content.Context
 import com.revenuecat.purchases.ads.events.AdTracker
 import com.revenuecat.purchases.common.isDeviceProtectedStorageCompat
 import com.revenuecat.purchases.galaxy.GalaxyBillingMode
+import com.revenuecat.purchases.identity.AuthenticationConfiguration
 import java.util.concurrent.ExecutorService
 
 /**
@@ -52,7 +55,11 @@ public open class PurchasesConfiguration(builder: Builder) {
     public val galaxyBillingMode: GalaxyBillingMode
 
     @get:JvmSynthetic
+    internal val authenticationConfiguration: AuthenticationConfiguration?
+
+    @get:JvmSynthetic
     internal val iamEnabled: Boolean
+        get() = authenticationConfiguration != null
 
     @get:JvmSynthetic
     internal val adTrackingEnabled: Boolean
@@ -84,11 +91,10 @@ public open class PurchasesConfiguration(builder: Builder) {
         this.preferredUILocaleOverride = builder.preferredUILocaleOverride
 
         this.galaxyBillingMode = builder.galaxyBillingMode
-        this.iamEnabled = builder.iamEnabled
+        this.authenticationConfiguration = builder.authenticationConfiguration
         this.adTrackingEnabled = builder.adTrackingEnabled
     }
 
-    @OptIn(InternalRevenueCatAPI::class)
     internal fun copy(
         appUserID: String? = this.appUserID,
         service: ExecutorService? = this.service,
@@ -105,8 +111,8 @@ public open class PurchasesConfiguration(builder: Builder) {
             .deviceIdentifierCollectionMode(deviceIdentifierCollectionMode)
             .preferredUILocaleOverride(preferredUILocaleOverride)
             .galaxyBillingMode(galaxyBillingMode)
-            .iamEnabled(iamEnabled)
             .adTrackingEnabled(adTrackingEnabled)
+        builder.authenticationConfiguration = authenticationConfiguration
         if (service != null) {
             builder = builder.service(service)
         }
@@ -158,7 +164,7 @@ public open class PurchasesConfiguration(builder: Builder) {
         internal var galaxyBillingMode: GalaxyBillingMode = GalaxyBillingMode.PRODUCTION
 
         @set:JvmSynthetic @get:JvmSynthetic
-        internal var iamEnabled: Boolean = false
+        internal var authenticationConfiguration: AuthenticationConfiguration? = null
 
         @set:JvmSynthetic @get:JvmSynthetic
         internal var adTrackingEnabled: Boolean = true
@@ -372,12 +378,23 @@ public open class PurchasesConfiguration(builder: Builder) {
         }
 
         /**
-         * Enabling this instructs the SDK to prefer using token-based user sessions
-         * for communicating with the server. Default is disabled.
+         * Enables IAM: the SDK prefers token-based user sessions for communicating with the server. Default is
+         * disabled.
          */
         @InternalRevenueCatAPI
+        public fun authenticationConfiguration(authenticationConfiguration: AuthenticationConfiguration): Builder =
+            apply {
+                this.authenticationConfiguration = authenticationConfiguration
+            }
+
+        /**
+         * Enabling this instructs the SDK to prefer using token-based user sessions
+         * for communicating with the server. Default is disabled. `false` clears any [authenticationConfiguration].
+         */
+        @Deprecated("Use authenticationConfiguration instead.")
+        @InternalRevenueCatAPI
         public fun iamEnabled(iamEnabled: Boolean): Builder = apply {
-            this.iamEnabled = iamEnabled
+            this.authenticationConfiguration = if (iamEnabled) AuthenticationConfiguration.Builder().build() else null
         }
 
         /**
@@ -407,7 +424,7 @@ public open class PurchasesConfiguration(builder: Builder) {
         if (deviceIdentifierCollectionMode != other.deviceIdentifierCollectionMode) return false
         if (preferredUILocaleOverride != other.preferredUILocaleOverride) return false
         if (galaxyBillingMode != other.galaxyBillingMode) return false
-        if (iamEnabled != other.iamEnabled) return false
+        if (authenticationConfiguration != other.authenticationConfiguration) return false
         if (adTrackingEnabled != other.adTrackingEnabled) return false
 
         return true
@@ -426,7 +443,7 @@ public open class PurchasesConfiguration(builder: Builder) {
         result = 31 * result + deviceIdentifierCollectionMode.hashCode()
         result = 31 * result + (preferredUILocaleOverride?.hashCode() ?: 0)
         result = 31 * result + (galaxyBillingMode.hashCode())
-        result = 31 * result + iamEnabled.hashCode()
+        result = 31 * result + (authenticationConfiguration?.hashCode() ?: 0)
         result = 31 * result + adTrackingEnabled.hashCode()
         return result
     }

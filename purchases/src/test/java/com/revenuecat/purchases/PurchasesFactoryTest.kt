@@ -21,6 +21,8 @@ import com.revenuecat.purchases.common.networking.Endpoint
 import com.revenuecat.purchases.common.networking.HTTPResult
 import com.revenuecat.purchases.common.sdksettings.DiagnosticsSettings
 import com.revenuecat.purchases.common.sdksettings.SdkSettings
+import com.revenuecat.purchases.identity.AuthenticationConfiguration
+import com.revenuecat.purchases.identity.AuthenticationDelegate
 import com.revenuecat.purchases.paywalls.events.PaywallEvent
 import com.revenuecat.purchases.paywalls.events.PaywallEventType
 import io.mockk.clearAllMocks
@@ -279,7 +281,35 @@ class PurchasesFactoryTest {
     }
 
     @Test
-    fun `creating purchases with iamEnabled threads it into the constructed TokenManager`() {
+    fun `creating purchases with authenticationConfiguration enables the TokenManager and sets the delegate`() {
+        val application = spyk(ApplicationProvider.getApplicationContext<Application>())
+        every { application.applicationContext } returns application
+        every { application.checkCallingOrSelfPermission(Manifest.permission.INTERNET) } returns
+            PackageManager.PERMISSION_GRANTED
+        val delegate = object : AuthenticationDelegate {
+            override fun authenticatorDidEncounterError(error: PurchasesError) = Unit
+        }
+        val configuration = PurchasesConfiguration.Builder(application, "fakeApiKey")
+            .appUserID("appUserID")
+            .store(Store.PLAY_STORE)
+            .authenticationConfiguration(AuthenticationConfiguration.Builder().delegate(delegate).build())
+            .build()
+
+        val purchases = purchasesFactory.createPurchases(
+            configuration = configuration,
+            platformInfo = PlatformInfo(flavor = "test", version = null),
+            proxyURL = null,
+            overrideBillingAbstract = mockk<BillingAbstract>(relaxed = true),
+        )
+
+        assertThat(purchases.purchasesOrchestrator.tokenManager.enabled).isTrue()
+        assertThat(purchases.purchasesOrchestrator.authentication.delegate).isSameAs(delegate)
+        purchases.close()
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun `creating purchases with deprecated iamEnabled enables the TokenManager`() {
         val application = spyk(ApplicationProvider.getApplicationContext<Application>())
         every { application.applicationContext } returns application
         every { application.checkCallingOrSelfPermission(Manifest.permission.INTERNET) } returns
@@ -298,6 +328,7 @@ class PurchasesFactoryTest {
         )
 
         assertThat(purchases.purchasesOrchestrator.tokenManager.enabled).isTrue()
+        assertThat(purchases.purchasesOrchestrator.authentication.delegate).isNull()
         purchases.close()
     }
 
@@ -320,6 +351,7 @@ class PurchasesFactoryTest {
         )
 
         assertThat(purchases.purchasesOrchestrator.tokenManager.enabled).isFalse()
+        assertThat(purchases.purchasesOrchestrator.authentication.delegate).isNull()
         purchases.close()
     }
 

@@ -7,6 +7,8 @@ import com.revenuecat.purchases.PurchasesAreCompletedBy.REVENUECAT
 import com.revenuecat.purchases.common.CurrentThreadExecutorService
 import com.revenuecat.purchases.common.isDeviceProtectedStorageCompat
 import com.revenuecat.purchases.galaxy.GalaxyBillingMode
+import com.revenuecat.purchases.identity.AuthenticationConfiguration
+import com.revenuecat.purchases.identity.AuthenticationDelegate
 import io.mockk.every
 import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
@@ -56,6 +58,7 @@ class PurchasesConfigurationTest {
             .isEqualTo(DeviceIdentifierCollectionMode.AUTOMATIC)
         assertThat(purchasesConfiguration.preferredUILocaleOverride).isNull()
         assertThat(purchasesConfiguration.iamEnabled).isFalse
+        assertThat(purchasesConfiguration.authenticationConfiguration).isNull()
         assertThat(purchasesConfiguration.adTrackingEnabled).isTrue()
     }
 
@@ -239,8 +242,126 @@ class PurchasesConfigurationTest {
 
     @OptIn(InternalRevenueCatAPI::class)
     @Test
-    fun `PurchasesConfiguration sets iamEnabled correctly`() {
-        val purchasesConfiguration = builder.iamEnabled(true).build()
+    fun `authenticationConfiguration enables IAM and keeps the delegate`() {
+        val delegate = TestDelegate()
+        val authConfiguration = AuthenticationConfiguration.Builder().delegate(delegate).build()
+
+        val purchasesConfiguration = builder.authenticationConfiguration(authConfiguration).build()
+
         assertThat(purchasesConfiguration.iamEnabled).isTrue
+        assertThat(purchasesConfiguration.authenticationConfiguration).isEqualTo(authConfiguration)
+        assertThat(purchasesConfiguration.authenticationConfiguration?.delegate).isSameAs(delegate)
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `authenticationConfiguration does not retain the delegate`() {
+        val purchasesConfiguration = builder
+            .authenticationConfiguration(AuthenticationConfiguration.Builder().delegate(TestDelegate()).build())
+            .build()
+
+        // GC is not guaranteed on the first request; a strong reference would keep the delegate forever.
+        repeat(MAX_GC_ATTEMPTS) {
+            if (purchasesConfiguration.authenticationConfiguration?.delegate == null) return@repeat
+            System.gc()
+        }
+
+        assertThat(purchasesConfiguration.authenticationConfiguration?.delegate).isNull()
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `authenticationConfiguration hashCode ignores the delegate`() {
+        val first = AuthenticationConfiguration.Builder().delegate(TestDelegate()).build()
+        val second = AuthenticationConfiguration.Builder().delegate(TestDelegate()).build()
+
+        assertThat(first.hashCode()).isEqualTo(second.hashCode())
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `later builder changes don't affect a built configuration`() {
+        val purchasesConfiguration = builder
+            .authenticationConfiguration(AuthenticationConfiguration.Builder().build())
+            .build()
+
+        @Suppress("DEPRECATION")
+        builder.iamEnabled(false)
+
+        assertThat(purchasesConfiguration.iamEnabled).isTrue
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `copy preserves authenticationConfiguration`() {
+        val authConfiguration = AuthenticationConfiguration.Builder().delegate(TestDelegate()).build()
+        val purchasesConfiguration = builder.authenticationConfiguration(authConfiguration).build()
+
+        val copy = purchasesConfiguration.copy(appUserID = "another-user")
+
+        assertThat(copy.authenticationConfiguration).isEqualTo(authConfiguration)
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `PurchasesConfiguration equality compares authenticationConfiguration by value`() {
+        val delegate = TestDelegate()
+        val first = PurchasesConfiguration.Builder(context, apiKey)
+            .authenticationConfiguration(AuthenticationConfiguration.Builder().delegate(delegate).build())
+            .build()
+        val second = PurchasesConfiguration.Builder(context, apiKey)
+            .authenticationConfiguration(AuthenticationConfiguration.Builder().delegate(delegate).build())
+            .build()
+        val otherDelegate = PurchasesConfiguration.Builder(context, apiKey)
+            .authenticationConfiguration(AuthenticationConfiguration.Builder().delegate(TestDelegate()).build())
+            .build()
+        val disabled = PurchasesConfiguration.Builder(context, apiKey).build()
+
+        assertThat(first).isEqualTo(second)
+        assertThat(first.hashCode()).isEqualTo(second.hashCode())
+        assertThat(first).isNotEqualTo(otherDelegate)
+        assertThat(first).isNotEqualTo(disabled)
+    }
+
+    @Suppress("DEPRECATION")
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `deprecated iamEnabled true sets an empty authenticationConfiguration`() {
+        val purchasesConfiguration = builder.iamEnabled(true).build()
+
+        assertThat(purchasesConfiguration.iamEnabled).isTrue
+        assertThat(purchasesConfiguration.authenticationConfiguration)
+            .isEqualTo(AuthenticationConfiguration.Builder().build())
+    }
+
+    @Suppress("DEPRECATION")
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `deprecated iamEnabled false clears authenticationConfiguration`() {
+        val purchasesConfiguration = builder
+            .authenticationConfiguration(AuthenticationConfiguration.Builder().delegate(TestDelegate()).build())
+            .iamEnabled(false)
+            .build()
+
+        assertThat(purchasesConfiguration.iamEnabled).isFalse
+        assertThat(purchasesConfiguration.authenticationConfiguration).isNull()
+    }
+
+    @Suppress("DEPRECATION")
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `deprecated iamEnabled false after true disables IAM`() {
+        val purchasesConfiguration = builder.iamEnabled(true).iamEnabled(false).build()
+
+        assertThat(purchasesConfiguration.authenticationConfiguration).isNull()
+    }
+
+    private companion object {
+        const val MAX_GC_ATTEMPTS = 50
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    private class TestDelegate : AuthenticationDelegate {
+        override fun authenticatorDidEncounterError(error: PurchasesError) = Unit
     }
 }

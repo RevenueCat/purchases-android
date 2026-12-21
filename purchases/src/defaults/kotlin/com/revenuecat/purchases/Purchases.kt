@@ -143,7 +143,7 @@ public class Purchases internal constructor(
 
     /**
      * IAM login and logout, for other RevenueCat SDKs. Requires
-     * `PurchasesConfiguration.Builder.iamEnabled(true)`; see [Authentication].
+     * `PurchasesConfiguration.Builder.authenticationConfiguration`; see [Authentication].
      */
     @InternalRevenueCatAPI
     public val authentication: Authentication
