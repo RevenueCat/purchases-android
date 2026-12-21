@@ -12,6 +12,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.core.graphics.drawable.toDrawable
+import coil.EventListener
 import coil.ImageLoader
 import coil.decode.DataSource
 import coil.request.SuccessResult
@@ -36,7 +37,8 @@ private const val INDEX_FILE_NAME = "offerings_folders.index"
 private const val OFFERINGS_JSON_FILE_NAME = "offerings.json"
 
 internal data class PaywallResources(
-    val offering: Offering,
+    val offeringId: String,
+    val offering: kotlin.Result<Offering>,
     val parentFolder: String,
 )
 
@@ -65,27 +67,27 @@ internal class PaywallResourcesProvider : PreviewParameterProvider<PaywallResour
             indices.mapNotNull { (start, end) ->
                 val offeringJsonString = getResourceStream(offeringsJsonFilePath).readOfferingAt(start, end)
                 val offeringJsonObject = JSONObject(offeringJsonString)
-                val hasPaywall = offeringJsonObject.optString("paywall_components").isNotBlank()
-                if (!hasPaywall) return@mapNotNull null
+                if (offeringJsonObject.isNull("paywall_components")) return@mapNotNull null
 
                 offeringJsonObject.put("packages", packagesArray)
-                val offeringId = offeringJsonObject.getString("identifier")
-                val offeringsJsonObject = JSONObject()
-                    .put("current_offering_id", offeringId)
-                    .put("offerings", JSONArray().put(offeringJsonObject))
-                    .put("ui_config", uiConfig)
-
-                createOfferings(offeringsJsonObject)
-                    .current
-                    ?.takeUnless { it.paywallComponents == null }
-                    ?.let { offering ->
-                        PaywallResources(
-                            offering = offering,
-                            parentFolder = folder,
-                        )
+                val offeringId = offeringJsonObject.optString("identifier")
+                // Keep failures local to one preview and one parameterized Paparazzi test.
+                val offering = runCatching {
+                    val offerings = JSONObject()
+                        .put("current_offering_id", offeringId)
+                        .put("offerings", JSONArray().put(offeringJsonObject))
+                        .put("ui_config", uiConfig)
+                    val parsed = checkNotNull(createOfferings(offerings).current) {
+                        "Failed to parse offering '$offeringId' in $offeringsJsonFilePath"
                     }
+                    checkNotNull(parsed.paywallComponents) {
+                        "Lost paywall components for '$offeringId' while decoding $offeringsJsonFilePath"
+                    }
+                    parsed
+                }
+                PaywallResources(offeringId = offeringId, offering = offering, parentFolder = folder)
             }
-        }.sortedBy { it.offering.identifier }
+        }.sortedBy { it.offeringId }
 
     private fun createOfferings(offeringsJsonObject: JSONObject): Offerings =
         createOfferingsMethod(offeringParser, offeringsJsonObject, emptyMap<String, List<StoreProduct>>()) as Offerings
@@ -174,11 +176,25 @@ internal class PaywallResourcesProvider : PreviewParameterProvider<PaywallResour
 internal fun PaywallComponentsTemplate_Preview(
     @PreviewParameter(PaywallResourcesProvider::class) paywall: PaywallResources,
 ) {
-    val offering = paywall.offering
+    PaywallComponentsTemplate(paywall, failOnValidationError = false)
+}
+
+@Composable
+internal fun PaywallComponentsTemplate(
+    paywall: PaywallResources,
+    failOnValidationError: Boolean,
+    imageListener: EventListener = EventListener.NONE,
+) {
+    val offering = paywall.offering.getOrElse { error ->
+        if (failOnValidationError) throw error
+        Text("Could not load paywall '${paywall.offeringId}': ${error.message}")
+        return
+    }
     val parentFolder = paywall.parentFolder
-    // validatePaywallComponentsDataOrNullForPreviews should only return null if the Offering has no paywallComponents,
-    // but we filter those out in the PaywallResourcesProvider.
-    when (val result = offering.validatePaywallComponentsDataOrNullForPreviews()!!) {
+    val result = checkNotNull(offering.validatePaywallComponentsDataOrNullForPreviews()) {
+        "Could not decode paywall '${offering.identifier}' in $parentFolder"
+    }
+    when (result) {
         is Result.Success -> {
             val validationResult = result.value
             val state = offering.toComponentsPaywallState(
@@ -188,7 +204,7 @@ internal fun PaywallComponentsTemplate_Preview(
                 purchases = MockPurchasesType(),
             )
 
-            ProvidePreviewImageLoader(PaywallTemplateImageLoader(LocalContext.current, parentFolder)) {
+            ProvidePreviewImageLoader(PaywallTemplateImageLoader(LocalContext.current, parentFolder, imageListener)) {
                 LoadedPaywallComponents(
                     state = state,
                     clickHandler = { },
@@ -196,6 +212,9 @@ internal fun PaywallComponentsTemplate_Preview(
             }
         }
         is Result.Error -> {
+            check(!failOnValidationError) {
+                "Invalid paywall '${offering.identifier}' in $parentFolder: ${result.value.distinct().joinToString()}"
+            }
             Column {
                 Text("Encountered validation errors:")
                 result.value.forEach { error -> Text(error.toString()) }
@@ -208,8 +227,10 @@ internal fun PaywallComponentsTemplate_Preview(
 private fun PaywallTemplateImageLoader(
     context: Context,
     parentFolder: String,
+    imageListener: EventListener,
 ): ImageLoader {
     return ImageLoader.Builder(context)
+        .eventListener(imageListener)
         .components {
             add { chain ->
                 val url = URI(chain.request.data as String)
@@ -217,7 +238,9 @@ private fun PaywallTemplateImageLoader(
                 val resourcePath = parentFolder + "/" +
                     url.host.split('.').dropLast(1).reversed().joinToString("/") +
                     url.path
-                val bitmap = BitmapFactory.decodeStream(getResourceStream(resourcePath))
+                val bitmap = checkNotNull(getResourceStream(resourcePath).use { BitmapFactory.decodeStream(it) }) {
+                    "Could not decode paywall image '$resourcePath'"
+                }
 
                 SuccessResult(
                     drawable = bitmap.toDrawable(context.resources),

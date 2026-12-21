@@ -1,13 +1,16 @@
 package com.revenuecat.purchases.ui.revenuecatui.snapshottests
 
 import app.cash.paparazzi.DeviceConfig
+import coil.EventListener
+import coil.request.ErrorResult
+import coil.request.ImageRequest
 import com.android.resources.Density
 import com.android.resources.ScreenOrientation
 import com.android.resources.ScreenRatio
 import com.android.resources.ScreenSize
 import com.revenuecat.purchases.LogHandler
 import com.revenuecat.purchases.Purchases
-import com.revenuecat.purchases.ui.revenuecatui.components.PaywallComponentsTemplate_Preview
+import com.revenuecat.purchases.ui.revenuecatui.components.PaywallComponentsTemplate
 import com.revenuecat.purchases.ui.revenuecatui.components.PaywallResources
 import com.revenuecat.purchases.ui.revenuecatui.components.PaywallResourcesProvider
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -22,9 +25,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 import org.junit.runners.Parameterized.Parameters
+import java.util.concurrent.atomic.AtomicReference
 
 /**
- * This is used to record screenshots of our [PaywallComponentsTemplate_Preview] with a fixed resolution and density.
+ * This is used to record screenshots of our [PaywallComponentsTemplate] with a fixed resolution and density.
  * They're then uploaded to our paywall-rendering-validation repository to be able to validate rendering of all
  * platforms.
  */
@@ -64,10 +68,12 @@ class PaywallComponentsTemplatePreviewRecorder internal constructor(
             // We have to replace the log handler, as the default one uses android.util.Log, which gives an
             // UnsatisfiedLinkError on Paparazzi.
             Purchases.logHandler = PrintLnLogHandler
-            return PaywallResourcesProvider()
+            val parameters = PaywallResourcesProvider()
                 .values
-                .map { paywall -> arrayOf(paywall.offering.identifier.percentEncoded(), paywall) }
+                .map { paywall -> arrayOf<Any>(paywall.offeringId.percentEncoded(), paywall) }
                 .toList()
+            check(parameters.isNotEmpty()) { "No paywalls loaded from paywall-preview-resources" }
+            return parameters
         }
 
         // Percent-encodes this String, keeping only ASCII letters, digits, '.' and '-' literal (all of which Paparazzi
@@ -97,9 +103,17 @@ class PaywallComponentsTemplatePreviewRecorder internal constructor(
     @Suppress("TestFunctionName", "FunctionNaming")
     @Test
     fun PaywallComponentsTemplate_Test() {
-        screenshotTest {
-            PaywallComponentsTemplate_Preview(paywall = paywall)
+        // Coil converts loader exceptions into error results, so a PNG alone doesn't prove images loaded.
+        val imageError = AtomicReference<Throwable>()
+        val listener = object : EventListener {
+            override fun onError(request: ImageRequest, result: ErrorResult) {
+                imageError.compareAndSet(null, result.throwable)
+            }
         }
+        screenshotTest {
+            PaywallComponentsTemplate(paywall = paywall, failOnValidationError = true, imageListener = listener)
+        }
+        imageError.get()?.let { throw AssertionError("Image failed for '${paywall.offeringId}'", it) }
     }
 
     private object PrintLnLogHandler : LogHandler {
