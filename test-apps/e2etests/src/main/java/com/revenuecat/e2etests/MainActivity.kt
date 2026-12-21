@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.revenuecat.e2etests.checkpoint.CheckpointScreen
 import com.revenuecat.e2etests.main.DeveloperProvidedOfferingScreen
+import com.revenuecat.e2etests.main.IntroOffersScreen
 import com.revenuecat.e2etests.main.MainPage
 import com.revenuecat.e2etests.main.NoPaywallScreen
 import com.revenuecat.e2etests.ui.theme.PurchasesandroidTheme
@@ -44,6 +45,9 @@ class MainActivity : ComponentActivity(), PaywallResultHandler {
         val checkpointIdentifier = intent.getStringExtra(CHECKPOINT_IDENTIFIER_EXTRA_KEY)
         val checkpointAttribute = intent.getStringExtra(CHECKPOINT_ATTRIBUTE_EXTRA_KEY)
         val checkpointPresenter = intent.getStringExtra(CHECKPOINT_PRESENTER_EXTRA_KEY)
+        val productIds = intent.getStringExtra(PRODUCT_IDS_EXTRA_KEY)
+            ?.split(",")
+            .orEmpty()
         setContent {
             PurchasesandroidTheme {
                 when (flow) {
@@ -64,6 +68,7 @@ class MainActivity : ComponentActivity(), PaywallResultHandler {
                         useAppPresenter = checkpointPresenter == APP_CHECKPOINT_PRESENTER,
                         attribute = checkpointAttribute,
                     )
+                    E2ETestFlow.INTRO_OFFERS -> IntroOffersScreen(productIds = productIds)
                     null -> MainPage()
                 }
             }
@@ -98,5 +103,8 @@ class MainActivity : ComponentActivity(), PaywallResultHandler {
 
         // Sets the `should_use_custom_ui` attribute before the hit.
         const val CHECKPOINT_ATTRIBUTE_EXTRA_KEY = "checkpoint_attribute"
+
+        // Comma-separated product ids for the intro offers flow.
+        const val PRODUCT_IDS_EXTRA_KEY = "product_ids"
     }
 }

@@ -11,6 +11,7 @@ internal enum class E2ETestFlow(val rawValue: String) {
     OPEN_NO_PAYWALL("open_no_paywall"),
     OPEN_DEVELOPER_PROVIDED_OFFERING("open_developer_provided_offering"),
     OPEN_CHECKPOINT("open_checkpoint"),
+    INTRO_OFFERS("intro_offers"),
     ;
 
     companion object {

@@ -1,0 +1,67 @@
+# Test Store introductory offers report the payment mode their pricing phases describe, and a paid
+# upfront intro can be purchased.
+#
+# The app loads three $9.99 monthly Test Store products, all attached to the `pro` entitlement:
+#   - e2e_intro_free_trial: 1 week free trial
+#   - e2e_intro_pay_as_you_go: $1.99 per month for 3 months
+#   - e2e_intro_pay_upfront: $4.99 once for 3 months
+#
+# Prices are formatted with the device's locale, so price assertions only match the amount, with
+# either decimal separator.
+#
+# Run locally against the test store:
+#   maestro test maestro/e2e_tests/test_store_intro_offers.yaml
+
+appId: com.revenuecat.e2etests
+name: Test Store intro offers report their payment mode
+---
+- launchApp:
+    clearState: true
+    arguments:
+      e2e_test_flow: intro_offers
+      product_ids: e2e_intro_free_trial,e2e_intro_pay_as_you_go,e2e_intro_pay_upfront
+- extendedWaitUntil:
+    visible: "products loaded: 3"
+    timeout: 15000
+- assertVisible: "entitlement \\(pro\\): nil"
+- takeScreenshot: "test_store_intro_offers - products"
+
+- assertVisible: "e2e_intro_free_trial price: .*9[.,]99.*"
+- assertVisible: "e2e_intro_free_trial period: P1M"
+- assertVisible: "e2e_intro_free_trial offer payment mode: FREE_TRIAL"
+- assertVisible: "e2e_intro_free_trial offer price: .*0[.,]00.*"
+- assertVisible: "e2e_intro_free_trial offer period: P1W"
+- assertVisible: "e2e_intro_free_trial offer cycles: 1"
+
+- assertVisible: "e2e_intro_pay_as_you_go price: .*9[.,]99.*"
+- assertVisible: "e2e_intro_pay_as_you_go period: P1M"
+- assertVisible: "e2e_intro_pay_as_you_go offer payment mode: DISCOUNTED_RECURRING_PAYMENT"
+- assertVisible: "e2e_intro_pay_as_you_go offer price: .*1[.,]99.*"
+- assertVisible: "e2e_intro_pay_as_you_go offer period: P1M"
+- assertVisible: "e2e_intro_pay_as_you_go offer cycles: 3"
+
+- scrollUntilVisible:
+    element:
+      text: "Buy e2e_intro_pay_upfront"
+    direction: DOWN
+- assertVisible: "e2e_intro_pay_upfront price: .*9[.,]99.*"
+- assertVisible: "e2e_intro_pay_upfront period: P1M"
+- assertVisible: "e2e_intro_pay_upfront offer payment mode: SINGLE_PAYMENT"
+- assertVisible: "e2e_intro_pay_upfront offer price: .*4[.,]99.*"
+- assertVisible: "e2e_intro_pay_upfront offer period: P3M"
+- assertVisible: "e2e_intro_pay_upfront offer cycles: 1"
+
+- tapOn: "Buy e2e_intro_pay_upfront"
+- extendedWaitUntil:
+    visible: "Test Store Purchase"
+    timeout: 15000
+- assertVisible: ".*Product: e2e_intro_pay_upfront.*"
+- assertVisible: ".*Phase: .*4[.,]99.* for P3M.*"
+- takeScreenshot: "test_store_intro_offers - Test Store Purchase Alert"
+- tapOn: TEST VALID PURCHASE
+- scrollUntilVisible:
+    element:
+      text: "entitlement \\(pro\\): active"
+    direction: UP
+    timeout: 15000
+- takeScreenshot: "test_store_intro_offers - unlocked entitlement"
