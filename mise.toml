@@ -5,5 +5,23 @@ lockfile = true
 compile = false
 
 [tools]
+android-cli = { version = "1.1.17205650", os = ["macos", "linux/x64"] }
 java = "liberica-21.0.13.1+5"
 ruby = "3.4.13"
+
+[hooks]
+postinstall = '''
+mise which android >/dev/null 2>&1 || exit 0
+if [ ! -f local.properties ] || ! grep -Eq '^[[:space:]]*sdk\.dir[[:space:]=:]+[^[:space:]=:]' local.properties; then
+  sdk=$(android info sdk) || exit 1
+  if [ ! -f "$sdk/licenses/android-sdk-license" ]; then
+    android sdk install platform-tools || exit 1
+  fi
+  if [ -z "$ANDROID_HOME$ANDROID_SDK_ROOT" ]; then
+    if [ -s local.properties ] && [ -n "$(tail -c 1 local.properties)" ]; then
+      echo >> local.properties
+    fi
+    printf 'sdk.dir=%s\n' "$sdk" >> local.properties
+  fi
+fi
+'''
