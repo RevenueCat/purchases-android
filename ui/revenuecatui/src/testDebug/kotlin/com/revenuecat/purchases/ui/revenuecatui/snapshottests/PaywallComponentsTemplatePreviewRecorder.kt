@@ -1,5 +1,6 @@
 package com.revenuecat.purchases.ui.revenuecatui.snapshottests
 
+import androidx.compose.runtime.Composable
 import app.cash.paparazzi.DeviceConfig
 import coil.EventListener
 import coil.request.ErrorResult
@@ -103,20 +104,10 @@ class PaywallComponentsTemplatePreviewRecorder internal constructor(
     @Suppress("TestFunctionName", "FunctionNaming")
     @Test
     fun PaywallComponentsTemplate_Test() {
-        // Coil converts loader exceptions into error results, so a PNG alone doesn't prove images loaded.
-        val imageError = AtomicReference<Throwable>()
-        val listener = object : EventListener {
-            override fun onError(request: ImageRequest, result: ErrorResult) {
-                imageError.compareAndSet(null, result.throwable)
-            }
-        }
-        screenshotTest {
-            PaywallComponentsTemplate(paywall = paywall, failOnValidationError = true, imageListener = listener)
-        }
-        imageError.get()?.let { throw AssertionError("Image failed for '${paywall.offeringId}'", it) }
+        recordPaywall(paywall)
     }
 
-    private object PrintLnLogHandler : LogHandler {
+    internal object PrintLnLogHandler : LogHandler {
         override fun v(tag: String, msg: String) {
             println("V [$tag]: $msg")
         }
@@ -138,4 +129,23 @@ class PaywallComponentsTemplatePreviewRecorder internal constructor(
             throwable?.printStackTrace()
         }
     }
+}
+
+internal fun BasePaparazziTest.recordPaywall(
+    paywall: PaywallResources,
+    wrap: @Composable (@Composable () -> Unit) -> Unit = { it() },
+) {
+    // Coil converts loader exceptions into error results, so a PNG alone doesn't prove images loaded.
+    val imageError = AtomicReference<Throwable>()
+    val listener = object : EventListener {
+        override fun onError(request: ImageRequest, result: ErrorResult) {
+            imageError.compareAndSet(null, result.throwable)
+        }
+    }
+    screenshotTest {
+        wrap {
+            PaywallComponentsTemplate(paywall = paywall, failOnValidationError = true, imageListener = listener)
+        }
+    }
+    imageError.get()?.let { throw AssertionError("Image failed for '${paywall.offeringId}'", it) }
 }

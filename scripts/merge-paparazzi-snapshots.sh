@@ -16,10 +16,10 @@ snapshot_tests_dirs=(ui/revenuecatui/src/test*/kotlin/com/revenuecat/purchases/u
 missing=""
 for file in $(grep -rl '@Test' "${snapshot_tests_dirs[@]}"); do
   class=$(basename "$file" .kt)
-  # This standalone suite is recorded and uploaded by compose_preview_snapshot_tests.
-  if [ "$class" = "ComposePreviewSnapshotTest" ]; then
-    continue
-  fi
+  case "$class" in
+    ComposePreviewSnapshotTest) continue ;; # Uploaded by compose_preview_snapshot_tests.
+    PaywallDeviceProfileRecorder) continue ;; # Only the validation repo receives device profiles.
+  esac
   if ! ls "$staged_dir"/*/revenuecatui/*"_${class}_"*.png >/dev/null 2>&1; then
     missing="$missing $class"
   fi
