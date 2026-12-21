@@ -1072,15 +1072,22 @@ DESC
     sh("mkdir -p #{tmp_dir}")
 
     begin
+      require_relative "../../scripts/paywall_profiles"
+      resources = "../upstream/paywall-preview-resources/resources"
+      profiles = PaywallProfiles.new(resources, "android")
+      recorders = ["PaywallComponentsTemplatePreviewRecorder"]
+      recorders << "PaywallDeviceProfileRecorder" unless profiles.empty?
       record_paparazzi_screenshots(
         gradle_module: ":ui:revenuecatui",
-        tests: "PaywallComponentsTemplatePreviewRecorder",
-        verify_paywall_coverage: true,
+        tests: recorders.join(","),
         output_dir: tmp_dir
       )
-      # Loop over all PNG files in the tmp_dir, parse the offering ID from the file names, and move them into the target repository.
+
+      # Each template has one image per offering. Profiles have one per requested device.
+      templates, variants = PaparazziPaywallScreenshots.verify_and_split!(resources, tmp_dir)
+      profiles.publish(variants, target_repository_path)
       produced_offering_ids = []
-      Dir.glob(File.join(tmp_dir, "**", "*.png")).each do |file_path|
+      templates.each do |file_path|
         offering_id = PaparazziPaywallScreenshots.offering_id(file_path)
         produced_offering_ids << offering_id
         target_dir = File.join(target_repository_path, "screenshots/templates", offering_id)

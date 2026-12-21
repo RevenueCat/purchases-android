@@ -9,11 +9,23 @@ module PaparazziPaywallScreenshots
   end
 
   def self.verify!(resources_dir, images_dir)
+    verify_templates!(resources_dir, Dir.glob(File.join(images_dir, "**", "*.png")))
+  end
+
+  def self.verify_and_split!(resources_dir, images_dir)
+    variants, templates = Dir.glob(File.join(images_dir, "**", "*.png")).partition do |path|
+      File.basename(path).include?("_PaywallDeviceProfileRecorder_")
+    end
+    verify_templates!(resources_dir, templates)
+    [templates, variants]
+  end
+
+  def self.verify_templates!(resources_dir, images)
     require_relative "../../scripts/paywall_screenshot_coverage"
 
     PaywallScreenshotCoverage.verify!(
       resources_dir: resources_dir,
-      images: Dir.glob(File.join(images_dir, "**", "*.png")),
+      images: images,
       platform: "android"
     ) { |path| offering_id(path) }
   end
