@@ -205,7 +205,7 @@ private class LoadingViewModel(
         // no-op
     }
 
-    override fun onPaywallPresented() {
+    override fun onPaywallPresented(activity: Activity?) {
         // no-op
     }
 

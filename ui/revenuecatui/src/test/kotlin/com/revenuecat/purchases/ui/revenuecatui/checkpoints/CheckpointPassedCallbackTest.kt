@@ -734,6 +734,69 @@ class CheckpointPassedCallbackTest {
             }
         }
 
+    @Test
+    fun `flow close presents a follow-up once after the origin releases its slot and dismisses its window`() =
+        runTest(dispatcher) {
+            withCheckoutCoordinator { coordinator ->
+                var originDismissed = false
+                resolvesTo(standardWorkflow("origin"))
+                coEvery {
+                    mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
+                } coAnswers {
+                    assertThat(originDismissed).isTrue()
+                    standardWorkflow("follow-up")
+                }
+
+                checkpoint()
+                runCurrent()
+                val originalCall = presentedCallIds.single()
+                val stage = requireNotNull(manager.paywallOptions(originalCall) {}?.afterFlowDismissal)
+                stage {
+                    coordinator.flowDismissed(mockPurchases, "user-a", 7, allowCheckpointPresentation = true)
+                }
+                runCurrent()
+                coVerify(exactly = 0) {
+                    mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
+                }
+
+                manager.onPresentationFinished(originalCall, navigatedBack = true) { originDismissed = true }
+                manager.onPresentationFinished(originalCall, navigatedBack = true)
+                runCurrent()
+
+                assertThat(presentedCallIds).hasSize(2)
+                assertThat(manager.presentation(presentedCallIds.last())?.checkpointIdentifier).isEqualTo("\$flow_closed")
+                coVerify(exactly = 1) {
+                    mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
+                }
+                finishPaywall(outcome = null)
+            }
+        }
+
+    @Test
+    fun `flow close records a hit when another task is foregrounded and suppresses its match`() = runTest(dispatcher) {
+        withCheckoutCoordinator { coordinator ->
+            coEvery {
+                mockPurchases.internalResolveStandardCheckpoint(
+                    StandardCheckpointIdentifier.FLOW_CLOSED,
+                    any<String>(),
+                    "user-a",
+                )
+            } returns standardWorkflow("follow-up")
+
+            coordinator.flowDismissed(mockPurchases, "user-a", 12, allowCheckpointPresentation = true)
+            runCurrent()
+
+            coVerify(exactly = 1) {
+                mockPurchases.internalResolveStandardCheckpoint(
+                    StandardCheckpointIdentifier.FLOW_CLOSED,
+                    any<String>(),
+                    "user-a",
+                )
+            }
+            assertThat(presentedCallIds).isEmpty()
+        }
+    }
+
     @OptIn(InternalRevenueCatAPI::class)
     private suspend fun withCheckoutCoordinator(block: suspend (StandardCheckpointCoordinator) -> Unit) {
         every { mockActivity.taskId } returns 7

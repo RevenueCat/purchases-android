@@ -56,6 +56,7 @@ import com.revenuecat.purchases.ui.revenuecatui.ProductChange
 import com.revenuecat.purchases.ui.revenuecatui.PurchaseLogicResult
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckoutAttempt
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.DismissalCompletion
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.asRulesDimensionValue
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.checkpointsManager
 import com.revenuecat.purchases.ui.revenuecatui.components.PaywallAction
@@ -136,7 +137,7 @@ internal interface PaywallViewModel {
             ),
         )
     }
-    fun onPaywallPresented()
+    fun onPaywallPresented(activity: Activity? = null)
     fun onPaywallDismissed(isChangingConfigurations: Boolean = false)
     fun closePaywall(result: PaywallResult? = null, reason: PaywallDismissReason = PaywallDismissReason.CLOSE)
 
@@ -317,6 +318,8 @@ internal class PaywallViewModelImpl(
 
     // Close may reset the workflow before its exit animation removes the paywall from composition.
     private var checkoutPresentationToken: Any? = null
+    private var pendingFlowDismissal: (() -> Unit)? = null
+    private var flowHostTaskID: Int? = null
 
     private data class PaywallPresentationFingerprint(
         val paywallIdentifier: String?,
@@ -448,6 +451,7 @@ internal class PaywallViewModelImpl(
         } else {
             null
         }
+        stageFlowDismissal(result, exitOffering != null && options.dismissRequestWithExitOffering != null)
         if (exitOffering != null) {
             trackExitOffer(ExitOfferType.DISMISS, exitOffering.identifier)
         }
@@ -460,7 +464,8 @@ internal class PaywallViewModelImpl(
         }
     }
 
-    override fun onPaywallPresented() {
+    override fun onPaywallPresented(activity: Activity?) {
+        flowHostTaskID = activity?.taskId?.takeIf { it >= 0 }
         if (checkoutPresentationToken == null) checkoutPresentationToken = Any()
         if (!shouldReloadStateOnNextPresentation) return
 
@@ -472,9 +477,28 @@ internal class PaywallViewModelImpl(
         if (!isChangingConfigurations || shouldReloadStateOnNextPresentation) {
             checkoutPresentationToken = null
         }
+        // Disposal also happens during host navigation and view recycling. It can only deliver a staged dismissal.
+        val dismissal = pendingFlowDismissal
+        pendingFlowDismissal = null
+        if (!isChangingConfigurations) dismissal?.invoke()
         if (shouldReloadStateOnNextPresentation) {
             cancelStateUpdate()
             _state.value = PaywallState.Loading
+        }
+    }
+
+    private fun flowDismissalWork(): DismissalCompletion? =
+        if (_workflowState.value != null && isAbandoningWorkflow) purchases.flowDismissalWork(flowHostTaskID) else null
+
+    private fun stageFlowDismissal(result: PaywallResult?, handsOffToExitOffer: Boolean) {
+        if (result != null && result != PaywallResult.Cancelled) return
+        val work = flowDismissalWork() ?: return
+        val afterDismissal = options.afterFlowDismissal
+        val exitOfferHandoff = options.onExitOfferDismissalHandoff
+        when {
+            afterDismissal != null -> afterDismissal { work(true) }
+            handsOffToExitOffer && exitOfferHandoff != null -> exitOfferHandoff(work)
+            else -> pendingFlowDismissal = { work(true) }
         }
     }
 
@@ -1939,9 +1963,12 @@ internal class PaywallViewModelImpl(
         }
     }
 
+    private val isAbandoningWorkflow: Boolean
+        get() = checkpointGateController.hasUnresolvedGate || !workflowCompletedInSession
+
     private fun trackCurrentWorkflowLeft() {
         trackCurrentWorkflowStepCompleted()
-        if (checkpointGateController.hasUnresolvedGate || !workflowCompletedInSession) {
+        if (isAbandoningWorkflow) {
             trackCurrentWorkflowAbandoned()
         }
     }

@@ -84,6 +84,7 @@ public class PaywallOptions internal constructor(
     internal val errorPresenter: PaywallErrorPresenter? = null,
     internal val checkpointGateContext: CheckpointGateContext? = null,
     internal val shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = null,
+    internal val afterFlowDismissal: ((() -> Unit) -> Unit)? = null,
     internal val onExitOfferDismissalHandoff: ((DismissalCompletion) -> Unit)? = null,
 ) {
     public companion object {
@@ -110,6 +111,7 @@ public class PaywallOptions internal constructor(
         errorPresenter = builder.errorPresenter,
         checkpointGateContext = builder.checkpointGateContext,
         shouldDisplayBlock = builder.shouldDisplayBlock,
+        afterFlowDismissal = builder.afterFlowDismissal,
         onExitOfferDismissalHandoff = builder.onExitOfferDismissalHandoff,
     )
 
@@ -174,6 +176,7 @@ public class PaywallOptions internal constructor(
         errorPresenter: PaywallErrorPresenter? = this.errorPresenter,
         checkpointGateContext: CheckpointGateContext? = this.checkpointGateContext,
         shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = this.shouldDisplayBlock,
+        afterFlowDismissal: ((() -> Unit) -> Unit)? = this.afterFlowDismissal,
         onExitOfferDismissalHandoff: ((DismissalCompletion) -> Unit)? = this.onExitOfferDismissalHandoff,
     ): PaywallOptions = PaywallOptions(
         offeringSelection = offeringSelection,
@@ -194,6 +197,7 @@ public class PaywallOptions internal constructor(
         errorPresenter = errorPresenter,
         checkpointGateContext = checkpointGateContext,
         shouldDisplayBlock = shouldDisplayBlock,
+        afterFlowDismissal = afterFlowDismissal,
         onExitOfferDismissalHandoff = onExitOfferDismissalHandoff,
     )
 
@@ -218,10 +222,15 @@ public class PaywallOptions internal constructor(
         internal var errorPresenter: PaywallErrorPresenter? = null
         internal var checkpointGateContext: CheckpointGateContext? = null
         internal var shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = null
+        internal var afterFlowDismissal: ((() -> Unit) -> Unit)? = null
         internal var onExitOfferDismissalHandoff: ((DismissalCompletion) -> Unit)? = null
 
         internal fun setOnExitOfferDismissalHandoff(handler: ((DismissalCompletion) -> Unit)?): Builder = apply {
             onExitOfferDismissalHandoff = handler
+        }
+
+        internal fun setAfterFlowDismissal(handler: (() -> Unit) -> Unit): Builder = apply {
+            afterFlowDismissal = handler
         }
 
         public fun setOffering(offering: Offering?): Builder = apply {

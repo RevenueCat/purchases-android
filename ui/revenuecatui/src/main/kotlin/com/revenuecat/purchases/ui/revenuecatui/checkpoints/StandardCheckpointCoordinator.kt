@@ -7,6 +7,7 @@ import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier
 import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier.Companion.APP_FOREGROUNDED
 import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier.Companion.APP_SESSION_STARTED
 import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier.Companion.CHECKOUT_CANCELLED
+import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier.Companion.FLOW_CLOSED
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -49,14 +50,37 @@ internal class StandardCheckpointCoordinator : PurchasesService {
     }
 
     fun checkoutCancelled(purchases: Purchases, checkout: CheckoutAttempt) {
+        // Decide before resuming the purchase caller, which may dismiss the originating paywall.
+        runDismissalCheckpoint(
+            purchases,
+            CHECKOUT_CANCELLED,
+            checkout.appUserID,
+            checkout.taskID,
+        ) { !checkout.isPaywallVisible() }
+    }
+
+    fun flowDismissed(
+        purchases: Purchases,
+        appUserID: String,
+        taskID: Int?,
+        allowCheckpointPresentation: Boolean,
+    ) =
+        runDismissalCheckpoint(purchases, FLOW_CLOSED, appUserID, taskID) { allowCheckpointPresentation }
+
+    private fun runDismissalCheckpoint(
+        purchases: Purchases,
+        identifier: StandardCheckpointIdentifier,
+        appUserID: String,
+        taskID: Int?,
+        allowsPresentation: () -> Boolean,
+    ) {
         val coordinatorScope = scope ?: return
         if (purchases !== Purchases.sharedInstanceOrNull) return
-        // Decide before resuming the purchase caller, which may dismiss the originating paywall.
         val host = purchases.currentActivity
-            ?.takeIf { it.taskId == checkout.taskID && !checkout.isPaywallVisible() }
+            ?.takeIf { it.taskId == taskID && allowsPresentation() }
             ?.let(::WeakReference)
-        val invocation = StandardCheckpointInvocation(null, checkout.appUserID, host) { host != null }
-        coordinatorScope.launch { runCheckpoint(purchases, CHECKOUT_CANCELLED, invocation) }
+        val invocation = StandardCheckpointInvocation(null, appUserID, host) { host != null }
+        coordinatorScope.launch { runCheckpoint(purchases, identifier, invocation) }
     }
 
     private suspend fun runForegroundCheckpoint(purchases: Purchases, foreground: Long) = coroutineScope {

@@ -612,7 +612,7 @@ internal class MockViewModel(
         refreshStateIfColorsChangedCallCount++
     }
 
-    override fun onPaywallPresented() = Unit
+    override fun onPaywallPresented(activity: Activity?) = Unit
     override fun onPaywallDismissed(isChangingConfigurations: Boolean) = Unit
 
     var selectPackageCallCount = 0

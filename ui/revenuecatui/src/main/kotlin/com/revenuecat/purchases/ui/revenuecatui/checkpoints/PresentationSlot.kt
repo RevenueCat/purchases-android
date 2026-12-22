@@ -37,6 +37,19 @@ internal class PresentationSlot {
         // Set once the presentation counted toward the rule's frequency cap.
         var deliveryConfirmed = false
 
+        // Staged on user close and delivered after the slot and the window have both been released.
+        var afterDismissal: (() -> Unit)? = null
+
+        fun finishWithDismissal(dismissWindow: () -> Unit): () -> Unit {
+            if (afterDismissal == null) return dismissWindow
+            return {
+                val dismissal = afterDismissal
+                afterDismissal = null
+                dismissWindow()
+                dismissal?.invoke()
+            }
+        }
+
         // Only used to take an orphaned workflow window down when its call is abandoned.
         var presenter: CheckpointWorkflowPresenter? = null
     }

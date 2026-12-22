@@ -65,6 +65,7 @@ class PaywallViewLifecycleTest {
     private val mockPurchases = mockk<Purchases>()
 
     @Before
+    @OptIn(InternalRevenueCatAPI::class)
     fun setUp() {
         val offering = TestData.template1Offering
         val offerings = Offerings(current = offering, all = mapOf(offering.identifier to offering))
@@ -73,6 +74,7 @@ class PaywallViewLifecycleTest {
         every { mockPurchases.purchasesAreCompletedBy } returns PurchasesAreCompletedBy.REVENUECAT
         every { mockPurchases.storefrontCountryCode } returns "US"
         every { mockPurchases.preferredUILocaleOverride } returns null
+        every { mockPurchases.internalCpManagerSlot } returns null
         every { mockPurchases.track(any()) } just Runs
         every { mockPurchases.currentConfiguration } returns mockk {
             every { dangerousSettings } returns DangerousSettings()

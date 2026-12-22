@@ -1,11 +1,13 @@
 package com.revenuecat.purchases.ui.revenuecatui.views
 
+import android.app.Activity
 import android.os.Looper
 import android.widget.FrameLayout
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
+import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.DangerousSettings
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Offering
@@ -13,7 +15,15 @@ import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.PresentedOfferingContext
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesAreCompletedBy
+import com.revenuecat.purchases.checkpoints.CheckpointResolution
+import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier
+import com.revenuecat.purchases.common.workflows.PublishedWorkflow
 import com.revenuecat.purchases.common.workflows.WorkflowResolution
+import com.revenuecat.purchases.common.workflows.WorkflowScreen
+import com.revenuecat.purchases.common.workflows.WorkflowStep
+import com.revenuecat.purchases.common.workflows.WorkflowTrigger
+import com.revenuecat.purchases.common.workflows.WorkflowTriggerAction
+import com.revenuecat.purchases.common.workflows.WorkflowTriggerType
 import com.revenuecat.purchases.interfaces.ReceiveOfferingsCallback
 import com.revenuecat.purchases.paywalls.components.StackComponent
 import com.revenuecat.purchases.paywalls.components.common.Background
@@ -27,18 +37,25 @@ import com.revenuecat.purchases.paywalls.components.common.PaywallComponentsConf
 import com.revenuecat.purchases.paywalls.components.common.PaywallComponentsData
 import com.revenuecat.purchases.paywalls.components.properties.ColorInfo
 import com.revenuecat.purchases.paywalls.components.properties.ColorScheme
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointWorkflowPresenter
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointsManager
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.StandardCheckpointCoordinator
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallViewModelImpl
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
 import com.revenuecat.purchases.ui.revenuecatui.helpers.UiConfig
 import com.revenuecat.purchases.ui.revenuecatui.helpers.nonEmptyMapOf
 import io.mockk.Runs
+import io.mockk.clearMocks
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
+import io.mockk.verify
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
 import org.junit.Before
@@ -262,6 +279,128 @@ class PaywallViewExitOfferTest {
         exitViewModel.closePaywall()
 
         assertThat(dismissCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `legacy exit offer handler records one flow closed hit without presenting a matching follow-up`() {
+        val presenterFactory = mockk<(String) -> CheckpointWorkflowPresenter>()
+        val manager = CheckpointsManager(presenterFactory = { callId, _, _ -> presenterFactory(callId) })
+        val coordinator = StandardCheckpointCoordinator()
+        val activity = mockk<Activity>(relaxed = true) { every { taskId } returns 7 }
+        every { mockPurchases.internalCpManagerSlot } returns manager
+        every { mockPurchases.internalCheckpointForegrounds } returns MutableSharedFlow()
+        every { Purchases.sharedInstanceOrNull } returns mockPurchases
+        every { mockPurchases.currentActivity } returns activity
+        every { mockPurchases.appUserID } returns "user-a"
+        val workflow = workflowWithExitOffer()
+        val offerings = Offerings(
+            current = offeringWithExitOffer,
+            all = listOf(offeringWithExitOffer, exitOffering).associateBy { it.identifier },
+        )
+        coEvery {
+            mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
+        } returns CheckpointResolution.MatchedWorkflow(workflow, UiConfig(), offerings, null, "trace", null)
+
+        val receivedExitOfferings = mutableListOf<Offering>()
+        coordinator.initialize(mockPurchases)
+        try {
+            val viewModel = attachPaywallView(
+                offering = offeringWithExitOffer,
+                onDismiss = { error("The legacy handler should receive the exit offer") },
+                onExitOffer = { receivedExitOfferings += it },
+            )
+            viewModel.onPaywallPresented(activity)
+            viewModel.startWorkflowPresentationFromResult(workflow, offerings, null, UiConfig())
+            awaitExitOfferPreloaded(viewModel)
+            clearMocks(mockPurchases, answers = false)
+
+            viewModel.closePaywall()
+            viewModel.onPaywallDismissed()
+            viewModel.onPaywallDismissed()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertThat(receivedExitOfferings).containsExactly(exitOffering)
+            coVerify(exactly = 1) {
+                mockPurchases.internalResolveStandardCheckpoint(
+                    StandardCheckpointIdentifier.FLOW_CLOSED,
+                    any<String>(),
+                    "user-a",
+                )
+            }
+            verify(exactly = 0) { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED, any()) }
+            verify(exactly = 0) { presenterFactory(any()) }
+        } finally {
+            coordinator.close(mockPurchases)
+        }
+    }
+
+    @Test
+    fun `Back navigates within a Flow and closes it once at the root without an exit offer handler`() {
+        val coordinator = mockk<StandardCheckpointCoordinator>(relaxed = true)
+        val manager = CheckpointsManager().apply { standardCheckpointCoordinator = coordinator }
+        every { mockPurchases.internalCpManagerSlot } returns manager
+        every { mockPurchases.appUserID } returns "user-a"
+        val controller = Robolectric.buildActivity(PaywallViewHostActivity::class.java).setup()
+        val activity = controller.get()
+        val container = FrameLayout(activity)
+        activity.setContentView(container)
+        val view = PaywallView(activity)
+        view.setOfferingId(offeringWithExitOffer.identifier, PresentedOfferingContext(offeringWithExitOffer.identifier))
+        container.addView(view)
+        shadowOf(Looper.getMainLooper()).idle()
+        val viewModel = viewModelFor(activity)
+        val workflow = workflowWithExitOffer()
+        val firstStep = workflow.steps.getValue(workflow.initialStepId)
+        val secondStep = firstStep.copy(id = "next")
+        val twoStepWorkflow = workflow.copy(
+            steps = mapOf(
+                firstStep.id to firstStep.copy(
+                    triggers = listOf(WorkflowTrigger("Next", WorkflowTriggerType.ON_PRESS, "next", "next-button")),
+                    triggerActions = mapOf("next" to WorkflowTriggerAction.Step(secondStep.id)),
+                ),
+                secondStep.id to secondStep,
+            ),
+        )
+        val offerings = Offerings(offeringWithExitOffer, mapOf(offeringWithExitOffer.identifier to offeringWithExitOffer))
+        viewModel.startWorkflowPresentationFromResult(twoStepWorkflow, offerings, null, UiConfig())
+        viewModel.handleWorkflowAction("next-button", WorkflowTriggerType.ON_PRESS)
+        assertThat(viewModel.workflowState.value?.currentStepId).isEqualTo(secondStep.id)
+
+        view.onBackPressed()
+
+        assertThat(viewModel.workflowState.value?.currentStepId).isEqualTo(firstStep.id)
+        assertThat(view.parent).isSameAs(container)
+        verify(exactly = 0) { coordinator.flowDismissed(any(), any(), any(), any()) }
+
+        view.onBackPressed()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertThat(view.parent).isNull()
+        verify(exactly = 1) { coordinator.flowDismissed(mockPurchases, "user-a", any(), true) }
+        controller.pause().stop().destroy()
+    }
+
+    private fun workflowWithExitOffer(): PublishedWorkflow {
+        val data = requireNotNull(offeringWithExitOffer.paywallComponents).data.getOrThrow()
+        val step = WorkflowStep(id = "paywall", type = "screen", screenId = "screen")
+        return PublishedWorkflow(
+            id = "workflow",
+            displayName = "Workflow with an exit offer",
+            initialStepId = step.id,
+            steps = mapOf(step.id to step),
+            screens = mapOf(
+                "screen" to WorkflowScreen(
+                    templateName = data.templateName,
+                    assetBaseURL = data.assetBaseURL,
+                    componentsConfig = data.componentsConfig,
+                    componentsLocalizations = data.componentsLocalizations,
+                    defaultLocaleIdentifier = defaultLocaleIdentifier,
+                    offeringIdentifier = offeringWithExitOffer.identifier,
+                    exitOffers = data.exitOffers,
+                ),
+            ),
+            singleStepFallbackId = step.id,
+        )
     }
 
     private fun attachPaywallView(

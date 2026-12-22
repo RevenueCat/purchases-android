@@ -102,7 +102,7 @@ internal class CheckpointRun(
 internal class StandardCheckpointInvocation(
     val foregroundToken: Long?,
     val appUserID: String,
-    val checkoutHost: WeakReference<Activity>? = null,
+    val triggerHost: WeakReference<Activity>? = null,
     val selectPresentation: suspend () -> Boolean,
 )
 
@@ -567,6 +567,7 @@ internal class CheckpointsManager(
                         slot.with(callId) { it.gateOutcome = outcome }
                     },
                 )
+                .setAfterFlowDismissal { work -> slot.with(callId) { it.afterDismissal = work } }
                 .setListener(OutcomeListener(callId))
                 .injectedWorkflow(
                     presentation.workflow.workflow,
@@ -671,7 +672,7 @@ internal class CheckpointsManager(
                     CheckpointGateOutcome.NOT_APPLICABLE -> navigatedBack && !recorded.isObtained
                 },
                 traceId = finished.traceId,
-                finishPresentation = finishPresentation,
+                finishPresentation = finished.finishWithDismissal(finishPresentation),
                 customerInfoBefore = finished.customerInfoBefore,
             ),
         )
@@ -1016,14 +1017,6 @@ internal class CheckpointsManager(
         slot.take(callId)?.presenter?.abandon()
     }
 
-    // DEFAULT stands for whatever the SDK presents by default, which today is the sheet; presenters, the SDK's own
-    // included, only ever see a concrete mode.
-    private fun resolvePresentationMode(requested: FlowPresentationMode?): FlowPresentationMode =
-        when (requested) {
-            null, FlowPresentationMode.DEFAULT -> FlowPresentationMode.MODAL_SHEET
-            else -> requested
-        }
-
     private val CheckpointFlowOutcome?.isObtained: Boolean
         get() = this is CheckpointFlowOutcome.Purchased || this is CheckpointFlowOutcome.Restored
 
@@ -1039,6 +1032,14 @@ internal fun FlowEvent.countsAsCheckpointPresentation(): Boolean =
     when (getProperty(FlowEvent.Keys.EVENT_TYPE)) {
         FlowEvent.EventTypes.PAYWALL_IMPRESSION, FlowEvent.EventTypes.FLOW_STEP_STARTED -> true
         else -> false
+    }
+
+// DEFAULT stands for whatever the SDK presents by default, which today is the sheet; presenters, the SDK's own
+// included, only ever see a concrete mode.
+private fun resolvePresentationMode(requested: FlowPresentationMode?): FlowPresentationMode =
+    when (requested) {
+        null, FlowPresentationMode.DEFAULT -> FlowPresentationMode.MODAL_SHEET
+        else -> requested
     }
 
 @OptIn(InternalRevenueCatAPI::class)
@@ -1078,7 +1079,7 @@ private suspend fun Purchases.awaitStandardCheckpointHost(standard: StandardChec
     return if (foreground != null) {
         internalAwaitStandardCheckpointActivity(foreground)
     } else {
-        val host = standard.checkoutHost?.get()
+        val host = standard.triggerHost?.get()
         host != null && host === currentActivity && this === Purchases.sharedInstanceOrNull
     }
 }

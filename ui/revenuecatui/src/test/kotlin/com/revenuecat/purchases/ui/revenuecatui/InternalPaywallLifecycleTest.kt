@@ -3,16 +3,28 @@
 package com.revenuecat.purchases.ui.revenuecatui
 
 import android.content.res.Configuration
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.common.workflows.PublishedWorkflow
@@ -43,6 +55,7 @@ import com.revenuecat.purchases.ui.revenuecatui.helpers.UiConfig
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.spyk
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.JsonArray
@@ -52,7 +65,9 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(AndroidJUnit4::class)
 class InternalPaywallLifecycleTest {
@@ -156,6 +171,59 @@ class InternalPaywallLifecycleTest {
             }
         }
 
+    @Test
+    fun `replacing an embedded Flow fragment on the back stack does not close it`() = with(composeTestRule) {
+        val purchases = spyk(MockPurchasesType(storefrontCountryCode = "US"))
+        every { purchases.flowDismissalWork(any()) } returns { }
+        val offering = TestData.template1Offering
+        val options = PaywallOptions.Builder(dismissRequest = { error("The host removes the Flow") })
+            .injectedWorkflow(twoStepPaywallFlow(offering.identifier), offering, UiConfig())
+            .build()
+        val viewModel = PaywallViewModelImpl(
+            resourceProvider = MockResourceProvider(),
+            purchases = purchases,
+            options = options,
+            colorScheme = TestData.Constants.currentColorScheme,
+            isDarkMode = false,
+            shouldDisplayBlock = null,
+        )
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+        val activity = controller.get()
+        val container = FrameLayout(activity).apply { id = View.generateViewId() }
+        val flowComposed = AtomicBoolean()
+        val host = FlowHostFragment().apply {
+            content = {
+                InternalPaywall(options, viewModel)
+                SideEffect { flowComposed.set(true) }
+            }
+        }
+        val fragments = activity.supportFragmentManager
+        try {
+            runOnUiThread {
+                activity.setContentView(container)
+                fragments.beginTransaction().add(container.id, host).commitNow()
+            }
+            waitUntil { flowComposed.get() && viewModel.workflowState.value != null }
+
+            runOnUiThread {
+                fragments.beginTransaction().replace(container.id, Fragment()).addToBackStack(null).commit()
+                fragments.executePendingTransactions()
+                assertThat(host.view).isNull()
+                assertThat(host.lifecycle.currentState).isEqualTo(Lifecycle.State.CREATED)
+            }
+            runOnIdle { verify(exactly = 0) { purchases.flowDismissalWork(any()) } }
+
+            runOnUiThread {
+                assertThat(fragments.popBackStackImmediate()).isTrue()
+                assertThat(host.view).isNotNull()
+            }
+            runOnIdle { verify(exactly = 0) { purchases.flowDismissalWork(any()) } }
+        } finally {
+            runOnUiThread { controller.pause().stop().destroy() }
+        }
+    }
+
     private fun twoStepPaywallFlow(offeringId: String): PublishedWorkflow {
         val next = LocalizationKey("next-button")
         val back = LocalizationKey("back-button")
@@ -213,5 +281,15 @@ class InternalPaywallLifecycleTest {
             ),
             screens = mapOf("paywall" to screen),
         )
+    }
+
+    class FlowHostFragment : Fragment() {
+        lateinit var content: @Composable () -> Unit
+
+        override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View =
+            ComposeView(requireContext()).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                setContent(content)
+            }
     }
 }

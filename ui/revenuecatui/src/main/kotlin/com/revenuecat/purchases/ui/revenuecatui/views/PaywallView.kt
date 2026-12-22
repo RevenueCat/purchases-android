@@ -255,11 +255,13 @@ public class PaywallView : CompatComposeView {
 
     override fun onBackPressed() {
         val viewModel = currentViewModel
-        if (exitOfferHandler != null && viewModel != null) {
+        if (viewModel != null && (exitOfferHandler != null || viewModel.workflowState.value != null)) {
             // Same routing as the BackHandler in InternalPaywall, which doesn't run when this view manages its own
             // view tree owners and consumes the back key itself.
             if (!viewModel.handleBackNavigation()) {
+                val removeView = dismissHandler == null && exitOfferHandler == null
                 viewModel.closePaywall(reason = PaywallDismissReason.NAVIGATED_BACK)
+                if (removeView) super.onBackPressed()
             }
         } else {
             dismissHandler?.run { dismiss() } ?: super.onBackPressed()

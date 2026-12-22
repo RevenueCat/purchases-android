@@ -35,6 +35,8 @@ import com.revenuecat.purchases.internalAwaitPurchase
 import com.revenuecat.purchases.models.StoreProduct
 import com.revenuecat.purchases.models.googleProduct
 import com.revenuecat.purchases.storage.FileRepository
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointsManager
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.DismissalCompletion
 import com.revenuecat.purchases.virtualcurrencies.VirtualCurrencies
 
 /**
@@ -52,6 +54,8 @@ internal interface PurchasesType {
         purchaseParams: PurchaseParams.Builder,
         onUserCancelled: () -> Unit,
     ): PurchaseResult = awaitPurchase(purchaseParams)
+
+    fun flowDismissalWork(taskID: Int?): DismissalCompletion? = null
 
     suspend fun awaitRestore(): CustomerInfo
 
@@ -128,6 +132,16 @@ internal class PurchasesImpl(val purchases: Purchases = Purchases.sharedInstance
         if (store == Store.AMAZON) return awaitPurchase(purchaseParams)
 
         return purchases.internalAwaitPurchase(purchaseParams.build(), onUserCancelled)
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    override fun flowDismissalWork(taskID: Int?): DismissalCompletion? {
+        val manager = purchases.internalCpManagerSlot as? CheckpointsManager
+        val coordinator = manager?.standardCheckpointCoordinator ?: return null
+        val appUserID = purchases.appUserID
+        return { allowCheckpointPresentation ->
+            coordinator.flowDismissed(purchases, appUserID, taskID, allowCheckpointPresentation)
+        }
     }
 
     override suspend fun awaitRestore(): CustomerInfo {

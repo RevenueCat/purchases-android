@@ -12,6 +12,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.checkpoints.CheckpointResolution
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.DismissalCompletion
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ExitOfferDismissalHandoff
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointsManager
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointResult
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointContext
@@ -891,6 +893,7 @@ class PaywallViewModelWorkflowTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         purchases = mockk {
+            every { flowDismissalWork(any()) } returns null
             every { storefrontCountryCode } returns "US"
             every { appUserID } returns "user-a"
             every { preferredUILocaleOverride } returns null
@@ -923,11 +926,13 @@ class PaywallViewModelWorkflowTest {
         gateContext: CheckpointGateContext? = null,
         purchaseLogic: PaywallPurchaseLogic? = null,
         shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = null,
+        exitOfferHandoff: ((DismissalCompletion) -> Unit)? = null,
     ): PaywallViewModelImpl {
         val builder = PaywallOptions.Builder(dismissRequest = dismissRequest)
         dismissRequestWithExitOffering?.let { builder.setDismissRequestWithExitOffering(it) }
         listener?.let { builder.setListener(it) }
         errorPresenter?.let { builder.setErrorPresenter(it) }
+        builder.setOnExitOfferDismissalHandoff(exitOfferHandoff)
         builder.setCheckpointGateContext(gateContext)
         builder.setPurchaseLogic(purchaseLogic)
         return PaywallViewModelImpl(
@@ -1014,6 +1019,8 @@ class PaywallViewModelWorkflowTest {
 
     @Test
     fun `restore on earlier soft step does not suppress later blocked hard gate abandonment`() = runTest {
+        val onDismissed = mockk<() -> Unit>(relaxed = true)
+        every { purchases.flowDismissalWork(any()) } answers { { _: Boolean -> onDismissed() } }
         coEvery { purchases.awaitRestore() } returns gatedCustomerInfo("unrelated")
         val outcomes = mutableListOf<CheckpointGateOutcome>()
         val events = mutableListOf<FeatureEvent>()
@@ -1036,6 +1043,8 @@ class PaywallViewModelWorkflowTest {
         assertThat(events.filterIsInstance<WorkflowEvent.Close>().map { it.stepId }).containsExactly("step-1")
         assertThat(outcomes.last()).isEqualTo(CheckpointGateOutcome.NOT_PASSED)
         assertThat(reasons).containsExactly(PaywallDismissReason.CLOSE)
+        vm.onPaywallDismissed()
+        verify(exactly = 1) { onDismissed() }
     }
 
     @Test
@@ -3315,6 +3324,118 @@ class PaywallViewModelWorkflowTest {
     }
 
     @Test
+    fun `directly opened flows report one standard dismissal after leaving composition from any step type`() {
+        val (contextWorkflow, offerings) = makeContextPackageWorkflow()
+        val onDismissed = mockk<() -> Unit>(relaxed = true)
+        every { purchases.flowDismissalWork(any()) } answers { { _: Boolean -> onDismissed() } }
+
+        val vm = createVm()
+        val sources = listOf(fetchResult to testOfferings, contextWorkflow to offerings)
+        sources.forEachIndexed { index, (workflow, workflowOfferings) ->
+            vm.onPaywallPresented()
+            vm.startWorkflowPresentationFromResult(workflow, workflowOfferings, null, uiConfig)
+
+            vm.closePaywall()
+            vm.closePaywall()
+            verify(exactly = index) { onDismissed() }
+
+            vm.onPaywallDismissed()
+            vm.onPaywallDismissed()
+            verify(exactly = index + 1) { onDismissed() }
+        }
+        verify(exactly = 2) { purchases.flowDismissalWork(any()) }
+    }
+
+    @Test
+    fun `a confirmed Flow close records one standard dismissal with the hosting task`() {
+        val onDismissed = mockk<() -> Unit>(relaxed = true)
+        val activity = mockk<Activity>(relaxed = true)
+        every { activity.taskId } returns 12
+        every { purchases.flowDismissalWork(12) } answers { { _: Boolean -> onDismissed() } }
+        val vm = createVm()
+        vm.onPaywallPresented(activity)
+        vm.startWorkflowPresentationFromResult(fetchResult, testOfferings, null, uiConfig)
+
+        vm.closePaywall()
+        verify(exactly = 0) { onDismissed() }
+
+        vm.onPaywallDismissed()
+        vm.onPaywallDismissed()
+        verify(exactly = 1) { onDismissed() }
+    }
+
+    @Test
+    fun `host removal without a confirmed Flow close does not record a standard dismissal`() {
+        val vm = createVm()
+        vm.onPaywallPresented()
+        vm.startWorkflowPresentationFromResult(fetchResult, testOfferings, null, uiConfig)
+
+        vm.onPaywallDismissed()
+
+        verify(exactly = 0) { purchases.flowDismissalWork(any()) }
+    }
+
+    @Test
+    fun `a Flow dismissal with an exit offer waits for the host to complete the handoff`() = runTest {
+        val onDismissed = mockk<() -> Unit>(relaxed = true)
+        every { purchases.flowDismissalWork(any()) } answers { { _: Boolean -> onDismissed() } }
+        coEvery { purchases.awaitOfferings() } returns testOfferingsWithExitOffer
+        val handoff = ExitOfferDismissalHandoff()
+        val vm = createVm(
+            dismissRequestWithExitOffering = { offering, _, _ ->
+                assertThat(offering?.identifier).isEqualTo(exitOfferingId)
+            },
+            exitOfferHandoff = handoff::stage,
+        )
+        vm.onPaywallPresented()
+        vm.startWorkflowPresentationFromResult(fetchResultWithExitOffer, testOfferingsWithExitOffer, null, uiConfig)
+        vm.preloadExitOffering()
+        advanceUntilIdle()
+        vm.handleWorkflowAction("btn-next", WorkflowTriggerType.ON_PRESS)
+
+        vm.closePaywall()
+        vm.onPaywallDismissed()
+        verify(exactly = 0) { onDismissed() }
+
+        val complete = handoff.takeCompletion()
+        complete(true)
+        complete(true)
+        handoff.complete()
+        verify(exactly = 1) { onDismissed() }
+    }
+
+    @Test
+    fun `in-flow back and recreation do not stage a standard dismissal`() {
+        val vm = createVm()
+        vm.startWorkflowPresentationFromResult(fetchResult, testOfferings, null, uiConfig)
+        vm.onPaywallPresented()
+        vm.handleWorkflowAction("btn-next", WorkflowTriggerType.ON_PRESS)
+
+        assertThat(vm.handleBackNavigation()).isTrue()
+        vm.onPaywallDismissed(isChangingConfigurations = true)
+        vm.onPaywallPresented()
+
+        verify(exactly = 0) { purchases.flowDismissalWork(any()) }
+    }
+
+    @Test
+    fun `recreation does not confirm a pending direct flow dismissal`() {
+        val onDismissed = mockk<() -> Unit>(relaxed = true)
+        every { purchases.flowDismissalWork(any()) } answers { { _: Boolean -> onDismissed() } }
+        val vm = createVm()
+        vm.startWorkflowPresentationFromResult(fetchResult, testOfferings, null, uiConfig)
+        vm.onPaywallPresented()
+
+        vm.closePaywall()
+        vm.onPaywallDismissed(isChangingConfigurations = true)
+        vm.onPaywallPresented()
+        vm.onPaywallDismissed()
+
+        verify(exactly = 1) { purchases.flowDismissalWork(any()) }
+        verify(exactly = 0) { onDismissed() }
+    }
+
+    @Test
     fun `closePaywall clears workflowState`() {
         val vm = createVm()
         vm.startWorkflowPresentationFromResult(fetchResult, testOfferings, null, uiConfig)
@@ -3511,7 +3632,9 @@ class PaywallViewModelWorkflowTest {
 
         // A close after the purchase completed is not an abandonment, so no workflow_close.
         vm.closePaywall(result = null)
+        vm.onPaywallDismissed()
 
+        verify(exactly = 0) { purchases.flowDismissalWork(any()) }
         assertThat(captured.filterIsInstance<WorkflowEvent.Close>()).isEmpty()
     }
 

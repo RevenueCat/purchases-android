@@ -130,6 +130,17 @@ internal fun InternalPaywall(
     }
 }
 
+@Composable
+private fun TrackPaywallHost(viewModel: PaywallViewModel) {
+    val activity = LocalContext.current.getActivity()
+    DisposableEffect(viewModel, activity) {
+        viewModel.onPaywallPresented(activity)
+        onDispose {
+            viewModel.onPaywallDismissed(activity?.isChangingConfigurations == true)
+        }
+    }
+}
+
 @Suppress("LongMethod", "ViewModelForwarding")
 @Composable
 private fun InternalPaywallContent(
@@ -137,13 +148,7 @@ private fun InternalPaywallContent(
     viewModel: PaywallViewModel,
     externalActionInterceptor: (suspend (PaywallAction.External) -> Boolean)?,
 ) {
-    val hostActivity = LocalContext.current.getActivity()
-    DisposableEffect(viewModel, hostActivity) {
-        viewModel.onPaywallPresented()
-        onDispose {
-            viewModel.onPaywallDismissed(hostActivity?.isChangingConfigurations == true)
-        }
-    }
+    TrackPaywallHost(viewModel)
 
     BackHandler {
         if (!viewModel.handleBackNavigation()) {
