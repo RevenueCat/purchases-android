@@ -30,6 +30,10 @@ internal class JWT private constructor(private val payload: JSONObject) {
     val amr: List<String>?
         get() = payload.optJSONArray(AMR_CLAIM)?.toList()
 
+    /** The `cnf.jkt` claim (RFC 9449): the thumbprint of the DPoP key this token is bound to, if any. */
+    val dpopKeyThumbprint: String?
+        get() = payload.optJSONObject(CONFIRMATION_CLAIM)?.optNullableString(JWK_THUMBPRINT_CLAIM)
+
     companion object {
         private const val EXPECTED_SEGMENT_COUNT = 3
         private const val HEADER_SEGMENT_INDEX = 0
@@ -39,6 +43,8 @@ internal class JWT private constructor(private val payload: JSONObject) {
         private const val ISSUER_CLAIM = "iss"
         private const val APP_USER_ID_CLAIM = "rc.app_user_id"
         private const val AMR_CLAIM = "amr"
+        private const val CONFIRMATION_CLAIM = "cnf"
+        private const val JWK_THUMBPRINT_CLAIM = "jkt"
 
         /**
          * Parses [token] as a `header.payload.signature` JWT and returns its decoded payload

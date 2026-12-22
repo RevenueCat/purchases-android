@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.common.createResult
+import com.revenuecat.purchases.common.security.DPoPException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -212,6 +213,21 @@ class TokenAuthenticatorTest {
 
         val failure = updates.single() as TokenManager.TokenUpdate.RefreshFailed
         assertThat(failure.error.code).isEqualTo(PurchasesErrorCode.NetworkError)
+    }
+
+    @Test
+    fun `a refresh that can't create a DPoP proof says not to retry and reports the failure`() = runTest {
+        val tokenManager = tokenManager()
+        val updates = updatesOf(tokenManager)
+
+        val retry = authenticator(tokenManager).refreshTokensIfNeeded(endpoint, unauthorized, false, bearer("access")) {
+            throw DPoPException("no key")
+        }
+
+        assertThat(retry).isFalse()
+        val failure = updates.single() as TokenManager.TokenUpdate.RefreshFailed
+        assertThat(failure.appUserID).isEqualTo("user")
+        assertThat(failure.error.code).isEqualTo(PurchasesErrorCode.UnknownError)
     }
 
     @Test

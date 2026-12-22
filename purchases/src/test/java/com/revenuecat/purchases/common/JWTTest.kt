@@ -58,6 +58,21 @@ class JWTTest {
         assertThat(jwt!!.issuer).isNull()
         assertThat(jwt.appUserId).isNull()
         assertThat(jwt.amr).isNull()
+        assertThat(jwt.dpopKeyThumbprint).isNull()
+    }
+
+    @Test
+    fun `decodes the DPoP key thumbprint from the cnf claim`() {
+        val token = buildToken(payload = JSONObject().put("cnf", JSONObject().put("jkt", "thumbprint")))
+
+        assertThat(JWT.decode(token)?.dpopKeyThumbprint).isEqualTo("thumbprint")
+    }
+
+    @Test
+    fun `a cnf claim without jkt has no DPoP key thumbprint`() {
+        val token = buildToken(payload = JSONObject().put("cnf", JSONObject().put("x5t#S256", "other")))
+
+        assertThat(JWT.decode(token)?.dpopKeyThumbprint).isNull()
     }
 
     // endregion

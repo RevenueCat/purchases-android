@@ -344,6 +344,14 @@ internal class HTTPClientIAMTest : BaseHTTPClientTest() {
         assertThat(server.takeRequest().getHeader("Authorization")).isEqualTo("Bearer old-access")
         assertThat(server.takeRequest().getHeader("Authorization")).isEqualTo("Bearer api_key")
         assertThat(server.takeRequest().getHeader("Authorization")).isEqualTo("Bearer new-access")
+
+        // the rotated tokens belong to the user who started the refresh; the new user keeps theirs
+        assertThat(tokenManager.currentAccessToken(appUserID)).isEqualTo("new-access")
+        assertThat(tokenManager.currentRefreshToken(appUserID)).isEqualTo("new-refresh")
+        assertThat(tokenManager.currentIDToken(appUserID)).isEqualTo("new-id")
+        assertThat(tokenManager.currentAccessToken(otherUserID)).isEqualTo("other-access")
+        assertThat(tokenManager.currentRefreshToken(otherUserID)).isEqualTo("other-refresh")
+        assertThat(tokenManager.currentIDToken(otherUserID)).isEqualTo("other-id")
     }
 
     // endregion

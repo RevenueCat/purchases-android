@@ -9,9 +9,15 @@ import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.common.JWT
 import com.revenuecat.purchases.common.errorLog
+import com.revenuecat.purchases.common.security.DPoPException
+import com.revenuecat.purchases.common.security.DPoPProofGenerator
+import com.revenuecat.purchases.common.security.DPoPStrategy
 import com.revenuecat.purchases.common.security.EncryptedItemStorage
+import com.revenuecat.purchases.common.security.KeystoreDPoPStrategy
+import com.revenuecat.purchases.common.security.SecureItemAttributes
 import com.revenuecat.purchases.common.security.SecureItemStorage
 import com.revenuecat.purchases.common.security.SecureStorageException
+import com.revenuecat.purchases.common.security.StoredDPoPStrategy
 import com.revenuecat.purchases.common.security.derivePassword
 import com.revenuecat.purchases.identity.IdentitySource
 import kotlinx.coroutines.CoroutineDispatcher
@@ -25,7 +31,9 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import java.net.URL
 import java.security.GeneralSecurityException
+import java.util.Date
 
 /**
  * Owns IAM login's persisted access/refresh/ID tokens.
@@ -46,6 +54,8 @@ import java.security.GeneralSecurityException
  * @param computationDispatcher runs storage key derivation; passed to [EncryptedItemStorage.create].
  * @param ioDispatcher runs storage file I/O, and is [scope]'s default dispatcher.
  * @param scope builds storage and persists writes; cancelled by [close].
+ * @param dpopStrategyFactory creates the [DPoPStrategy] IAM tokens are bound to, given access to storage once
+ *   it has loaded (`null` before then, or when it's unavailable).
  * @param decorateStorage wraps the storage once it's built. Tests use it to make storage operations fail.
  */
 @Suppress("TooManyFunctions")
@@ -58,8 +68,18 @@ constructor(
     computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher),
+    dpopStrategyFactory: (storage: () -> SecureItemStorage?) -> DPoPStrategy = { storage ->
+        KeystoreDPoPStrategy(fallback = StoredDPoPStrategy(storage))
+    },
     decorateStorage: (SecureItemStorage) -> SecureItemStorage = { it },
 ) {
+
+    @Volatile
+    private var loadedStorage: SecureItemStorage? = null
+
+    // DPoP binds IAM tokens to this install's key, so it's only needed when IAM is enabled
+    private val dpop: DPoPProofGenerator? =
+        if (enabled) DPoPProofGenerator(dpopStrategyFactory { loadedStorage }) else null
 
     // App user ID -> tokens. A null value is a deletion made before the load finished, so the load doesn't
     // resurrect it. Guarded by `this`, along with the load state and loadCallbacks.
@@ -82,6 +102,7 @@ constructor(
         if (enabled) {
             scope.launch {
                 val storage = createStorage(context, apiKey, computationDispatcher, ioDispatcher)?.let(decorateStorage)
+                loadedStorage = storage
                 finishLoad(storage?.let { readStoredTokens(it) })
                 for (write in pendingWrites) {
                     if (storage != null) persist(storage, write)
@@ -157,13 +178,83 @@ constructor(
     // region Authorization headers
 
     /**
-     * The `Authorization` header to attach to a request made on behalf of [appUserID]: a Bearer header for
-     * the current access token when [enabled] and one is available, an empty map otherwise -- including when
-     * [isIAMEndpoint] is `true`, since the `/auth` endpoints always authenticate with the API key.
+     * The `Authorization` header to attach to a request made on behalf of [appUserID]: a `DPoP` header for a
+     * current access token bound to this install's DPoP key, a `Bearer` header for an unbound one, and an empty
+     * map otherwise -- when disabled, when no token is available, or when [isIAMEndpoint] is `true`, since the
+     * `/auth` endpoints always authenticate with the API key.
+     *
+     * Deterministic for a given token, so callers can compare it to what an earlier request sent. The proof a
+     * bound token also needs is per-request: see [dpopHeaders].
+     *
+     * @throws DPoPException if the token is bound to a key this install no longer has (the tokens are then
+     *   discarded and the listener told), or the key can't be loaded.
      */
+    @Throws(DPoPException::class)
     fun authorizationHeaders(appUserID: String, isIAMEndpoint: Boolean): Map<String, String> {
-        val token = if (enabled && !isIAMEndpoint) currentAccessToken(appUserID) else null
-        return token?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
+        val token = (if (enabled && !isIAMEndpoint) currentAccessToken(appUserID) else null)
+            ?: return emptyMap()
+
+        val boundKeyThumbprint = JWT.decode(token)?.dpopKeyThumbprint
+
+        // tokens bound to a different key (e.g. one that couldn't be restored and was replaced) can never be used
+        return if (boundKeyThumbprint != null && dpop != null && dpop.keyThumbprint() != boundKeyThumbprint) {
+            discardTokensBoundToAnotherKey(appUserID, token)?.let { throw it }
+            // a login or refresh replaced the token while its key was being checked
+            authorizationHeaders(appUserID, isIAMEndpoint)
+        } else {
+            // only a bound token needs a proof, and it must use the `DPoP` scheme rather than `Bearer`
+            val scheme = if (boundKeyThumbprint != null) DPoPProofGenerator.AUTHORIZATION_PREFIX else "Bearer "
+            mapOf(AUTHORIZATION_HEADER to scheme + token)
+        }
+    }
+
+    /**
+     * The `DPoP` proof header for one attempt of a request sent to [url] with [authorization], its
+     * `Authorization` header. Proofs are single-use and bound to [httpMethod] and [url], so every attempt
+     * (retries and fallback hosts included) needs its own.
+     *
+     * `/auth` endpoints ([isIAMEndpoint]) get a proof without an access token, so the tokens they issue are
+     * bound to this install's key: without one, the backend would issue unbound tokens, and this install would
+     * never be bound again. A `DPoP` [authorization] gets a proof bound to its access token. Anything else gets
+     * an empty map.
+     *
+     * @throws DPoPException if a proof is needed but can't be created. The request would be rejected without one.
+     */
+    @Throws(DPoPException::class)
+    fun dpopHeaders(
+        authorization: String?,
+        isIAMEndpoint: Boolean,
+        httpMethod: String,
+        url: URL,
+    ): Map<String, String> {
+        val accessToken = authorization
+            ?.takeIf { it.startsWith(DPoPProofGenerator.AUTHORIZATION_PREFIX) }
+            ?.removePrefix(DPoPProofGenerator.AUTHORIZATION_PREFIX)
+        val proof = dpop
+            ?.takeIf { isIAMEndpoint || accessToken != null }
+            ?.proof(httpMethod, url, accessToken, Date())
+        return proof?.let { mapOf(DPoPProofGenerator.HEADER_NAME to it) } ?: emptyMap()
+    }
+
+    /**
+     * Deletes [appUserID]'s tokens and tells the listener the app needs to authenticate again, unless
+     * [accessToken] has been replaced.
+     *
+     * @return the error to throw, or `null` if [accessToken] has been replaced. If another request already deleted
+     *   the tokens, that request told the listener.
+     */
+    private fun discardTokensBoundToAnotherKey(appUserID: String, accessToken: String): DPoPException? {
+        val storedAccessToken = synchronized(this) {
+            currentAccessToken(appUserID).also { if (it == accessToken) write(appUserID, StoredTokens.EMPTY) }
+        }
+        if (storedAccessToken != null && storedAccessToken != accessToken) return null
+
+        val message = "The stored IAM tokens are bound to a DPoP key this device no longer has. Log in again."
+        if (storedAccessToken != null) {
+            errorLog { message }
+            report(TokenUpdate.RefreshFailed(appUserID, PurchasesError(PurchasesErrorCode.UnknownError, message)))
+        }
+        return DPoPException(message)
     }
 
     // endregion
@@ -288,7 +379,8 @@ constructor(
         val tokens = mutableMapOf<String, StoredTokens>()
         val legacy = mutableMapOf<String, StoredTokens>()
         val unreadableLegacy = mutableSetOf<String>()
-        for (identifier in identifiers) {
+        // the DPoP fallback key shares this storage, but isn't a token
+        for (identifier in identifiers.filter { it != StoredDPoPStrategy.STORAGE_IDENTIFIER }) {
             val legacyField = LegacyField.parse(identifier)
             val value = try {
                 storage.readItem(identifier)?.toString(Charsets.UTF_8)
@@ -397,7 +489,7 @@ constructor(
     /** @return the error, or `null` if [value] was written to [identifier] (`null` deletes it). */
     private fun modify(storage: SecureItemStorage, identifier: String, value: ByteArray?): SecureStorageException? =
         try {
-            storage.modifyItem(identifier, value)
+            storage.modifyItem(identifier, value, TOKEN_ATTRIBUTES)
             null
         } catch (e: SecureStorageException) {
             errorLog(e) { "Failed to write IAM token item '$identifier'; it will not survive a restart." }
@@ -484,7 +576,11 @@ constructor(
     }
 
     private companion object {
+        const val AUTHORIZATION_HEADER = "Authorization"
         const val TOKENS_PREFIX = "RC-tokens-"
+
+        // tokens may be bound to a DPoP key that never leaves this device, so they mustn't either
+        val TOKEN_ATTRIBUTES = SecureItemAttributes(includedInBackup = false)
 
         fun tokensKey(appUserID: String) = "$TOKENS_PREFIX$appUserID"
 

@@ -22,6 +22,7 @@ import com.revenuecat.purchases.common.networking.MapConverter
 import com.revenuecat.purchases.common.networking.NullPointerReadingErrorStreamException
 import com.revenuecat.purchases.common.networking.RCHTTPStatusCodes
 import com.revenuecat.purchases.common.networking.TokenAuthenticator
+import com.revenuecat.purchases.common.security.DPoPException
 import com.revenuecat.purchases.common.verification.SignatureVerificationException
 import com.revenuecat.purchases.common.verification.SignatureVerificationMode
 import com.revenuecat.purchases.common.verification.SignatureVerificationResult
@@ -183,9 +184,10 @@ internal class HTTPClient(
      * @return Result containing the HTTP response code and the parsed JSON body
      * @throws JSONException Thrown for any JSON errors, not thrown for returned HTTP error codes
      * @throws IOException Thrown for any unexpected errors, not thrown for returned HTTP error codes
+     * @throws DPoPException Thrown when the request needs a DPoP proof that can't be created
      */
     @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
-    @Throws(JSONException::class, IOException::class)
+    @Throws(JSONException::class, IOException::class, DPoPException::class)
     fun performRequest(
         baseURL: URL,
         endpoint: Endpoint,
@@ -477,8 +479,15 @@ internal class HTTPClient(
         postFieldsToSignHeader = postFieldsToSign?.takeIf { shouldSignResponse }?.let {
             signingManager.getPostParamsForSigningHeaderIfNeeded(endpoint, postFieldsToSign)
         }
+        // DPoP proofs are single-use and bound to the exact URL, so each attempt signs its own
+        val dpopHeaders = tokenAuthenticator.dpopHeaders(
+            endpoint,
+            requestHeaders["Authorization"],
+            httpMethod = if (jsonBody != null) "POST" else "GET", // matches getConnection
+            fullURL,
+        )
         val headers = getHeaders(
-            requestHeaders,
+            requestHeaders + dpopHeaders,
             fullURL,
             refreshETag,
             nonce,

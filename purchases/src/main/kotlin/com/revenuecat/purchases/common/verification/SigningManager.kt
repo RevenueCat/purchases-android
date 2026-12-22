@@ -24,6 +24,7 @@ internal class SigningManager(
         const val POST_PARAMS_ALGORITHM = "sha256"
         const val POST_PARAMS_SEPARATOR = 0x00.toByte()
         const val BEARER_PREFIX = "Bearer "
+        const val DPOP_PREFIX = "DPoP "
     }
 
     private data class Parameters(
@@ -262,8 +263,10 @@ internal class SigningManager(
         }
     }
 
-    // The backend signs with the credential the request was authenticated with: the Bearer value of its
+    // The backend signs with the credential the request was authenticated with: the Bearer or DPoP value of its
     // Authorization header (an IAM access token, or the API key), else the API key. Mirrors iOS.
-    private fun signingAuthValue(authorizationHeader: String?): String =
-        authorizationHeader?.takeIf { it.startsWith(BEARER_PREFIX) }?.removePrefix(BEARER_PREFIX) ?: apiKey
+    private fun signingAuthValue(authorizationHeader: String?): String {
+        val prefix = listOf(BEARER_PREFIX, DPOP_PREFIX).firstOrNull { authorizationHeader?.startsWith(it) == true }
+        return prefix?.let { authorizationHeader?.removePrefix(it) } ?: apiKey
+    }
 }

@@ -11,6 +11,7 @@ import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.common.networking.HTTPResult
 import com.revenuecat.purchases.common.networking.NullPointerReadingErrorStreamException
+import com.revenuecat.purchases.common.security.DPoPException
 import com.revenuecat.purchases.common.verification.SignatureVerificationException
 import org.json.JSONException
 import java.io.IOException
@@ -50,6 +51,8 @@ internal open class Dispatcher(
         open fun onError(error: PurchasesError) {}
         open fun onCompletion(result: HTTPResult) {}
 
+        // one flat catch per failure type; Kotlin has no multi-catch
+        @Suppress("CyclomaticComplexMethod")
         override fun run() {
             try {
                 onCompletion(call())
@@ -67,6 +70,9 @@ internal open class Dispatcher(
             } catch (e: InterruptedException) {
                 // The executor was shut down while the call was blocked: fail the call instead of crashing.
                 Thread.currentThread().interrupt()
+                onError(e.toPurchasesError().also { errorLog(it) })
+            } catch (e: DPoPException) {
+                // the request needed a DPoP proof and couldn't be sent without one
                 onError(e.toPurchasesError().also { errorLog(it) })
             }
         }

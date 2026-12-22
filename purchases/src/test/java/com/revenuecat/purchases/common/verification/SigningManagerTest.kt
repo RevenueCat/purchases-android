@@ -521,6 +521,19 @@ class SigningManagerTest {
     }
 
     @Test
+    fun `verifyResponse verifies a response signed for the DPoP token that was sent`() {
+        val signature = createFakeSignature(apiKey = "access-token", postParamsHeader = "")
+
+        val verified = callVerifyResponse(
+            realInformationalSigningManager(),
+            signature = signature,
+            authorizationHeader = "DPoP access-token",
+        )
+
+        assertThat(verified).isEqualTo(SignatureVerificationResult.Verified)
+    }
+
+    @Test
     fun `verifyResponse does not verify a token-signed response against the API key`() {
         val signature = createFakeSignature(apiKey = "access-token", postParamsHeader = "")
         val signingManager = realInformationalSigningManager()

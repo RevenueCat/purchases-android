@@ -7,9 +7,11 @@ import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.common.errorLog
 import com.revenuecat.purchases.common.isSuccessful
+import com.revenuecat.purchases.common.security.DPoPException
 import com.revenuecat.purchases.common.toPurchasesError
 import org.json.JSONException
 import java.io.IOException
+import java.net.URL
 
 /**
  * IAM authentication for [com.revenuecat.purchases.common.HTTPClient]: the current user's access token in
@@ -37,8 +39,14 @@ internal class TokenAuthenticator(
         authorizationHeaders(endpoint, appUserIDForRequest())
 
     /** [appUserID]'s `Authorization` header for [endpoint], or empty to keep the caller's API key. */
+    @Throws(DPoPException::class)
     fun authorizationHeaders(endpoint: Endpoint, appUserID: String): Map<String, String> =
         tokenManager.authorizationHeaders(appUserID, endpoint.isIAMEndpoint)
+
+    /** The `DPoP` proof header for one attempt of a request to [endpoint], sent to [url] with [authorization]. */
+    @Throws(DPoPException::class)
+    fun dpopHeaders(endpoint: Endpoint, authorization: String?, httpMethod: String, url: URL): Map<String, String> =
+        tokenManager.dpopHeaders(authorization, endpoint.isIAMEndpoint, httpMethod, url)
 
     // Serializes refreshes, so concurrent 401s for the same token cause one /auth/token call.
     private val refreshLock = Any()
@@ -122,6 +130,10 @@ internal class TokenAuthenticator(
             errorLog(e) { "IAM token refresh failed." }
             RefreshResult.Failure(e.toPurchasesError())
         } catch (e: JSONException) {
+            errorLog(e) { "IAM token refresh failed." }
+            RefreshResult.Failure(e.toPurchasesError())
+        } catch (e: DPoPException) {
+            // the refresh request needs a proof too
             errorLog(e) { "IAM token refresh failed." }
             RefreshResult.Failure(e.toPurchasesError())
         }
