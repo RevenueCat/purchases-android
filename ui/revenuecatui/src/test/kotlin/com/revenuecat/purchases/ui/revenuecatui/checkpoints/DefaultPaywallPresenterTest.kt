@@ -102,6 +102,18 @@ class DefaultPaywallPresenterTest {
     }
 
     @Test
+    fun `a follow-up waits for the window and presentation completion and runs once`() {
+        present()
+        requireNotNull(options().afterFlowDismissal) { "Expected a dismissal callback" }.invoke { events += "follow-up" }
+
+        assertThat(events).isEmpty()
+        finished(navigatedBack = true) { events += "window closed" }
+        finished(navigatedBack = true)
+
+        assertThat(events).containsExactly("window closed", "reported", "follow-up")
+    }
+
+    @Test
     fun `the paywall is configured through the options an app would use`() {
         present()
 

@@ -23,6 +23,7 @@ import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.checkpoints.CheckpointResolution
+import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier
 import com.revenuecat.purchases.common.offlineentitlements.ProductEntitlementMapping
 import com.revenuecat.purchases.common.workflows.PublishedWorkflow
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
@@ -36,6 +37,7 @@ import com.revenuecat.purchases.ui.revenuecatui.composables.ModalSheetState
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallViewModelImpl
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -47,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -272,6 +275,63 @@ class CheckpointWorkflowPresenterTest {
                 assertThat(window.displayedOffering).isNull()
             }
         } finally {
+            unmockkObject(Purchases)
+        }
+    }
+
+    @Test
+    fun `host dismissal of the default paywall tracks once and presents after the old window and slot clear`() {
+        val offering = TestData.template1Offering
+        val coordinator = StandardCheckpointCoordinator()
+        mockPurchasesForRendering()
+        every { Purchases.sharedInstanceOrNull } returns mockPurchases
+        every { mockPurchases.internalCpManagerSlot } returns manager
+        every { mockPurchases.internalCheckpointForegrounds } returns emptyFlow()
+        val sync = slot<ReceiveCustomerInfoCallback>()
+        every { mockPurchases.getCustomerInfo(CacheFetchPolicy.FETCH_CURRENT, capture(sync)) } just Runs
+        coEvery { mockPurchases.internalResolveCheckpoint(any(), any(), any()) } returns
+            CheckpointResolution.MatchedOffering(offering, checkpointRuleId = null, traceId = "origin")
+        val paywallClosed = StandardCheckpointIdentifier.PAYWALL_CLOSED
+        val resolution = CheckpointResolution.MatchedWorkflow(
+            mockk<PublishedWorkflow> { every { steps } returns emptyMap() },
+            mockk(),
+            mockk<Offerings> { every { all } returns emptyMap() },
+            checkpointRuleId = null,
+            traceId = "follow-up",
+            workflowBlobRef = null,
+        )
+        coordinator.initialize(mockPurchases)
+        val originalCall = launchCheckpoint()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val oldWindow = ShadowDialog.getLatestDialog()
+            assertThat(oldWindow.isShowing).isTrue()
+
+            controller.recreate()
+            shadowOf(Looper.getMainLooper()).idle()
+            val origin = ShadowDialog.getLatestDialog()
+            assertThat(origin).isNotSameAs(oldWindow)
+            assertThat(origin.isShowing).isTrue()
+            coVerify(exactly = 0) { mockPurchases.internalResolveStandardCheckpoint(paywallClosed, any<String>(), "user") }
+
+            coEvery { mockPurchases.internalResolveStandardCheckpoint(paywallClosed, any<String>(), "user") } coAnswers {
+                assertThat(origin.isShowing).isFalse()
+                resolution
+            }
+            origin.dismiss()
+            shadowOf(Looper.getMainLooper()).idle()
+            origin.dismiss()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(paywallClosed, any<String>(), "user") }
+            assertThat(presentedCallIds).hasSize(1)
+            assertThat(manager.presentation(presentedCallIds.single())?.checkpointIdentifier).isEqualTo("\$paywall_closed")
+            assertThat(ShadowDialog.getLatestDialog().isShowing).isTrue()
+            assertThat(sync.isCaptured).isTrue()
+            assertThat(result).isNull()
+        } finally {
+            originalCall.cancel()
+            coordinator.close(mockPurchases)
             unmockkObject(Purchases)
         }
     }

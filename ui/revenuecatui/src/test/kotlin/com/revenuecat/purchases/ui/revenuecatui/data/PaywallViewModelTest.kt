@@ -129,6 +129,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -2259,9 +2260,23 @@ class PaywallViewModelTest {
             assertThat(model.state.value).isInstanceOf(PaywallState.Loaded::class.java)
             model.onPaywallPresented()
 
-            model.closePaywall()
             model.onPaywallDismissed()
+
+            assertNull(model.captureConfirmedHostDismissal())
         }
+        verify(exactly = 0) { purchases.flowDismissalWork(any(), any()) }
+    }
+
+    @Test
+    fun `host dismissal after natural paywall completion records no standard dismissal`() {
+        val model = create()
+        assertThat(model.state.value).isInstanceOf(PaywallState.Loaded::class.java)
+        model.onPaywallPresented()
+
+        model.closePaywall(PaywallResult.Purchased(customerInfo))
+        model.onPaywallDismissed()
+
+        assertNull(model.captureConfirmedHostDismissal())
         verify(exactly = 0) { purchases.flowDismissalWork(any(), any()) }
     }
 

@@ -20,6 +20,7 @@ import com.revenuecat.purchases.ui.revenuecatui.InternalPaywall
 import com.revenuecat.purchases.ui.revenuecatui.PaywallOptions
 import com.revenuecat.purchases.ui.revenuecatui.R
 import com.revenuecat.purchases.ui.revenuecatui.composables.ModalSheetState
+import com.revenuecat.purchases.ui.revenuecatui.data.PaywallViewModel
 import com.revenuecat.purchases.ui.revenuecatui.getPaywallViewModel
 import com.revenuecat.purchases.ui.revenuecatui.helpers.EDGE_TO_EDGE_WINDOW_THEME
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
@@ -33,6 +34,10 @@ import com.revenuecat.purchases.ui.revenuecatui.helpers.applyEdgeToEdge
 internal interface CheckpointPresentationHost {
     /** What the window renders, its dismissal wired to [dismiss]; null once the presentation no longer exists. */
     fun paywallOptions(callId: String, dismiss: (navigatedBack: Boolean) -> Unit): PaywallOptions?
+
+    /** The host removed the window without a paywall close request. The ViewModel is still available. */
+    fun onHostDismissed(viewModel: PaywallViewModel) = Unit
+
     fun onPresentationFinished(callId: String, navigatedBack: Boolean = false, finishPresentation: () -> Unit = {})
     fun onPresentationFailed(callId: String, error: PurchasesError)
 }
@@ -57,10 +62,10 @@ internal class CheckpointWorkflowPresenter(
 ) {
 
     val displayedOffering: Offering?
-        get() = displayedOfferingProvider?.invoke()
+        get() = paywallViewModel?.displayedOffering
 
-    // Retained with the ViewModel so an in-flight restore can qualify between recreated windows.
-    private var displayedOfferingProvider: (() -> Offering?)? = null
+    // Retained across recreated windows for in-flight restores and host-confirmed dismissal.
+    private var paywallViewModel: PaywallViewModel? = null
 
     // One sheet per presentation, not per window: a re-presented sheet composes where the previous one was, at
     // rest or mid-hide, and a hide that lost its window completes in the next one.
@@ -135,7 +140,7 @@ internal class CheckpointWorkflowPresenter(
             setContent {
                 val viewModel = getPaywallViewModel(options)
                 SideEffect {
-                    displayedOfferingProvider = { viewModel.displayedOffering }
+                    paywallViewModel = viewModel
                 }
                 val sheet = sheetState
                 if (sheet == null) {
@@ -220,7 +225,7 @@ internal class CheckpointWorkflowPresenter(
     // by the time it runs, a configuration change may already have re-presented a new window, which a stale
     // report must not take down.
     private fun onWindowDismissed(dismissed: DialogInterface) {
-        if (dismissed !== dialog) return
+        if (dismissed !== dialog || host?.isChangingConfigurations == true) return
         dialog = null
         finish()
     }
@@ -239,13 +244,14 @@ internal class CheckpointWorkflowPresenter(
     }
 
     private fun finish() {
+        paywallViewModel?.let(presentationHost::onHostDismissed)
         teardown()
         presentationHost.onPresentationFinished(callId, navigatedBack = false)
     }
 
     private fun teardown() {
         dismissWindowOnly()
-        displayedOfferingProvider = null
+        paywallViewModel = null
         application?.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
         application = null
         host = null

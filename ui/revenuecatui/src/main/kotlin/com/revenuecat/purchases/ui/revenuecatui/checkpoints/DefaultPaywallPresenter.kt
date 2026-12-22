@@ -12,6 +12,7 @@ import com.revenuecat.purchases.ui.revenuecatui.PaywallListener
 import com.revenuecat.purchases.ui.revenuecatui.PaywallOptions
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.PaywallPresenter.Completion.Result
+import com.revenuecat.purchases.ui.revenuecatui.data.PaywallViewModel
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
 import java.util.UUID
 
@@ -52,6 +53,7 @@ internal class DefaultPaywallPresenter(
     private var obtained = false
     private var failure: PurchasesError? = null
     private var window: CheckpointWorkflowPresenter? = null
+    private var afterDismissal: (() -> Unit)? = null
 
     override fun present(params: PaywallPresenter.Params, completion: PaywallPresenter.Completion) {
         val activity = purchases.currentActivity ?: throw PurchasesException(
@@ -92,6 +94,7 @@ internal class DefaultPaywallPresenter(
                 .setShouldDisplayDismissButton(true)
                 .setCustomVariables(params.customVariables)
                 .setListener(listener)
+                .setAfterFlowDismissal { afterDismissal = it }
                 // The restore listener records the grant before this condition lets the paywall complete and dismiss.
                 .setShouldDisplayBlock { !obtained }
                 .build()
@@ -120,8 +123,17 @@ internal class DefaultPaywallPresenter(
         }
     }
 
+    override fun onHostDismissed(viewModel: PaywallViewModel) {
+        if (completion == null || afterDismissal != null) return
+        if (!obtained && failure == null) {
+            afterDismissal = viewModel.captureConfirmedHostDismissal()
+        }
+    }
+
     // The window goes away on the report, like an app presenter's UI, and the checkpoint resolves after it.
     override fun onPresentationFinished(callId: String, navigatedBack: Boolean, finishPresentation: () -> Unit) {
+        val dismissal = afterDismissal
+        afterDismissal = null
         finishPresentation()
         val failure = this.failure
         complete(
@@ -132,11 +144,13 @@ internal class DefaultPaywallPresenter(
                 else -> Result.Closed
             },
         )
+        dismissal?.invoke()
     }
 
     // The window is gone and the paywall cannot go on, so the error is presented like the paywall's own would
     // be, and the report follows the app's error UI.
     override fun onPresentationFailed(callId: String, error: PurchasesError) {
+        afterDismissal = null
         Logger.e("Checkpoint paywall could not be kept on screen: $error")
         if (obtained) {
             complete(Result.Continued)

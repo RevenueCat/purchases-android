@@ -140,6 +140,7 @@ internal interface PaywallViewModel {
     }
     fun onPaywallPresented(activity: Activity? = null)
     fun onPaywallDismissed(isChangingConfigurations: Boolean = false)
+    fun captureConfirmedHostDismissal(): (() -> Unit)? = null
     fun closePaywall(result: PaywallResult? = null, reason: PaywallDismissReason = PaywallDismissReason.CLOSE)
 
     /**
@@ -488,6 +489,9 @@ internal class PaywallViewModelImpl(
             _state.value = PaywallState.Loading
         }
     }
+
+    override fun captureConfirmedHostDismissal(): (() -> Unit)? =
+        flowDismissalWork()?.let { work -> { work(true) } }
 
     private fun flowDismissalWork(): DismissalCompletion? {
         // A close or natural completion can clear workflow state before the visible content is disposed.
