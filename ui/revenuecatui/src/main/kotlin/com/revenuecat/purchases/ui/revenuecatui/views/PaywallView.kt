@@ -28,8 +28,8 @@ import com.revenuecat.purchases.ui.revenuecatui.PaywallListener
 import com.revenuecat.purchases.ui.revenuecatui.PaywallOptions
 import com.revenuecat.purchases.ui.revenuecatui.PaywallPurchaseLogic
 import com.revenuecat.purchases.ui.revenuecatui.R
-import com.revenuecat.purchases.ui.revenuecatui.checkpoints.DismissalCompletion
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ExitOfferDismissalHandoff
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ExitOfferOutcomeObserver
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallViewModel
 import com.revenuecat.purchases.ui.revenuecatui.fonts.FontProvider
 import com.revenuecat.purchases.ui.revenuecatui.getPaywallViewModel
@@ -101,7 +101,7 @@ public class PaywallView : CompatComposeView {
     private var initialOfferingInfo: OfferingSelection.IdAndPresentedOfferingContext? = null
     private var initialFontProvider: FontProvider? = null
     private var dismissHandler: (() -> Unit)? = null
-    private var exitOfferHandler: ((Offering, DismissalCompletion) -> Unit)? = null
+    private var exitOfferHandler: ((Offering, ExitOfferDismissalHandoff) -> Unit)? = null
     private val exitOfferDismissalHandoff = ExitOfferDismissalHandoff()
 
     @VisibleForTesting
@@ -170,28 +170,50 @@ public class PaywallView : CompatComposeView {
         updateExitOfferHandler(exitOfferHandler?.let(::adaptLegacyExitOfferHandler))
     }
 
-    /** The host calls completion once the exit offer closes or if it decides to skip the offer. */
+    /** Configure the exit-offer view before showing it and call completion once it closes or is skipped. */
     @InternalRevenueCatAPI
-    public fun setExitOfferHandlerWithCompletion(exitOfferHandler: ((Offering, () -> Unit) -> Unit)?) {
+    public fun setExitOfferHandlerWithCompletion(exitOfferHandler: ((Offering, ExitOfferCompletion) -> Unit)?) {
         updateExitOfferHandler(exitOfferHandler?.let(::adaptCompletionAwareExitOfferHandler))
     }
 
+    @OptIn(InternalRevenueCatAPI::class)
     private fun adaptCompletionAwareExitOfferHandler(
-        handler: (Offering, () -> Unit) -> Unit,
-    ): (Offering, DismissalCompletion) -> Unit = { offering, complete ->
-        handler(offering) { complete(true) }
+        handler: (Offering, ExitOfferCompletion) -> Unit,
+    ): (Offering, ExitOfferDismissalHandoff) -> Unit = { offering, handoff ->
+        val observer = handoff.observeExitOffer(paywallOptions.exitOfferOutcomeObserver)
+        val complete = handoff.takeCompletion()
+        handler(offering, ExitOfferCompletion(offering, observer) { complete(true) })
     }
 
-    private fun adaptLegacyExitOfferHandler(handler: (Offering) -> Unit): (Offering, DismissalCompletion) -> Unit =
-        { offering, complete ->
+    private fun adaptLegacyExitOfferHandler(onExit: (Offering) -> Unit): (Offering, ExitOfferDismissalHandoff) -> Unit =
+        { offering, handoff ->
+            val complete = handoff.takeCompletion()
             try {
-                handler(offering)
+                onExit(offering)
             } finally {
                 complete(false)
             }
         }
 
-    private fun updateExitOfferHandler(exitOfferHandler: ((Offering, DismissalCompletion) -> Unit)?) {
+    @InternalRevenueCatAPI
+    public class ExitOfferCompletion internal constructor(
+        private val offering: Offering,
+        private val observer: ExitOfferOutcomeObserver?,
+        complete: () -> Unit,
+    ) : () -> Unit by complete {
+        /** Carries the originating dismissal into the view that actually displays this offer. */
+        public fun configure(view: PaywallView) {
+            view.paywallOptions = view.paywallOptions.copy(
+                offeringSelection = OfferingSelection.IdAndPresentedOfferingContext(
+                    offering.identifier,
+                    presentedOfferingContext = null,
+                ),
+                exitOfferOutcomeObserver = observer,
+            )
+        }
+    }
+
+    private fun updateExitOfferHandler(exitOfferHandler: ((Offering, ExitOfferDismissalHandoff) -> Unit)?) {
         this.exitOfferHandler = exitOfferHandler
         paywallOptions = paywallOptions.copy(
             dismissRequestWithExitOffering = dismissRequestWithExitOffering(),
@@ -223,7 +245,7 @@ public class PaywallView : CompatComposeView {
                 presentedOfferingContext = presentedOfferingContext,
             )
         }
-        paywallOptions = paywallOptions.copy(offeringSelection = offeringSelection)
+        paywallOptions = paywallOptions.copy(offeringSelection = offeringSelection, exitOfferOutcomeObserver = null)
     }
 
     /**
@@ -308,7 +330,7 @@ public class PaywallView : CompatComposeView {
     private fun dismissOrShowExitOffer(exitOffering: Offering?) {
         val handler = exitOfferHandler
         if (exitOffering != null && handler != null) {
-            handler(exitOffering, exitOfferDismissalHandoff.takeCompletion())
+            handler(exitOffering, exitOfferDismissalHandoff)
         } else {
             dismiss()
         }

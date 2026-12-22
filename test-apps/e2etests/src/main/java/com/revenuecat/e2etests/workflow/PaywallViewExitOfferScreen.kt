@@ -39,6 +39,7 @@ private const val WORKFLOW_OFFERING_ID = "default_workflows"
  * [PaywallView.setExitOfferHandlerWithCompletion] with the Dialog lifecycle. The Dialog window has no lifecycle owner.
  * [PaywallView] installs its own.
  */
+@OptIn(InternalRevenueCatAPI::class)
 @Composable
 fun PaywallViewExitOfferScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -87,7 +88,11 @@ private class PaywallViewDialogPresenter(
 ) {
     private var currentDialog: Dialog? = null
 
-    fun present(offeringId: String, onExitOfferFinished: () -> Unit = {}) {
+    fun present(
+        offeringId: String,
+        handoff: PaywallView.ExitOfferCompletion? = null,
+        onExitOfferFinished: () -> Unit = {},
+    ) {
         if (currentDialog != null) {
             onExitOfferFinished()
             return
@@ -103,7 +108,7 @@ private class PaywallViewDialogPresenter(
         currentDialog = dialog
 
         val paywallView = PaywallView(context)
-        paywallView.setOfferingId(offeringId)
+        if (handoff == null) paywallView.setOfferingId(offeringId) else handoff.configure(paywallView)
         dialog.setOnDismissListener {
             if (currentDialog === dialog) currentDialog = null
             onExitOfferFinished()
@@ -118,7 +123,7 @@ private class PaywallViewDialogPresenter(
             if (currentDialog === dialog) {
                 dialog.setOnDismissListener(null)
                 dismiss()
-                present(exitOffering.identifier) {
+                present(exitOffering.identifier, completeHandoff) {
                     onExitOfferFinished()
                     completeHandoff()
                 }
