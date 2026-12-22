@@ -378,8 +378,8 @@ internal class Backend(
         )
 
         val extraHeaders = mapOf(
-            "price_string" to receiptInfo.formattedPrice,
-            "marketplace" to receiptInfo.marketplace,
+            HTTPRequest.PRICE_STRING_HEADER_NAME to receiptInfo.formattedPrice,
+            HTTPRequest.MARKETPLACE_HEADER_NAME to receiptInfo.marketplace,
         ).filterNotNullValues()
 
         val call = object : Dispatcher.AsyncCall() {
@@ -454,7 +454,8 @@ internal class Backend(
                 Endpoint.GetWorkflowPreview(appUserId, workflowId, selection),
                 body = null,
                 postFieldsToSign = null,
-                requestHeaders = backendHelper.authenticationHeaders + ("X-RC-Workflow-Preview-Token" to token),
+                requestHeaders = backendHelper.authenticationHeaders +
+                    (HTTPRequest.WORKFLOW_PREVIEW_TOKEN_HEADER_NAME to token),
                 iamAppUserID = appUserId,
             )
             if (!result.isSuccessful()) throw PurchasesException(result.toPurchasesError())
@@ -1066,7 +1067,8 @@ internal class Backend(
             put("adjustments", amounts)
             reference?.let { put("reference", it) }
         }
-        val headers = backendHelper.authenticationHeaders + ("Idempotency-Key" to UUID.randomUUID().toString())
+        val headers = backendHelper.authenticationHeaders +
+            (HTTPRequest.IDEMPOTENCY_KEY_HEADER_NAME to UUID.randomUUID().toString())
         val call = object : Dispatcher.AsyncCall() {
             override fun call(): HTTPResult = httpClient.performRequest(
                 appConfig.baseURL,

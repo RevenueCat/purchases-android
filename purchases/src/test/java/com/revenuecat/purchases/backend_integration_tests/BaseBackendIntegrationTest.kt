@@ -108,6 +108,7 @@ internal abstract class BaseBackendIntegrationTest {
             every { isSimulatedStore } returns false
             every { isDebugBuild } returns true
             every { platformInfo } returns PlatformInfo("test-flavor", version = null)
+            every { platformAdditionalHeaders } returns emptyMap()
             every { languageTag } returns "en-US"
             every { versionName } returns "test-version-name"
             every { packageName } returns "com.revenuecat.purchases.backend_tests"

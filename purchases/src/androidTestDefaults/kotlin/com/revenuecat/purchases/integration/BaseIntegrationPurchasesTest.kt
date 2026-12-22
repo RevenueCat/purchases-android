@@ -499,6 +499,7 @@ abstract class BaseIntegrationPurchasesTest : BasePurchasesIntegrationTest() {
             every { store } returns Store.PLAY_STORE
             every { isSimulatedStore } returns false
             every { platformInfo } returns PlatformInfo("native", "3.2.0")
+            every { platformAdditionalHeaders } returns emptyMap()
             every { languageTag } returns "en"
             every { versionName } returns "3.2.0"
             every { packageName } returns "com.revenuecat.purchase_integration_tests"

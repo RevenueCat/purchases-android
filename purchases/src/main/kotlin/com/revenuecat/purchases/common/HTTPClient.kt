@@ -96,6 +96,17 @@ internal class HTTPClient(
         // Defensive cap on API source attempts within one request, in case the source list is re-armed
         // (topic rebuild or interval restart) while a request is walking it.
         const val MAX_API_SOURCE_ATTEMPTS = 5
+
+        // The SDK only sends these headers in some requests, but additional headers can't use their names in any.
+        private val CONDITIONAL_HEADER_NAMES = setOf(
+            "Authorization",
+            HTTPRequest.ETAG_HEADER_NAME,
+            HTTPRequest.LAST_REFRESH_TIME_HEADER_NAME,
+            HTTPRequest.WORKFLOW_PREVIEW_TOKEN_HEADER_NAME,
+            HTTPRequest.IDEMPOTENCY_KEY_HEADER_NAME,
+            HTTPRequest.PRICE_STRING_HEADER_NAME,
+            HTTPRequest.MARKETPLACE_HEADER_NAME,
+        )
     }
 
     private val enableExtraRequestLogging = BuildConfig.ENABLE_EXTRA_REQUEST_LOGGING && appConfig.isDebugBuild
@@ -731,7 +742,7 @@ internal class HTTPClient(
         postFieldsToSignHeader: String?,
         endpoint: Endpoint,
     ): Map<String, String> {
-        return mapOf(
+        val sdkHeaders = mapOf(
             "Content-Type" to "application/json",
             "Accept" to if (endpoint.expectsRCFormatResponse) RC_FORMAT_ACCEPT else null,
             // Advertise supported per-element codecs for RC Container Format responses (gzip-only on Android).
@@ -770,7 +781,10 @@ internal class HTTPClient(
                     eTagManager.getETagHeaders(fullURL.toString(), shouldSignResponse, refreshETag)
                 },
             )
-            .filterNotNullValues()
+        // Names with a null value are reserved too, as the SDK sends those headers in other requests.
+        val reservedNames = (sdkHeaders.keys + CONDITIONAL_HEADER_NAMES).mapTo(HashSet()) { it.lowercase() }
+        return appConfig.platformAdditionalHeaders.filterKeys { it.lowercase() !in reservedNames } +
+            sdkHeaders.filterNotNullValues()
     }
 
     private fun getConnection(request: HTTPRequest, timeoutMs: Long): HttpURLConnection {

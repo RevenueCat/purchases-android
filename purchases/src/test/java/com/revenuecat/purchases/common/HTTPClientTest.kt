@@ -37,6 +37,7 @@ import io.mockk.spyk
 import io.mockk.verify
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.assertj.core.api.Assertions.assertThat
@@ -1258,6 +1259,85 @@ internal class HTTPClientTest: BaseHTTPClientTest() {
         val request = server.takeRequest()
 
         assertThat(request.getHeader("X-Platform-Flavor-Version")).isNull()
+    }
+
+    @Test
+    fun `adds additional platform headers`() {
+        val request = performRequestWithAdditionalPlatformHeaders(
+            PlatformInfo(
+                "flutter",
+                "9.0.0",
+                mapOf("X-Flutter-Version" to "3.41.0", "X-Dart-Version" to "3.11.0 (stable)"),
+            ),
+        )
+
+        assertThat(request.getHeader("X-Flutter-Version")).isEqualTo("3.41.0")
+        assertThat(request.getHeader("X-Dart-Version")).isEqualTo("3.11.0 (stable)")
+    }
+
+    @Test
+    fun `additional platform headers do not replace SDK headers regardless of case`() {
+        val request = performRequestWithAdditionalPlatformHeaders(
+            PlatformInfo(
+                "flutter",
+                "9.0.0",
+                mapOf(
+                    "x-platform-flavor" to "overridden",
+                    "X-VERSION" to "overridden",
+                    "x-kotlin-version" to "overridden",
+                    "x-revenuecat-etag" to "overridden",
+                ),
+            ),
+        )
+
+        assertThat(request.headers.values("X-Platform-Flavor")).containsExactly("flutter")
+        assertThat(request.headers.values("X-Version")).containsExactly(Config.frameworkVersion)
+        assertThat(request.headers.values("X-Kotlin-Version")).containsExactly(KotlinVersion.CURRENT.toString())
+        assertThat(request.headers.values(HTTPRequest.ETAG_HEADER_NAME)).containsExactly("")
+    }
+
+    @Test
+    fun `additional platform headers cannot add SDK headers that the request does not send`() {
+        val request = performRequestWithAdditionalPlatformHeaders(
+            PlatformInfo(
+                "flutter",
+                null,
+                mapOf(
+                    "x-platform-flavor-version" to "fake",
+                    "X-UI-PREVIEW-MODE" to "true",
+                    "x-nonce" to "fake",
+                    "authorization" to "fake",
+                    "x-rc-last-refresh-time" to "fake",
+                    "x-rc-workflow-preview-token" to "fake",
+                    "IDEMPOTENCY-KEY" to "fake",
+                    "Price_String" to "fake",
+                    "MARKETPLACE" to "fake",
+                ),
+            ),
+        )
+
+        assertThat(request.getHeader("X-Platform-Flavor-Version")).isNull()
+        assertThat(request.getHeader("X-UI-Preview-Mode")).isNull()
+        assertThat(request.getHeader("X-Nonce")).isNull()
+        assertThat(request.getHeader("Authorization")).isNull()
+        assertThat(request.getHeader(HTTPRequest.LAST_REFRESH_TIME_HEADER_NAME)).isNull()
+        assertThat(request.getHeader(HTTPRequest.WORKFLOW_PREVIEW_TOKEN_HEADER_NAME)).isNull()
+        assertThat(request.getHeader(HTTPRequest.IDEMPOTENCY_KEY_HEADER_NAME)).isNull()
+        assertThat(request.getHeader(HTTPRequest.PRICE_STRING_HEADER_NAME)).isNull()
+        assertThat(request.getHeader(HTTPRequest.MARKETPLACE_HEADER_NAME)).isNull()
+    }
+
+    private fun performRequestWithAdditionalPlatformHeaders(platformInfo: PlatformInfo): RecordedRequest {
+        val endpoint = Endpoint.LogIn
+        enqueue(
+            endpoint.getPath(),
+            HTTPResult.createResult(),
+        )
+
+        client = createClient(createAppConfig(platformInfo = platformInfo))
+        client.performRequest(baseURL, endpoint, body = null, postFieldsToSign = null, mapOf("" to ""))
+
+        return server.takeRequest()
     }
 
     @Test

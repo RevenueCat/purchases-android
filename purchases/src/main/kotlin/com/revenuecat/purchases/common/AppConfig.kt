@@ -5,6 +5,7 @@ import com.revenuecat.purchases.APIKeyValidator
 import com.revenuecat.purchases.DangerousSettings
 import com.revenuecat.purchases.PurchasesAreCompletedBy
 import com.revenuecat.purchases.Store
+import com.revenuecat.purchases.common.networking.HTTPRequest
 import com.revenuecat.purchases.finishTransactions
 import com.revenuecat.purchases.strings.ConfigureStrings
 import java.net.URL
@@ -52,6 +53,21 @@ internal class AppConfig(
     val enableOfflineEntitlements = true
     val isSimulatedStore: Boolean
         get() = store == Store.TEST_STORE
+
+    val platformAdditionalHeaders: Map<String, String> = platformInfo.additionalHeaders
+        .filter { (name, value) ->
+            HTTPRequest.isValidHeader(name, value).also { isValid ->
+                if (!isValid) warnLog { ConfigureStrings.IGNORING_INVALID_ADDITIONAL_HEADER.format(name) }
+            }
+        }
+        .let { validHeaders ->
+            val nameCounts = validHeaders.keys.groupingBy { it.lowercase() }.eachCount()
+            validHeaders.filterKeys { name ->
+                (nameCounts.getValue(name.lowercase()) == 1).also { isUnique ->
+                    if (!isUnique) warnLog { ConfigureStrings.IGNORING_DUPLICATE_ADDITIONAL_HEADER.format(name) }
+                }
+            }
+        }
 
     val languageTag: String = context.getLocale()?.toLanguageTag() ?: ""
     val versionName: String = context.versionName ?: ""

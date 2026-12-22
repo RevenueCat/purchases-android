@@ -58,4 +58,8 @@ internal object ConfigureStrings {
         "Did you mean to configure two Purchases objects?"
     const val INSTANCE_ALREADY_EXISTS_WITH_SAME_CONFIG = "Purchases instance already set with the same " +
         "configuration. Ignoring duplicate call."
+    const val IGNORING_INVALID_ADDITIONAL_HEADER = "Ignoring additional header '%s'. Its name must be an HTTP " +
+        "token, and its value can only contain visible ASCII characters, spaces and tabs."
+    const val IGNORING_DUPLICATE_ADDITIONAL_HEADER = "Ignoring additional header '%s'. Another additional header " +
+        "has the same name with different letter case."
 }
