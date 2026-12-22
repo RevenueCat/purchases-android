@@ -1698,7 +1698,9 @@ internal class PurchasesTest : BasePurchasesTest() {
         coEvery { mockCheckpointsConfigProvider.resolveCheckpoint(identifier.value) } returns
             CheckpointRulesResolution.NotConfigured
 
-        val resolution = purchases.purchasesOrchestrator.resolveStandardCheckpoint(identifier, null, "checkout", appUserId)
+        val resolution = purchases.purchasesOrchestrator.resolveStandardCheckpointAtTime(identifier, "checkout", appUserId, 42L)
+
+        assertThat(hit.captured.timestamp).isEqualTo(Date(42))
 
         assertThat(resolution).isInstanceOf(CheckpointResolution.NoAction::class.java)
         assertThat(hit.captured.identifier).isEqualTo(identifier.value)
@@ -1735,6 +1737,44 @@ internal class PurchasesTest : BasePurchasesTest() {
             assertThat(event.captured.checkpointType).isEqualTo(CheckpointType.STANDARD)
             assertThat(event.captured.result).isEqualTo(CheckpointHitResult.UNKNOWN_CHECKPOINT)
             verify(exactly = 1) { mockEventsManager.track(any<CheckpointEvent>()) }
+        } finally {
+            CurrentActivityTracker.onActivityStopped(activity)
+        }
+    }
+
+    @OptIn(InternalRevenueCatAPI::class, ExperimentalCoroutinesApi::class)
+    @Test
+    fun `paired foreground hits share lifecycle time when session resolution finishes first`() = runTest {
+        val events = mutableListOf<CheckpointEvent>()
+        every { mockEventsManager.track(capture(events)) } just Runs
+        val releaseForeground = CompletableDeferred<Unit>()
+        coEvery { mockCheckpointsConfigProvider.resolveCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED.value) } coAnswers {
+            releaseForeground.await()
+            CheckpointRulesResolution.NotConfigured
+        }
+        coEvery { mockCheckpointsConfigProvider.resolveCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED.value) } returns
+            CheckpointRulesResolution.NotConfigured
+        val orchestrator = purchases.purchasesOrchestrator
+        orchestrator.state = orchestrator.state.copy(appInBackground = true)
+        every { mockOfferingsManager.onAppForeground(any()) } just Runs
+        every { mockDateProvider.now } returns Date(100)
+        orchestrator.onAppForegrounded()
+        every { mockDateProvider.now } returns Date(200)
+        val activity = mockk<Activity>(relaxed = true)
+        CurrentActivityTracker.onActivityStarted(activity)
+        try {
+            val token = purchases.internalCheckpointForegrounds.first()
+            val primary = async {
+                purchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, token, "foreground", appUserId)
+            }
+            runCurrent()
+            purchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, token, "session", appUserId)
+            assertThat(events.map { it.traceId }).containsExactly("session")
+            every { mockDateProvider.now } returns Date(300)
+            releaseForeground.complete(Unit)
+            primary.await()
+            assertThat(events.map { it.traceId }).containsExactly("session", "foreground")
+            assertThat(events.map { it.timestamp }).containsExactly(Date(100), Date(100))
         } finally {
             CurrentActivityTracker.onActivityStopped(activity)
         }

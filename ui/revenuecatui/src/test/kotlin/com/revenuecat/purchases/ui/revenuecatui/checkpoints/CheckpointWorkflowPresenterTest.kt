@@ -312,9 +312,9 @@ class CheckpointWorkflowPresenterTest {
             val origin = ShadowDialog.getLatestDialog()
             assertThat(origin).isNotSameAs(oldWindow)
             assertThat(origin.isShowing).isTrue()
-            coVerify(exactly = 0) { mockPurchases.internalResolveStandardCheckpoint(paywallClosed, any<String>(), "user") }
+            coVerify(exactly = 0) { mockPurchases.internalResolveStandardCheckpointAtTime(paywallClosed, any<String>(), "user", any()) }
 
-            coEvery { mockPurchases.internalResolveStandardCheckpoint(paywallClosed, any<String>(), "user") } coAnswers {
+            coEvery { mockPurchases.internalResolveStandardCheckpointAtTime(paywallClosed, any<String>(), "user", any()) } coAnswers {
                 assertThat(origin.isShowing).isFalse()
                 resolution
             }
@@ -323,7 +323,7 @@ class CheckpointWorkflowPresenterTest {
             origin.dismiss()
             shadowOf(Looper.getMainLooper()).idle()
 
-            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(paywallClosed, any<String>(), "user") }
+            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpointAtTime(paywallClosed, any<String>(), "user", any()) }
             assertThat(presentedCallIds).hasSize(1)
             assertThat(manager.presentation(presentedCallIds.single())?.checkpointIdentifier).isEqualTo("\$paywall_closed")
             assertThat(ShadowDialog.getLatestDialog().isShowing).isTrue()

@@ -35,6 +35,7 @@ import com.revenuecat.purchases.ui.revenuecatui.FlowEvent
 import com.revenuecat.purchases.ui.revenuecatui.R
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
+import com.revenuecat.purchases.ui.revenuecatui.data.PurchasesImpl
 import io.mockk.Called
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -575,16 +576,18 @@ class CheckpointPassedCallbackTest {
 
     @Test
     fun `session resolves while the foreground lookup is still pending`() = runTest(dispatcher) {
+        val traces = mutableListOf<String>()
         val foregroundResolution = CompletableDeferred<CheckpointResolution>()
-        coEvery { mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 1, any(), "user-a") } coAnswers {
+        coEvery { mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 1, capture(traces), "user-a") } coAnswers {
             foregroundResolution.await()
         }
-        coEvery { mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, 1, any(), "user-a") } returns
+        coEvery { mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, 1, capture(traces), "user-a") } returns
             standardWorkflow("session")
         withQualifyingForeground {
             coVerify(exactly = 1) {
                 mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, 1, any(), "user-a")
             }
+            assertThat(traces).hasSize(2).doesNotHaveDuplicates()
             assertThat(presentedCallIds).isEmpty()
 
             foregroundResolution.complete(standardWorkflow("foreground"))
@@ -658,19 +661,21 @@ class CheckpointPassedCallbackTest {
     @OptIn(InternalRevenueCatAPI::class)
     @Test
     fun `checkout cancellation resolves once but does not present over the originating paywall`() = runTest(dispatcher) {
-        withCheckoutCoordinator { coordinator ->
+        var clock = 100L
+        withCheckoutCoordinator(nowMillis = { clock }) { coordinator ->
             val resolution = CompletableDeferred<CheckpointResolution>()
             coEvery {
-                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+                mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a", 100L)
             } coAnswers { resolution.await() }
             var paywallVisible = true
             coordinator.checkoutCancelled(mockPurchases, CheckoutAttempt("user-a", 7) { paywallVisible })
+            clock = 200L
             runCurrent()
             paywallVisible = false
             resolution.complete(standardWorkflow("checkout"))
             runCurrent()
             coVerify(exactly = 1) {
-                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+                mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a", 100L)
             }
             assertThat(presentedCallIds).isEmpty()
         }
@@ -684,7 +689,7 @@ class CheckpointPassedCallbackTest {
             coordinator.checkoutCancelled(mockPurchases, CheckoutAttempt("user-a", 7) { false })
             runCurrent()
             coVerify(exactly = 1) {
-                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+                mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a", any())
             }
             assertThat(presentedCallIds).isEmpty()
         }
@@ -701,7 +706,7 @@ class CheckpointPassedCallbackTest {
             finishPaywall(outcome = null)
             runCurrent()
             coVerify(exactly = 1) {
-                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+                mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a", any())
             }
         }
     }
@@ -713,7 +718,7 @@ class CheckpointPassedCallbackTest {
             withCheckoutCoordinator { coordinator ->
                 val resolution = CompletableDeferred<CheckpointResolution>()
                 coEvery {
-                    mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+                    mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a", any())
                 } coAnswers { resolution.await() }
 
                 coordinator.checkoutCancelled(mockPurchases, CheckoutAttempt("user-a", 7) { false })
@@ -728,7 +733,7 @@ class CheckpointPassedCallbackTest {
                 coordinator.checkoutCancelled(mockPurchases, CheckoutAttempt("user-a", 7) { false })
                 runCurrent()
                 coVerify(exactly = 1) {
-                    mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+                    mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a", any())
                 }
                 assertThat(presentedCallIds).isEmpty()
             }
@@ -742,17 +747,18 @@ class CheckpointPassedCallbackTest {
                 val traces = mutableListOf<String>()
                 resolvesTo(standardWorkflow("origin"))
                 coEvery {
-                    mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, capture(traces), "user-a")
+                    mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.FLOW_CLOSED, capture(traces), "user-a", any())
                 } coAnswers {
                     assertThat(originDismissed).isTrue()
                     standardWorkflow("follow-up")
                 }
 
                 coEvery {
-                    mockPurchases.internalResolveStandardCheckpoint(
+                    mockPurchases.internalResolveStandardCheckpointAtTime(
                         StandardCheckpointIdentifier.PAYWALL_CLOSED,
                         capture(traces),
                         "user-a",
+                        any(),
                     )
                 } coAnswers {
                     assertThat(originDismissed).isTrue()
@@ -765,7 +771,7 @@ class CheckpointPassedCallbackTest {
                 val stage = requireNotNull(manager.paywallOptions(originalCall) {}?.afterFlowDismissal)
                 stage {
                     coordinator.flowDismissed(
-                        mockPurchases, "user-a", 7, FlowDismissalSource.FLOW_PAYWALL_STEP,
+                        mockPurchases, DismissalTrigger("user-a", 7, 123L), FlowDismissalSource.FLOW_PAYWALL_STEP,
                         allowCheckpointPresentation = true,
                     )
                 }
@@ -779,13 +785,14 @@ class CheckpointPassedCallbackTest {
                 assertThat(presentedCallIds).hasSize(2)
                 assertThat(manager.presentation(presentedCallIds.last())?.checkpointIdentifier).isEqualTo("\$flow_closed")
                 coVerify(exactly = 1) {
-                    mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
+                    mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a", any())
                 }
                 coVerify(exactly = 1) {
-                    mockPurchases.internalResolveStandardCheckpoint(
+                    mockPurchases.internalResolveStandardCheckpointAtTime(
                         StandardCheckpointIdentifier.PAYWALL_CLOSED,
                         any<String>(),
                         "user-a",
+                        any(),
                     )
                 }
                 assertThat(traces).hasSize(2).doesNotHaveDuplicates()
@@ -794,25 +801,64 @@ class CheckpointPassedCallbackTest {
         }
 
     @Test
+    fun `exit offer preserves the staged close time when paywall resolves before Flow`() = runTest(dispatcher) {
+        withCheckoutCoordinator {
+            var clock = 100L
+            val dismissal = requireNotNull(PurchasesImpl(mockPurchases) { clock }.flowDismissalWork(
+                7, FlowDismissalSource.FLOW_PAYWALL_STEP,
+            ))
+            val handoff = ExitOfferDismissalHandoff()
+            handoff.stage(dismissal)
+            val flowResolution = CompletableDeferred<CheckpointResolution>()
+            val traces = mutableListOf<String>()
+            val timestamps = mutableListOf<Long>()
+            coEvery {
+                mockPurchases.internalResolveStandardCheckpointAtTime(
+                    StandardCheckpointIdentifier.FLOW_CLOSED, capture(traces), "user-a", capture(timestamps),
+                )
+            } coAnswers { flowResolution.await() }
+            coEvery {
+                mockPurchases.internalResolveStandardCheckpointAtTime(
+                    StandardCheckpointIdentifier.PAYWALL_CLOSED, capture(traces), "user-a", capture(timestamps),
+                )
+            } returns standardWorkflow("paywall")
+
+            clock = 200L
+            handoff.complete()
+            runCurrent()
+            assertThat(timestamps).containsExactly(100L, 100L)
+            assertThat(traces).hasSize(2).doesNotHaveDuplicates()
+            assertThat(presentedCallIds).isEmpty()
+            flowResolution.complete(standardWorkflow("flow"))
+            runCurrent()
+            assertThat(manager.presentation(presentedCallIds.single())?.checkpointIdentifier)
+                .isEqualTo(StandardCheckpointIdentifier.FLOW_CLOSED.value)
+            finishPaywall(outcome = null)
+        }
+    }
+
+    @Test
     fun `paywall close may present when flow close has no match`() = runTest(dispatcher) {
         withCheckoutCoordinator { coordinator ->
             coEvery {
-                mockPurchases.internalResolveStandardCheckpoint(
+                mockPurchases.internalResolveStandardCheckpointAtTime(
                     StandardCheckpointIdentifier.FLOW_CLOSED,
                     any<String>(),
                     "user-a",
+                    any(),
                 )
             } returns NoAction(NoAction.Reason.NO_MATCH, "flow")
             coEvery {
-                mockPurchases.internalResolveStandardCheckpoint(
+                mockPurchases.internalResolveStandardCheckpointAtTime(
                     StandardCheckpointIdentifier.PAYWALL_CLOSED,
                     any<String>(),
                     "user-a",
+                    any(),
                 )
             } returns standardWorkflow("paywall")
 
             coordinator.flowDismissed(
-                mockPurchases, "user-a", 7, FlowDismissalSource.FLOW_PAYWALL_STEP,
+                mockPurchases, DismissalTrigger("user-a", 7, 123L), FlowDismissalSource.FLOW_PAYWALL_STEP,
                 allowCheckpointPresentation = true,
             )
             runCurrent()
@@ -826,28 +872,30 @@ class CheckpointPassedCallbackTest {
     fun `standalone paywall resolves only its paywall close checkpoint`() = runTest(dispatcher) {
         withCheckoutCoordinator { coordinator ->
             coEvery {
-                mockPurchases.internalResolveStandardCheckpoint(
+                mockPurchases.internalResolveStandardCheckpointAtTime(
                     StandardCheckpointIdentifier.PAYWALL_CLOSED,
                     any<String>(),
                     "user-a",
+                    any(),
                 )
             } returns standardWorkflow("paywall")
 
             coordinator.flowDismissed(
-                mockPurchases, "user-a", 7, FlowDismissalSource.STANDALONE_PAYWALL,
+                mockPurchases, DismissalTrigger("user-a", 7, 123L), FlowDismissalSource.STANDALONE_PAYWALL,
                 allowCheckpointPresentation = true,
             )
             runCurrent()
 
             coVerify(exactly = 1) {
-                mockPurchases.internalResolveStandardCheckpoint(
+                mockPurchases.internalResolveStandardCheckpointAtTime(
                     StandardCheckpointIdentifier.PAYWALL_CLOSED,
                     any<String>(),
                     "user-a",
+                    any(),
                 )
             }
             coVerify(exactly = 0) {
-                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
+                mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a", any())
             }
             assertThat(manager.presentation(presentedCallIds.single())?.checkpointIdentifier).isEqualTo("\$paywall_closed")
             finishPaywall(outcome = null)
@@ -859,18 +907,18 @@ class CheckpointPassedCallbackTest {
         withCheckoutCoordinator { coordinator ->
             val identifiers = listOf(StandardCheckpointIdentifier.FLOW_CLOSED, StandardCheckpointIdentifier.PAYWALL_CLOSED)
             for (identifier in identifiers) {
-                coEvery { mockPurchases.internalResolveStandardCheckpoint(identifier, any<String>(), "user-a") } returns
+                coEvery { mockPurchases.internalResolveStandardCheckpointAtTime(identifier, any<String>(), "user-a", any()) } returns
                     standardWorkflow(identifier.value)
             }
 
             coordinator.flowDismissed(
-                mockPurchases, "user-a", 7, FlowDismissalSource.FLOW_PAYWALL_STEP,
+                mockPurchases, DismissalTrigger("user-a", 7, 123L), FlowDismissalSource.FLOW_PAYWALL_STEP,
                 allowCheckpointPresentation = false,
             )
             runCurrent()
 
             for (identifier in identifiers) {
-                coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(identifier, any<String>(), "user-a") }
+                coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpointAtTime(identifier, any<String>(), "user-a", any()) }
             }
             assertThat(presentedCallIds).isEmpty()
         }
@@ -880,24 +928,26 @@ class CheckpointPassedCallbackTest {
     fun `flow close records a hit when another task is foregrounded and suppresses its match`() = runTest(dispatcher) {
         withCheckoutCoordinator { coordinator ->
             coEvery {
-                mockPurchases.internalResolveStandardCheckpoint(
+                mockPurchases.internalResolveStandardCheckpointAtTime(
                     StandardCheckpointIdentifier.FLOW_CLOSED,
                     any<String>(),
                     "user-a",
+                    any(),
                 )
             } returns standardWorkflow("follow-up")
 
             coordinator.flowDismissed(
-                mockPurchases, "user-a", 12, FlowDismissalSource.FLOW_NON_PAYWALL_STEP,
+                mockPurchases, DismissalTrigger("user-a", 12, 123L), FlowDismissalSource.FLOW_NON_PAYWALL_STEP,
                 allowCheckpointPresentation = true,
             )
             runCurrent()
 
             coVerify(exactly = 1) {
-                mockPurchases.internalResolveStandardCheckpoint(
+                mockPurchases.internalResolveStandardCheckpointAtTime(
                     StandardCheckpointIdentifier.FLOW_CLOSED,
                     any<String>(),
                     "user-a",
+                    any(),
                 )
             }
             assertThat(presentedCallIds).isEmpty()
@@ -905,17 +955,20 @@ class CheckpointPassedCallbackTest {
     }
 
     @OptIn(InternalRevenueCatAPI::class)
-    private suspend fun withCheckoutCoordinator(block: suspend (StandardCheckpointCoordinator) -> Unit) {
+    private suspend fun withCheckoutCoordinator(
+        nowMillis: () -> Long = System::currentTimeMillis,
+        block: suspend (StandardCheckpointCoordinator) -> Unit,
+    ) {
         every { mockActivity.taskId } returns 7
         every { mockPurchases.internalCheckpointForegrounds } returns MutableSharedFlow()
         every { mockPurchases.internalCpManagerSlot } returns manager
         every { mockPresenter.displayedOffering } returns null
         coEvery {
-            mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+            mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a", any())
         } returns standardWorkflow("checkout")
         mockkObject(Purchases.Companion)
         every { Purchases.sharedInstanceOrNull } returns mockPurchases
-        val coordinator = StandardCheckpointCoordinator()
+        val coordinator = StandardCheckpointCoordinator(nowMillis)
         try {
             coordinator.initialize(mockPurchases)
             block(coordinator)

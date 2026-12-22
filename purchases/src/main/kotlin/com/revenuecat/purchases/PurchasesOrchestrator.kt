@@ -331,7 +331,7 @@ internal class PurchasesOrchestrator(
     private var foregroundNumber = 0L
     private val checkpointForeground = MutableStateFlow<CheckpointForeground?>(null)
 
-    private data class CheckpointForeground(val token: Long, val startsSession: Boolean)
+    private data class CheckpointForeground(val token: Long, val startsSession: Boolean, val timestampMillis: Long)
 
     val checkpointForegrounds: Flow<Long>
         get() = channelFlow {
@@ -527,7 +527,7 @@ internal class PurchasesOrchestrator(
                 val lastBackgroundTime = deviceCache.getLastCheckpointBackgroundTime()
                 val startsSession = lastBackgroundTime == null ||
                     foregroundTime - lastBackgroundTime >= 30.minutes.inWholeMilliseconds
-                checkpointForeground.value = CheckpointForeground(++foregroundNumber, startsSession)
+                checkpointForeground.value = CheckpointForeground(++foregroundNumber, startsSession, foregroundTime)
             }
             state = state.copy(appInBackground = false, firstTimeInForeground = false)
         }
@@ -653,15 +653,28 @@ internal class PurchasesOrchestrator(
         return resolution
     }
 
-    @Suppress("ReturnCount")
     suspend fun resolveStandardCheckpoint(
         checkpointIdentifier: StandardCheckpointIdentifier,
         foreground: Long?,
         traceId: String,
         expectedAppUserID: String,
     ): CheckpointResolution? {
+        val triggerTimeMillis = if (foreground == null) {
+            dateProvider.now.time
+        } else {
+            checkpointForeground.value?.takeIf { it.token == foreground }?.timestampMillis ?: return null
+        }
+        return resolveStandardCheckpointAtTime(checkpointIdentifier, traceId, expectedAppUserID, triggerTimeMillis)
+    }
+
+    @Suppress("ReturnCount")
+    suspend fun resolveStandardCheckpointAtTime(
+        checkpointIdentifier: StandardCheckpointIdentifier,
+        traceId: String,
+        expectedAppUserID: String,
+        triggerTimeMillis: Long,
+    ): CheckpointResolution? {
         if (appConfig.uiPreviewMode || remoteConfigManager.isDisabled || appUserID != expectedAppUserID) return null
-        if (foreground != null && !isCurrentCheckpointForeground(foreground)) return null
         val identifier = checkpointIdentifier.value
         val deliveryAppUserID = checkpointAppUserID()
         val resolverEvents = mutableListOf<FeatureEvent>()
@@ -669,7 +682,7 @@ internal class PurchasesOrchestrator(
         if (appUserID != expectedAppUserID || deliveryAppUserID != checkpointAppUserID()) return null
         resolverEvents.forEach { track(it, expectedAppUserID) }
         recordCheckpointDeliveryOnPresentation(resolution, deliveryAppUserID)
-        val event = resolution.toCheckpointEvent(identifier, dateProvider.now, CheckpointType.STANDARD)
+        val event = resolution.toCheckpointEvent(identifier, Date(triggerTimeMillis), CheckpointType.STANDARD)
         track(event.copy(appUserID = expectedAppUserID))
         return resolution
     }

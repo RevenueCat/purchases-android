@@ -99,14 +99,24 @@ internal class CheckpointRun(
     )
 }
 
-internal class StandardCheckpointInvocation(
-    val foregroundToken: Long?,
+internal sealed interface StandardCheckpointTrigger {
+    class Foreground(val token: Long) : StandardCheckpointTrigger
+    class Dismissal(val timestampMillis: Long, val host: WeakReference<Activity>?) : StandardCheckpointTrigger
+}
+
+internal class StandardCheckpointInvocation private constructor(
+    val trigger: StandardCheckpointTrigger,
     val appUserID: String,
-    val triggerHost: WeakReference<Activity>? = null,
     val selectPresentation: suspend () -> Boolean,
 ) {
+    constructor(foregroundToken: Long, appUserID: String, select: suspend () -> Boolean) :
+        this(StandardCheckpointTrigger.Foreground(foregroundToken), appUserID, select)
+
+    constructor(trigger: DismissalTrigger, host: WeakReference<Activity>?, select: suspend () -> Boolean) :
+        this(StandardCheckpointTrigger.Dismissal(trigger.timestampMillis, host), trigger.appUserID, select)
+
     fun withPresentationSelection(select: suspend () -> Boolean): StandardCheckpointInvocation =
-        StandardCheckpointInvocation(foregroundToken, appUserID, triggerHost, select)
+        StandardCheckpointInvocation(trigger, appUserID, select)
 }
 
 /**
@@ -1068,21 +1078,26 @@ private suspend fun Purchases.resolveCheckpointForInvocation(
         traceId,
     )
 } else {
-    val foreground = standard.foregroundToken
-    if (foreground != null) {
-        internalResolveStandardCheckpoint(standardIdentifier, foreground, traceId, standard.appUserID)
-    } else {
-        internalResolveStandardCheckpoint(standardIdentifier, traceId, standard.appUserID)
+    when (val trigger = standard.trigger) {
+        is StandardCheckpointTrigger.Foreground ->
+            internalResolveStandardCheckpoint(standardIdentifier, trigger.token, traceId, standard.appUserID)
+        is StandardCheckpointTrigger.Dismissal ->
+            internalResolveStandardCheckpointAtTime(
+                standardIdentifier,
+                traceId,
+                standard.appUserID,
+                trigger.timestampMillis,
+            )
     }
 }
 
 @OptIn(InternalRevenueCatAPI::class)
 private suspend fun Purchases.awaitStandardCheckpointHost(standard: StandardCheckpointInvocation): Boolean {
-    val foreground = standard.foregroundToken
-    return if (foreground != null) {
-        internalAwaitStandardCheckpointActivity(foreground)
-    } else {
-        val host = standard.triggerHost?.get()
-        host != null && host === currentActivity && this === Purchases.sharedInstanceOrNull
+    return when (val trigger = standard.trigger) {
+        is StandardCheckpointTrigger.Foreground -> internalAwaitStandardCheckpointActivity(trigger.token)
+        is StandardCheckpointTrigger.Dismissal -> {
+            val host = trigger.host?.get()
+            host != null && host === currentActivity && this === Purchases.sharedInstanceOrNull
+        }
     }
 }

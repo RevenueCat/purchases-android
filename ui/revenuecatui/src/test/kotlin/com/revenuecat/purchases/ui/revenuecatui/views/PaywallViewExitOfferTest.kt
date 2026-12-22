@@ -331,7 +331,7 @@ class PaywallViewExitOfferTest {
         completion()
 
         verify(exactly = 1) {
-            coordinator.flowDismissed(mockPurchases, "user-a", any(), FlowDismissalSource.FLOW_PAYWALL_STEP, allowFollowUp)
+            coordinator.flowDismissed(mockPurchases, match { it.appUserID == "user-a" }, FlowDismissalSource.FLOW_PAYWALL_STEP, allowFollowUp)
         }
     }
 
@@ -363,10 +363,10 @@ class PaywallViewExitOfferTest {
         completion()
         shadowOf(Looper.getMainLooper()).idle()
         coVerify(exactly = 1) {
-            mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.PAYWALL_CLOSED, any<String>(), "user-a")
+            mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.PAYWALL_CLOSED, any<String>(), "user-a", any())
         }
         coVerify(exactly = 0) {
-            mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
+            mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a", any())
         }
     }
 
@@ -424,7 +424,7 @@ class PaywallViewExitOfferTest {
             secondArg<ReceiveCustomerInfoCallback>().onReceived(customer)
         }
         val offerings = Offerings(exitOffering, mapOf(exitOffering.identifier to exitOffering))
-        coEvery { mockPurchases.internalResolveStandardCheckpoint(any(), any<String>(), "user-a") } coAnswers {
+        coEvery { mockPurchases.internalResolveStandardCheckpointAtTime(any(), any<String>(), "user-a", any()) } coAnswers {
             CheckpointResolution.MatchedWorkflow(workflowWithExitOffer(), UiConfig(), offerings, null, secondArg(), null)
         }
 
@@ -435,17 +435,17 @@ class PaywallViewExitOfferTest {
             exitModel.onPaywallDismissed()
             shadowOf(Looper.getMainLooper()).idle()
             coVerify(exactly = 0) {
-                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.PAYWALL_CLOSED, any<String>(), "user-a")
+                mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.PAYWALL_CLOSED, any<String>(), "user-a", any())
             }
             assertThat(presented).isEmpty()
 
             completion()
             shadowOf(Looper.getMainLooper()).idle()
             coVerify(exactly = 1) {
-                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.PAYWALL_CLOSED, any<String>(), "user-a")
+                mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.PAYWALL_CLOSED, any<String>(), "user-a", any())
             }
             coVerify(exactly = 1) {
-                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
+                mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a", any())
             }
             assertThat(manager.presentation(presented.single())?.checkpointIdentifier)
                 .isEqualTo(StandardCheckpointIdentifier.FLOW_CLOSED.value)
@@ -471,7 +471,7 @@ class PaywallViewExitOfferTest {
             all = listOf(offeringWithExitOffer, exitOffering).associateBy { it.identifier },
         )
         coEvery {
-            mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
+            mockPurchases.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a", any())
         } returns CheckpointResolution.MatchedWorkflow(workflow, UiConfig(), offerings, null, "trace", null)
 
         val receivedExitOfferings = mutableListOf<Offering>()
@@ -494,10 +494,11 @@ class PaywallViewExitOfferTest {
 
             assertThat(receivedExitOfferings).containsExactly(exitOffering)
             coVerify(exactly = 1) {
-                mockPurchases.internalResolveStandardCheckpoint(
+                mockPurchases.internalResolveStandardCheckpointAtTime(
                     StandardCheckpointIdentifier.FLOW_CLOSED,
                     any<String>(),
                     "user-a",
+                    any(),
                 )
             }
             verify(exactly = 0) { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED, any()) }
@@ -543,13 +544,13 @@ class PaywallViewExitOfferTest {
 
         assertThat(viewModel.workflowState.value?.currentStepId).isEqualTo(firstStep.id)
         assertThat(view.parent).isSameAs(container)
-        verify(exactly = 0) { coordinator.flowDismissed(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { coordinator.flowDismissed(any(), any(), any(), any()) }
 
         view.onBackPressed()
         shadowOf(Looper.getMainLooper()).idle()
 
         assertThat(view.parent).isNull()
-        verify(exactly = 1) { coordinator.flowDismissed(mockPurchases, "user-a", any(), any(), true) }
+        verify(exactly = 1) { coordinator.flowDismissed(mockPurchases, match { it.appUserID == "user-a" }, any(), true) }
         controller.pause().stop().destroy()
     }
 
@@ -583,7 +584,7 @@ class PaywallViewExitOfferTest {
             shadowOf(Looper.getMainLooper()).idle()
 
             verify(exactly = 1) { mockPurchases.restorePurchases(any()) }
-            coVerify(exactly = 0) { mockPurchases.internalResolveStandardCheckpoint(any(), any<String>(), any()) }
+            coVerify(exactly = 0) { mockPurchases.internalResolveStandardCheckpointAtTime(any(), any<String>(), any(), any()) }
             if (!closeInCallback) {
                 assertThat(dismissals).isZero()
                 assertThat(model.state.value).isInstanceOf(PaywallState.Loaded::class.java)
@@ -595,9 +596,9 @@ class PaywallViewExitOfferTest {
 
             assertThat(dismissals).isEqualTo(1)
             if (closeInCallback) {
-                coVerify(exactly = 0) { mockPurchases.internalResolveStandardCheckpoint(any(), any<String>(), any()) }
+                coVerify(exactly = 0) { mockPurchases.internalResolveStandardCheckpointAtTime(any(), any<String>(), any(), any()) }
             } else {
-                coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(checkpoint, any<String>(), "user-a") }
+                coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpointAtTime(checkpoint, any<String>(), "user-a", any()) }
             }
         }
     }
@@ -619,14 +620,14 @@ class PaywallViewExitOfferTest {
         model.updateOptions(PaywallOptions.Builder {}.setOffering(offeringWithExitOffer).build())
         shadowOf(Looper.getMainLooper()).idle()
         assertThat(model.workflowState.value?.currentStepId).isEqualTo("paywall")
-        coVerify(exactly = 0) { mockPurchases.internalResolveStandardCheckpoint(any(), any<String>(), any()) }
+        coVerify(exactly = 0) { mockPurchases.internalResolveStandardCheckpointAtTime(any(), any<String>(), any(), any()) }
 
         model.closePaywall()
         model.onPaywallDismissed()
         model.onPaywallDismissed()
         shadowOf(Looper.getMainLooper()).idle()
         for (checkpoint in listOf(StandardCheckpointIdentifier.FLOW_CLOSED, StandardCheckpointIdentifier.PAYWALL_CLOSED)) {
-            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(checkpoint, any<String>(), "user-a") }
+            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpointAtTime(checkpoint, any<String>(), "user-a", any()) }
         }
     }
 
@@ -642,7 +643,7 @@ class PaywallViewExitOfferTest {
         every { mockPurchases.restorePurchases(any()) } answers {
             firstArg<ReceiveCustomerInfoCallback>().onReceived(restored)
         }
-        coEvery { mockPurchases.internalResolveStandardCheckpoint(any(), any<String>(), "user-a") } returns
+        coEvery { mockPurchases.internalResolveStandardCheckpointAtTime(any(), any<String>(), "user-a", any()) } returns
             CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.NO_MATCH, "trace")
 
         coordinator.initialize(mockPurchases)

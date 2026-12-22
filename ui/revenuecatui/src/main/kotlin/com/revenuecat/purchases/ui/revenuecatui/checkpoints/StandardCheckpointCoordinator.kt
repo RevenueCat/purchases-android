@@ -26,6 +26,12 @@ internal class CheckoutAttempt(
     val isPaywallVisible: () -> Boolean,
 )
 
+internal data class DismissalTrigger(
+    val appUserID: String,
+    val taskID: Int?,
+    val timestampMillis: Long,
+)
+
 internal enum class FlowDismissalSource {
     STANDALONE_PAYWALL,
     FLOW_PAYWALL_STEP,
@@ -33,7 +39,9 @@ internal enum class FlowDismissalSource {
 }
 
 @OptIn(InternalRevenueCatAPI::class)
-internal class StandardCheckpointCoordinator : PurchasesService {
+internal class StandardCheckpointCoordinator(
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+) : PurchasesService {
 
     @Volatile
     private var scope: CoroutineScope? = null
@@ -61,15 +69,13 @@ internal class StandardCheckpointCoordinator : PurchasesService {
         runDismissalCheckpoints(
             purchases,
             listOf(CHECKOUT_CANCELLED),
-            checkout.appUserID,
-            checkout.taskID,
+            DismissalTrigger(checkout.appUserID, checkout.taskID, nowMillis()),
         ) { !checkout.isPaywallVisible() }
     }
 
     fun flowDismissed(
         purchases: Purchases,
-        appUserID: String,
-        taskID: Int?,
+        trigger: DismissalTrigger,
         content: FlowDismissalSource,
         allowCheckpointPresentation: Boolean,
     ) = runDismissalCheckpoints(
@@ -79,23 +85,21 @@ internal class StandardCheckpointCoordinator : PurchasesService {
             FlowDismissalSource.FLOW_PAYWALL_STEP -> listOf(FLOW_CLOSED, PAYWALL_CLOSED)
             FlowDismissalSource.FLOW_NON_PAYWALL_STEP -> listOf(FLOW_CLOSED)
         },
-        appUserID,
-        taskID,
+        trigger,
     ) { allowCheckpointPresentation }
 
     private fun runDismissalCheckpoints(
         purchases: Purchases,
         identifiers: List<StandardCheckpointIdentifier>,
-        appUserID: String,
-        taskID: Int?,
+        trigger: DismissalTrigger,
         allowsPresentation: () -> Boolean,
     ) {
         val coordinatorScope = scope ?: return
         if (purchases !== Purchases.sharedInstanceOrNull) return
         val host = purchases.currentActivity
-            ?.takeIf { it.taskId == taskID && allowsPresentation() }
+            ?.takeIf { it.taskId == trigger.taskID && allowsPresentation() }
             ?.let(::WeakReference)
-        val invocation = StandardCheckpointInvocation(null, appUserID, host) { host != null }
+        val invocation = StandardCheckpointInvocation(trigger, host) { host != null }
         coordinatorScope.launch {
             val identifier = identifiers.first()
             val secondary = identifiers.getOrNull(1)

@@ -314,6 +314,25 @@ public class Purchases internal constructor(
         null
     }
 
+    /** Resolves a dismissal or cancellation with the time captured by its UI callback. */
+    @JvmSynthetic
+    @InternalRevenueCatAPI
+    public suspend fun internalResolveStandardCheckpointAtTime(
+        checkpointIdentifier: StandardCheckpointIdentifier,
+        traceId: String,
+        expectedAppUserID: String,
+        triggerTimeMillis: Long,
+    ): CheckpointResolution? = if (sharedInstanceOrNull === this) {
+        purchasesOrchestrator.resolveStandardCheckpointAtTime(
+            checkpointIdentifier,
+            traceId,
+            expectedAppUserID,
+            triggerTimeMillis,
+        )
+    } else {
+        null
+    }
+
     /**
      * The product-entitlement mapping cached by the SDK, or null when it has not been fetched yet: it is only
      * fetched when purchases are completed by RevenueCat on a real store. Read and parsed on each call.

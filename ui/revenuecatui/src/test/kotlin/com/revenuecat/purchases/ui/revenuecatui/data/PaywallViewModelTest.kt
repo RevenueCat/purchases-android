@@ -2344,7 +2344,7 @@ class PaywallViewModelTest {
                 secondArg<ReceiveCustomerInfoCallback>().onReceived(customerInfo)
             }
             coEvery {
-                internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "checkout-user")
+                internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "checkout-user", any())
             } returns CheckpointResolution.MatchedOffering(defaultOffering, null, "checkout-trace")
         }
         every { Purchases.sharedInstanceOrNull } returns sdk
@@ -2371,7 +2371,7 @@ class PaywallViewModelTest {
             runCurrent()
 
             coVerify(exactly = 1) {
-                sdk.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "checkout-user")
+                sdk.internalResolveStandardCheckpointAtTime(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "checkout-user", any())
             }
             verify(exactly = if (foundOriginatingPaywall) 0 else 1) { presenter.present(any(), any()) }
         } finally {

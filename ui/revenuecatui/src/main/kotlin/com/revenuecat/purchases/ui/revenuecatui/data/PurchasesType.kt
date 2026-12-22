@@ -37,6 +37,7 @@ import com.revenuecat.purchases.models.googleProduct
 import com.revenuecat.purchases.storage.FileRepository
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointsManager
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.DismissalCompletion
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.DismissalTrigger
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.FlowDismissalSource
 import com.revenuecat.purchases.virtualcurrencies.VirtualCurrencies
 
@@ -116,7 +117,10 @@ internal interface PurchasesType {
 }
 
 @Suppress("TooManyFunctions")
-internal class PurchasesImpl(val purchases: Purchases = Purchases.sharedInstance) : PurchasesType {
+internal class PurchasesImpl(
+    val purchases: Purchases = Purchases.sharedInstance,
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+) : PurchasesType {
     override val appUserID: String
         get() = purchases.appUserID
 
@@ -139,9 +143,9 @@ internal class PurchasesImpl(val purchases: Purchases = Purchases.sharedInstance
     override fun flowDismissalWork(taskID: Int?, content: FlowDismissalSource): DismissalCompletion? {
         val manager = purchases.internalCpManagerSlot as? CheckpointsManager
         val coordinator = manager?.standardCheckpointCoordinator ?: return null
-        val appUserID = purchases.appUserID
+        val trigger = DismissalTrigger(purchases.appUserID, taskID, nowMillis())
         return { allowCheckpointPresentation ->
-            coordinator.flowDismissed(purchases, appUserID, taskID, content, allowCheckpointPresentation)
+            coordinator.flowDismissed(purchases, trigger, content, allowCheckpointPresentation)
         }
     }
 

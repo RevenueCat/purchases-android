@@ -349,7 +349,7 @@ class PaywallActivityTest {
         val presentationsAllowed = mutableListOf<Boolean>()
         val coordinator = mockk<StandardCheckpointCoordinator>()
         every {
-            coordinator.flowDismissed(mockPurchases, "user", any(), FlowDismissalSource.STANDALONE_PAYWALL, any())
+            coordinator.flowDismissed(mockPurchases, match { it.appUserID == "user" }, FlowDismissalSource.STANDALONE_PAYWALL, any())
         } answers { presentationsAllowed += lastArg<Boolean>() }
         every { mockPurchases.internalCpManagerSlot } returns CheckpointsManager().apply {
             standardCheckpointCoordinator = coordinator
