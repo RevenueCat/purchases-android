@@ -13,7 +13,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.revenuecat.purchases.CacheFetchPolicy
+import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.InternalRevenueCatAPI
+import com.revenuecat.purchases.common.offlineentitlements.ProductEntitlementMapping
+import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.Package
 import com.revenuecat.purchases.DangerousSettings
@@ -73,6 +77,7 @@ class PaywallDialogTests {
     @OptIn(InternalRevenueCatAPI::class)
     fun setUp() {
         mockkObject(Purchases)
+        every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHE_ONLY, any()) } just Runs
         every { Purchases.sharedInstance } returns mockPurchases
         every { mockPurchases.internalCpManagerSlot } returns null
         every { mockPurchases.purchasesAreCompletedBy } returns PurchasesAreCompletedBy.REVENUECAT
@@ -92,13 +97,13 @@ class PaywallDialogTests {
 
     @Test
     fun `exit offer handoff completes once after the last dialog is removed`() {
-        var dismissals = 0
+        val dismissals = mutableListOf<Boolean>()
         val origin = OfferingSelection.IdAndPresentedOfferingContext("origin", null)
         val exit = OfferingSelection.IdAndPresentedOfferingContext("exit", null)
         val finalExit = OfferingSelection.IdAndPresentedOfferingContext("final-exit", null)
         val presentation = PaywallDialogPresentation()
         presentation.open(origin)
-        presentation.exitOfferDismissalHandoff.stage { dismissals++ }
+        presentation.exitOfferDismissalHandoff.stage { dismissals += it }
 
         presentation.queueExitOffer(exit)
         presentation.dialogRemoved()
@@ -107,12 +112,43 @@ class PaywallDialogTests {
         presentation.queueExitOffer(finalExit)
         presentation.dialogRemoved()
         presentation.showExitOffer(finalExit)
-        assertThat(dismissals).isZero()
+        assertThat(dismissals).isEmpty()
 
         presentation.dismiss()
         presentation.dialogRemoved()
         presentation.dialogRemoved()
-        assertThat(dismissals).isEqualTo(1)
+        assertThat(dismissals).containsExactly(true)
+    }
+
+    @Test
+    @OptIn(InternalRevenueCatAPI::class)
+    fun `only a restore granting new exit offer access suppresses the follow-up`() {
+        val offering = TestData.template1Offering
+        val product = offering.availablePackages.first().product.id
+        every { mockPurchases.internalProductEntitlementMapping() } returns ProductEntitlementMapping(
+            mapOf(product to ProductEntitlementMapping.Mapping(product, null, listOf("pro"))),
+        )
+        val after = mockk<CustomerInfo> { every { entitlements.active } returns mapOf("pro" to mockk()) }
+        for (alreadyActive in listOf(false, true)) {
+            val before = mockk<CustomerInfo> {
+                every { entitlements.active } returns if (alreadyActive) mapOf("pro" to mockk()) else emptyMap()
+            }
+            every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHE_ONLY, any()) } answers {
+                secondArg<ReceiveCustomerInfoCallback>().onReceived(before)
+            }
+            val presentation = PaywallDialogPresentation()
+            val followUps = mutableListOf<Boolean>()
+            presentation.exitOfferDismissalHandoff.stage { followUps += it }
+            val exit = OfferingSelection.OfferingType(offering)
+            presentation.queueExitOffer(exit)
+            presentation.showExitOffer(exit)
+            presentation.exitOfferOutcomeObserver!!.invoke(after, false, offering)
+            presentation.dismiss()
+            assertThat(followUps).isEmpty()
+            presentation.dialogRemoved()
+            presentation.dialogRemoved()
+            assertThat(followUps).containsExactly(alreadyActive)
+        }
     }
 
     @Test

@@ -7,10 +7,12 @@ import android.graphics.Color
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.core.app.launchActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.DangerousSettings
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Offering
@@ -36,7 +38,10 @@ import com.revenuecat.purchases.paywalls.events.PaywallEventType
 import com.revenuecat.purchases.ui.revenuecatui.OfferingSelection
 import com.revenuecat.purchases.ui.revenuecatui.PaywallListener
 import com.revenuecat.purchases.ui.revenuecatui.PaywallOptions
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointsManager
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.FlowDismissalSource
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ExitOfferDismissalHandoff
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.StandardCheckpointCoordinator
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallViewModelImpl
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
@@ -57,6 +62,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowActivity.IntentForResult
 import java.net.URL
 
 @RunWith(AndroidJUnit4::class)
@@ -71,6 +77,7 @@ class PaywallActivityTest {
         val offerings = Offerings(current = offering, all = mapOf(offering.identifier to offering))
         mockkObject(Purchases)
         every { Purchases.sharedInstance } returns mockPurchases
+        every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHE_ONLY, any()) } just Runs
         every { mockPurchases.internalCpManagerSlot } returns null
         every { mockPurchases.purchasesAreCompletedBy } returns PurchasesAreCompletedBy.REVENUECAT
         every { mockPurchases.storefrontCountryCode } returns "US"
@@ -331,11 +338,85 @@ class PaywallActivityTest {
         }
     }
 
+    @Test
     @OptIn(InternalRevenueCatAPI::class)
-    private fun offeringWithExitOffer(exitOffering: Offering): Offering {
+    fun `intermediate close survives recreation while the final offer is showing and only the origin can present`() {
+        val finalOffer = TestData.template2Offering
+        val intermediate = offeringWithExitOffer(finalOffer, "intermediate")
+        val origin = offeringWithExitOffer(intermediate, "origin")
+        val offerings = Offerings(origin, listOf(origin, intermediate, finalOffer).associateBy { it.identifier })
+        every { mockPurchases.getOfferings(any()) } answers { firstArg<ReceiveOfferingsCallback>().onReceived(offerings) }
+        val presentationsAllowed = mutableListOf<Boolean>()
+        val coordinator = mockk<StandardCheckpointCoordinator>()
+        every {
+            coordinator.flowDismissed(mockPurchases, "user", any(), FlowDismissalSource.STANDALONE_PAYWALL, any())
+        } answers { presentationsAllowed += lastArg<Boolean>() }
+        every { mockPurchases.internalCpManagerSlot } returns CheckpointsManager().apply {
+            standardCheckpointCoordinator = coordinator
+        }
+        every { mockPurchases.appUserID } returns "user"
+
+        val originIntent = PaywallContract().createIntent(
+            ApplicationProvider.getApplicationContext(),
+            PaywallActivityArgs(
+                offeringIdAndPresentedOfferingContext = OfferingSelection.IdAndPresentedOfferingContext(origin.identifier, null),
+            ),
+        )
+        launchActivity<PaywallActivity>(originIntent).use { first ->
+            val toIntermediate = first.closeIntoExitOffer(origin, intermediate)
+            launchActivity<PaywallActivity>(toIntermediate.intent).use { middle ->
+                val toFinal = middle.closeIntoExitOffer(intermediate, finalOffer)
+                launchActivity<PaywallActivity>(toFinal.intent).use { last ->
+                    middle.moveToState(Lifecycle.State.CREATED)
+                    middle.recreate()
+                    assertThat(presentationsAllowed).isEmpty()
+                    last.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                    last.moveToState(Lifecycle.State.DESTROYED)
+                    assertThat(presentationsAllowed).containsExactly(false)
+                }
+                middle.finishAfterExitOffer(toFinal.requestCode)
+                assertThat(presentationsAllowed).containsExactly(false, false)
+            }
+            first.finishAfterExitOffer(toIntermediate.requestCode)
+            assertThat(presentationsAllowed).containsExactly(false, false, true)
+        }
+    }
+
+    private fun ActivityScenario<PaywallActivity>.closeIntoExitOffer(
+        offering: Offering,
+        expectedExit: Offering,
+    ): IntentForResult {
+        lateinit var launched: IntentForResult
+        onActivity { activity ->
+            val selection = OfferingSelection.IdAndPresentedOfferingContext(offering.identifier, null)
+            val key = PaywallOptions.Builder(dismissRequest = {})
+                .setOfferingSelection(selection)
+                .setShouldDisplayDismissButton(DEFAULT_DISPLAY_DISMISS_BUTTON)
+                .build()
+                .let(::paywallViewModelKey)
+            val model = ViewModelProvider(activity)[key, PaywallViewModelImpl::class.java]
+            assertThat(model.preloadedExitOffering).isEqualTo(expectedExit)
+            model.closePaywall()
+            launched = requireNotNull(shadowOf(activity).nextStartedActivityForResult)
+        }
+        return launched
+    }
+
+    private fun ActivityScenario<PaywallActivity>.finishAfterExitOffer(requestCode: Int) {
+        moveToState(Lifecycle.State.RESUMED)
+        onActivity { activity ->
+            val result = PaywallActivity.createResultIntent(PaywallResult.Cancelled, nonSerializableArgsKey = null)
+            assertThat(activity.activityResultRegistry.dispatchResult(requestCode, Activity.RESULT_OK, result)).isTrue()
+            assertThat(activity.isFinishing).isTrue()
+        }
+        moveToState(Lifecycle.State.DESTROYED)
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    private fun offeringWithExitOffer(exitOffering: Offering, identifier: String = "offering-with-exit-offer"): Offering {
         val locale = LocaleId("en_US")
         return Offering(
-            identifier = "offering-with-exit-offer",
+            identifier = identifier,
             serverDescription = "",
             metadata = emptyMap(),
             availablePackages = listOf(TestData.Packages.monthly),
@@ -362,6 +443,22 @@ class PaywallActivityTest {
     }
 
     @Test
+    fun `exit offer purchase keeps the originating hit and suppresses presentation on host removal`() {
+        val handoff = ExitOfferDismissalHandoff()
+        val presentations = mutableListOf<Boolean>()
+        handoff.stage { presentations += it }
+        val args = PaywallActivity.createExitOfferArgs(PaywallActivityArgs(), TestData.template2Offering, handoff)
+        val stored = PaywallActivityNonSerializableArgsStore.get(requireNotNull(args.nonSerializableArgsKey))!!
+
+        requireNotNull(stored.exitOfferOutcomeObserver).invoke(mockk(), true, TestData.template2Offering)
+        assertThat(presentations).isEmpty()
+        handoff.complete()
+        handoff.complete()
+
+        assertThat(presentations).containsExactly(false)
+    }
+
+    @Test
     fun `exit offer args get their own stored non serializable args entry`() {
         val args = PaywallActivityNonSerializableArgs(
             listener = mockk<PaywallListener>(relaxed = true),
@@ -370,7 +467,7 @@ class PaywallActivityTest {
         val key = PaywallActivityNonSerializableArgsStore.store(args)
         val currentArgs = PaywallActivityArgs(requiredEntitlementIdentifier = "pro", nonSerializableArgsKey = key)
 
-        val exitOfferArgs = PaywallActivity.createExitOfferArgs(currentArgs, TestData.template2Offering)
+        val exitOfferArgs = PaywallActivity.createExitOfferArgs(currentArgs, TestData.template2Offering, ExitOfferDismissalHandoff())
 
         val exitOfferKey = requireNotNull(exitOfferArgs.nonSerializableArgsKey)
         assertThat(exitOfferKey).isNotEqualTo(key)
@@ -385,7 +482,7 @@ class PaywallActivityTest {
     fun `exit offer args carry no stored entry when the launching paywall has none`() {
         val currentArgs = PaywallActivityArgs(requiredEntitlementIdentifier = "pro")
 
-        val exitOfferArgs = PaywallActivity.createExitOfferArgs(currentArgs, TestData.template2Offering)
+        val exitOfferArgs = PaywallActivity.createExitOfferArgs(currentArgs, TestData.template2Offering, ExitOfferDismissalHandoff())
 
         assertThat(exitOfferArgs.nonSerializableArgsKey).isNull()
     }

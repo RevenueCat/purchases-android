@@ -68,10 +68,17 @@ internal class PaywallActivity : ComponentActivity() {
 
         // Each PaywallActivity owns its own store entry and removes it when it finishes, so the exit offer
         // paywall gets a separate entry instead of sharing the key of the paywall that launched it.
-        fun createExitOfferArgs(currentArgs: PaywallActivityArgs, exitOffering: Offering): PaywallActivityArgs {
-            val exitOfferNonSerializableArgsKey = currentArgs.nonSerializableArgsKey
+        fun createExitOfferArgs(
+            currentArgs: PaywallActivityArgs,
+            exitOffering: Offering,
+            handoff: ExitOfferDismissalHandoff,
+        ): PaywallActivityArgs {
+            val original = currentArgs.nonSerializableArgsKey
                 ?.let { PaywallActivityNonSerializableArgsStore.get(it) }
-                ?.let { PaywallActivityNonSerializableArgsStore.store(it.copy(workflowPreview = null)) }
+            val observer = handoff.observeExitOffer(original?.exitOfferOutcomeObserver)
+            val exitArgs = original?.copy(workflowPreview = null, exitOfferOutcomeObserver = observer)
+                ?: observer?.let { PaywallActivityNonSerializableArgs(exitOfferOutcomeObserver = it) }
+            val exitOfferNonSerializableArgsKey = exitArgs?.let(PaywallActivityNonSerializableArgsStore::store)
             return currentArgs.copy(
                 offeringIdAndPresentedOfferingContext = OfferingSelection.IdAndPresentedOfferingContext(
                     offeringId = exitOffering.identifier,
@@ -264,6 +271,10 @@ internal class PaywallActivity : ComponentActivity() {
                             .setOnExitOfferDismissalHandoff { exitOfferDismissalHandoff.stage(it) }
                             .setCustomVariables(args?.customVariables ?: emptyMap())
                             .apply {
+                                exitOfferOutcomeObserver = nonSerializableArgs?.exitOfferOutcomeObserver
+                                if (exitOfferOutcomeObserver != null) {
+                                    setAfterFlowDismissal { hit -> exitOfferDismissalHandoff.stage { hit() } }
+                                }
                                 nonSerializableArgs?.workflowPreview?.let {
                                     injectedWorkflow(it.workflow, it.offerings, it.uiConfig)
                                 }
@@ -301,7 +312,7 @@ internal class PaywallActivity : ComponentActivity() {
         }
         // Launch the exit offer activity on top of this one
         // When it finishes, exitOfferLauncher callback will forward its result and finish this activity
-        exitOfferLauncher.launch(createExitOfferArgs(currentArgs, exitOffering))
+        exitOfferLauncher.launch(createExitOfferArgs(currentArgs, exitOffering, exitOfferDismissalHandoff))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

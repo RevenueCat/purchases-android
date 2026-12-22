@@ -17,6 +17,7 @@ import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointFailureKin
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointGateContext
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.DismissalCompletion
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ErrorPresenter
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ExitOfferOutcomeObserver
 import com.revenuecat.purchases.ui.revenuecatui.fonts.FontProvider
 import dev.drewhamilton.poko.Poko
 import kotlinx.parcelize.Parcelize
@@ -85,6 +86,7 @@ public class PaywallOptions internal constructor(
     internal val checkpointGateContext: CheckpointGateContext? = null,
     internal val shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = null,
     internal val afterFlowDismissal: ((() -> Unit) -> Unit)? = null,
+    internal val exitOfferOutcomeObserver: ExitOfferOutcomeObserver? = null,
     internal val onExitOfferDismissalHandoff: ((DismissalCompletion) -> Unit)? = null,
 ) {
     public companion object {
@@ -112,6 +114,7 @@ public class PaywallOptions internal constructor(
         checkpointGateContext = builder.checkpointGateContext,
         shouldDisplayBlock = builder.shouldDisplayBlock,
         afterFlowDismissal = builder.afterFlowDismissal,
+        exitOfferOutcomeObserver = builder.exitOfferOutcomeObserver,
         onExitOfferDismissalHandoff = builder.onExitOfferDismissalHandoff,
     )
 
@@ -177,6 +180,7 @@ public class PaywallOptions internal constructor(
         checkpointGateContext: CheckpointGateContext? = this.checkpointGateContext,
         shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = this.shouldDisplayBlock,
         afterFlowDismissal: ((() -> Unit) -> Unit)? = this.afterFlowDismissal,
+        exitOfferOutcomeObserver: ExitOfferOutcomeObserver? = this.exitOfferOutcomeObserver,
         onExitOfferDismissalHandoff: ((DismissalCompletion) -> Unit)? = this.onExitOfferDismissalHandoff,
     ): PaywallOptions = PaywallOptions(
         offeringSelection = offeringSelection,
@@ -198,6 +202,7 @@ public class PaywallOptions internal constructor(
         checkpointGateContext = checkpointGateContext,
         shouldDisplayBlock = shouldDisplayBlock,
         afterFlowDismissal = afterFlowDismissal,
+        exitOfferOutcomeObserver = exitOfferOutcomeObserver,
         onExitOfferDismissalHandoff = onExitOfferDismissalHandoff,
     )
 
@@ -223,6 +228,7 @@ public class PaywallOptions internal constructor(
         internal var checkpointGateContext: CheckpointGateContext? = null
         internal var shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = null
         internal var afterFlowDismissal: ((() -> Unit) -> Unit)? = null
+        internal var exitOfferOutcomeObserver: ExitOfferOutcomeObserver? = null
         internal var onExitOfferDismissalHandoff: ((DismissalCompletion) -> Unit)? = null
 
         internal fun setOnExitOfferDismissalHandoff(handler: ((DismissalCompletion) -> Unit)?): Builder = apply {

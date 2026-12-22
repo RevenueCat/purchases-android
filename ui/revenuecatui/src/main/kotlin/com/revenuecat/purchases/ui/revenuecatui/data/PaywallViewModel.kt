@@ -490,8 +490,14 @@ internal class PaywallViewModelImpl(
         }
     }
 
-    override fun captureConfirmedHostDismissal(): (() -> Unit)? =
-        flowDismissalWork()?.let { work -> { work(true) } }
+    // The exit offer still records its close, but its originating dismissal owns follow-up presentation.
+    private val allowsDismissalPresentation: Boolean
+        get() = options.exitOfferOutcomeObserver == null
+
+    override fun captureConfirmedHostDismissal(): (() -> Unit)? {
+        val allowPresentation = allowsDismissalPresentation
+        return flowDismissalWork()?.let { work -> { work(allowPresentation) } }
+    }
 
     private fun flowDismissalWork(): DismissalCompletion? {
         // A close or natural completion can clear workflow state before the visible content is disposed.
@@ -513,10 +519,11 @@ internal class PaywallViewModelImpl(
         if (work == null) return
         val afterDismissal = options.afterFlowDismissal
         val exitOfferHandoff = options.onExitOfferDismissalHandoff
+        val allowPresentation = allowsDismissalPresentation
         when {
-            afterDismissal != null -> afterDismissal { work(true) }
-            handsOffToExitOffer && exitOfferHandoff != null -> exitOfferHandoff(work)
-            else -> pendingFlowDismissal = { work(true) }
+            afterDismissal != null -> afterDismissal { work(allowPresentation) }
+            handsOffToExitOffer && exitOfferHandoff != null && allowPresentation -> exitOfferHandoff(work)
+            else -> pendingFlowDismissal = { work(allowPresentation) }
         }
     }
 
@@ -1573,6 +1580,7 @@ internal class PaywallViewModelImpl(
             _purchaseCompleted.value = true
             hideOpenSheet()
         }
+        options.exitOfferOutcomeObserver?.invoke(customerInfo, isPurchase, displayedOffering)
         val decision = controller.update(customerInfo)
         if (completesWorkflow(decision, isPurchase) && ownsPresentation(controller, generation)) {
             workflowCompletedInSession = true

@@ -72,6 +72,7 @@ import com.revenuecat.purchases.ui.revenuecatui.PurchaseLogic
 import com.revenuecat.purchases.ui.revenuecatui.PurchaseLogicResult
 import com.revenuecat.purchases.ui.revenuecatui.PurchaseLogicWithCallback
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ExitOfferOutcomeObserver
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.FlowDismissalSource
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointFailureKind
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ErrorPresenter
@@ -3758,9 +3759,12 @@ class PaywallViewModelTest {
             null,
         )
 
+        val outcome = mockk<ExitOfferOutcomeObserver>(relaxed = true)
         val model = create(
+            outcomeObserver = outcome,
             customPurchaseLogic = myAppPurchaseLogic,
             dismissRequestWithExitOffering = { exitOffering, result, _ ->
+                verify(exactly = 1) { outcome.invoke(customerInfo, true, any()) }
                 dismissWithExitOfferingInvoked = true
                 receivedResult = result
                 assertThat(exitOffering).isNull()
@@ -4472,9 +4476,11 @@ class PaywallViewModelTest {
         dismissRequest: () -> Unit = { dismissInvoked = true },
         errorPresenter: PaywallErrorPresenter? = null,
         checkpointPurchases: Purchases? = null,
+        outcomeObserver: ExitOfferOutcomeObserver? = null,
         shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = null,
     ): PaywallViewModelImpl {
         val builder = PaywallOptions.Builder(dismissRequest = dismissRequest)
+            .apply { exitOfferOutcomeObserver = outcomeObserver }
             .setListener(listener)
             .setOffering(offering)
             .setPurchaseLogic(customPurchaseLogic)

@@ -16,8 +16,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.revenuecat.purchases.ui.revenuecatui.checkpoints.DismissalCompletion
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ExitOfferDismissalHandoff
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ExitOfferOutcomeObserver
 import com.revenuecat.purchases.ui.revenuecatui.composables.RevenueCatDialogScaffold
 import com.revenuecat.purchases.ui.revenuecatui.helpers.getActivity
 import com.revenuecat.purchases.ui.revenuecatui.helpers.shouldDisplayPaywall
@@ -88,7 +88,7 @@ private fun PaywallDialog(
         PaywallDialogContent(
             paywallDialogOptions = paywallDialogOptions,
             offeringSelection = offeringSelection,
-            onExitOfferDismissalHandoff = presentation.exitOfferDismissalHandoff::stage,
+            presentation = presentation,
             onDismissRequest = { exitOffering ->
                 if (exitOffering != null) {
                     presentation.queueExitOffer(exitOffering)
@@ -161,7 +161,11 @@ internal class PaywallDialogPresentation {
         currentOffering = null
     }
 
+    var exitOfferOutcomeObserver by mutableStateOf<ExitOfferOutcomeObserver?>(null)
+        private set
+
     fun showExitOffer(offering: OfferingSelection) {
+        exitOfferOutcomeObserver = exitOfferDismissalHandoff.observeExitOffer(parent = null)
         currentOffering = offering
         pendingExitOffering = null
     }
@@ -173,6 +177,7 @@ internal class PaywallDialogPresentation {
 
     fun dismiss() {
         currentOffering = null
+        exitOfferOutcomeObserver = null
     }
 
     fun dialogRemoved() {
@@ -186,18 +191,17 @@ internal class PaywallDialogPresentation {
 private fun PaywallDialogContent(
     paywallDialogOptions: PaywallDialogOptions,
     offeringSelection: OfferingSelection,
-    onExitOfferDismissalHandoff: (DismissalCompletion) -> Unit,
+    presentation: PaywallDialogPresentation,
     onDismissRequest: (OfferingSelection?) -> Unit,
 ) {
-    val paywallOptions = remember(paywallDialogOptions, offeringSelection) {
+    val observer = presentation.exitOfferOutcomeObserver
+    val paywallOptions = remember(paywallDialogOptions, offeringSelection, presentation, observer) {
         buildPaywallOptions(
             paywallDialogOptions = paywallDialogOptions,
             offeringSelection = offeringSelection,
-            onExitOfferDismissalHandoff = onExitOfferDismissalHandoff,
-            dismissRequest = { onDismissRequest(null) },
-            dismissRequestWithExitOffering = { exitOffering, _, _ ->
-                onDismissRequest(exitOffering?.let { OfferingSelection.OfferingType(it) })
-            },
+            presentation = presentation,
+            observer = observer,
+            onDismissRequest = onDismissRequest,
         )
     }
 
@@ -220,18 +224,21 @@ private fun PaywallDialogContent(
 private fun buildPaywallOptions(
     paywallDialogOptions: PaywallDialogOptions,
     offeringSelection: OfferingSelection,
-    onExitOfferDismissalHandoff: (DismissalCompletion) -> Unit,
-    dismissRequest: () -> Unit,
-    dismissRequestWithExitOffering: DismissRequestWithExitOffering? = null,
+    presentation: PaywallDialogPresentation,
+    observer: ExitOfferOutcomeObserver?,
+    onDismissRequest: (OfferingSelection?) -> Unit,
 ): PaywallOptions {
-    return PaywallOptions.Builder(dismissRequest = dismissRequest)
+    return PaywallOptions.Builder { onDismissRequest(null) }
         .setOfferingSelection(offeringSelection)
         .setShouldDisplayDismissButton(paywallDialogOptions.shouldDisplayDismissButton)
         .setFontProvider(paywallDialogOptions.fontProvider)
         .setListener(paywallDialogOptions.listener)
+        .apply { exitOfferOutcomeObserver = observer }
         .setPurchaseLogic(paywallDialogOptions.purchaseLogic)
-        .setDismissRequestWithExitOffering(dismissRequestWithExitOffering)
-        .setOnExitOfferDismissalHandoff(onExitOfferDismissalHandoff)
+        .setDismissRequestWithExitOffering { exitOffering, _, _ ->
+            onDismissRequest(exitOffering?.let { OfferingSelection.OfferingType(it) })
+        }
+        .setOnExitOfferDismissalHandoff(presentation.exitOfferDismissalHandoff::stage)
         .setCustomVariables(paywallDialogOptions.customVariables)
         .build()
 }

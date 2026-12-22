@@ -855,6 +855,28 @@ class CheckpointPassedCallbackTest {
     }
 
     @Test
+    fun `suppressing an exit offer follow-up preserves both close hits when both rules match`() = runTest(dispatcher) {
+        withCheckoutCoordinator { coordinator ->
+            val identifiers = listOf(StandardCheckpointIdentifier.FLOW_CLOSED, StandardCheckpointIdentifier.PAYWALL_CLOSED)
+            for (identifier in identifiers) {
+                coEvery { mockPurchases.internalResolveStandardCheckpoint(identifier, any<String>(), "user-a") } returns
+                    standardWorkflow(identifier.value)
+            }
+
+            coordinator.flowDismissed(
+                mockPurchases, "user-a", 7, FlowDismissalSource.FLOW_PAYWALL_STEP,
+                allowCheckpointPresentation = false,
+            )
+            runCurrent()
+
+            for (identifier in identifiers) {
+                coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(identifier, any<String>(), "user-a") }
+            }
+            assertThat(presentedCallIds).isEmpty()
+        }
+    }
+
+    @Test
     fun `flow close records a hit when another task is foregrounded and suppresses its match`() = runTest(dispatcher) {
         withCheckoutCoordinator { coordinator ->
             coEvery {
