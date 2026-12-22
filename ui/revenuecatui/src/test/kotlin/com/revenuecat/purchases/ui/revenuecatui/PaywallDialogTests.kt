@@ -112,11 +112,13 @@ class PaywallDialogTests {
         presentation.queueExitOffer(finalExit)
         presentation.dialogRemoved()
         presentation.showExitOffer(finalExit)
+        assertThat(presentation.isExitOffer).isTrue()
         assertThat(dismissals).isEmpty()
 
         presentation.dismiss()
         presentation.dialogRemoved()
         presentation.dialogRemoved()
+        assertThat(presentation.isExitOffer).isFalse()
         assertThat(dismissals).containsExactly(true)
     }
 

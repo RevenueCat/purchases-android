@@ -340,7 +340,7 @@ class PaywallActivityTest {
 
     @Test
     @OptIn(InternalRevenueCatAPI::class)
-    fun `intermediate close survives recreation while the final offer is showing and only the origin can present`() {
+    fun `nested exit offers survive recreation and only the origin records a close`() {
         val finalOffer = TestData.template2Offering
         val intermediate = offeringWithExitOffer(finalOffer, "intermediate")
         val origin = offeringWithExitOffer(intermediate, "origin")
@@ -372,13 +372,13 @@ class PaywallActivityTest {
                     assertThat(presentationsAllowed).isEmpty()
                     last.onActivity { it.onBackPressedDispatcher.onBackPressed() }
                     last.moveToState(Lifecycle.State.DESTROYED)
-                    assertThat(presentationsAllowed).containsExactly(false)
+                    assertThat(presentationsAllowed).isEmpty()
                 }
                 middle.finishAfterExitOffer(toFinal.requestCode)
-                assertThat(presentationsAllowed).containsExactly(false, false)
+                assertThat(presentationsAllowed).isEmpty()
             }
             first.finishAfterExitOffer(toIntermediate.requestCode)
-            assertThat(presentationsAllowed).containsExactly(false, false, true)
+            assertThat(presentationsAllowed).containsExactly(true)
         }
     }
 
@@ -469,6 +469,8 @@ class PaywallActivityTest {
 
         val exitOfferArgs = PaywallActivity.createExitOfferArgs(currentArgs, TestData.template2Offering, ExitOfferDismissalHandoff())
 
+        assertThat(currentArgs.isExitOffer).isFalse()
+        assertThat(exitOfferArgs.isExitOffer).isTrue()
         val exitOfferKey = requireNotNull(exitOfferArgs.nonSerializableArgsKey)
         assertThat(exitOfferKey).isNotEqualTo(key)
         assertThat(exitOfferArgs.requiredEntitlementIdentifier).isEqualTo("pro")

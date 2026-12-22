@@ -86,6 +86,7 @@ public class PaywallOptions internal constructor(
     internal val checkpointGateContext: CheckpointGateContext? = null,
     internal val shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = null,
     internal val afterFlowDismissal: ((() -> Unit) -> Unit)? = null,
+    internal val isExitOffer: Boolean = false,
     internal val exitOfferOutcomeObserver: ExitOfferOutcomeObserver? = null,
     internal val onExitOfferDismissalHandoff: ((DismissalCompletion) -> Unit)? = null,
 ) {
@@ -114,6 +115,7 @@ public class PaywallOptions internal constructor(
         checkpointGateContext = builder.checkpointGateContext,
         shouldDisplayBlock = builder.shouldDisplayBlock,
         afterFlowDismissal = builder.afterFlowDismissal,
+        isExitOffer = builder.isExitOffer,
         exitOfferOutcomeObserver = builder.exitOfferOutcomeObserver,
         onExitOfferDismissalHandoff = builder.onExitOfferDismissalHandoff,
     )
@@ -155,6 +157,7 @@ public class PaywallOptions internal constructor(
             this.injectedWorkflowTraceId != other.injectedWorkflowTraceId -> false
             this.injectedWorkflowBlobRef != other.injectedWorkflowBlobRef -> false
             this.injectedWorkflowCheckpointIdentifier != other.injectedWorkflowCheckpointIdentifier -> false
+            this.isExitOffer != other.isExitOffer -> false
             this.exitOfferOutcomeObserver !== other.exitOfferOutcomeObserver -> false
             this.dismissRequestWithExitOffering != other.dismissRequestWithExitOffering -> false
             else -> this.dismissRequest == other.dismissRequest
@@ -181,6 +184,7 @@ public class PaywallOptions internal constructor(
         checkpointGateContext: CheckpointGateContext? = this.checkpointGateContext,
         shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = this.shouldDisplayBlock,
         afterFlowDismissal: ((() -> Unit) -> Unit)? = this.afterFlowDismissal,
+        isExitOffer: Boolean = this.isExitOffer,
         exitOfferOutcomeObserver: ExitOfferOutcomeObserver? = this.exitOfferOutcomeObserver,
         onExitOfferDismissalHandoff: ((DismissalCompletion) -> Unit)? = this.onExitOfferDismissalHandoff,
     ): PaywallOptions = PaywallOptions(
@@ -203,6 +207,7 @@ public class PaywallOptions internal constructor(
         checkpointGateContext = checkpointGateContext,
         shouldDisplayBlock = shouldDisplayBlock,
         afterFlowDismissal = afterFlowDismissal,
+        isExitOffer = isExitOffer,
         exitOfferOutcomeObserver = exitOfferOutcomeObserver,
         onExitOfferDismissalHandoff = onExitOfferDismissalHandoff,
     )
@@ -229,6 +234,7 @@ public class PaywallOptions internal constructor(
         internal var checkpointGateContext: CheckpointGateContext? = null
         internal var shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = null
         internal var afterFlowDismissal: ((() -> Unit) -> Unit)? = null
+        internal var isExitOffer: Boolean = false
         internal var exitOfferOutcomeObserver: ExitOfferOutcomeObserver? = null
         internal var onExitOfferDismissalHandoff: ((DismissalCompletion) -> Unit)? = null
 

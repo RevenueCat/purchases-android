@@ -85,6 +85,7 @@ internal class PaywallActivity : ComponentActivity() {
                     presentedOfferingContext = null,
                 ),
                 nonSerializableArgsKey = exitOfferNonSerializableArgsKey,
+                isExitOffer = true,
             )
         }
     }
@@ -271,10 +272,8 @@ internal class PaywallActivity : ComponentActivity() {
                             .setOnExitOfferDismissalHandoff { exitOfferDismissalHandoff.stage(it) }
                             .setCustomVariables(args?.customVariables ?: emptyMap())
                             .apply {
+                                isExitOffer = args?.isExitOffer == true
                                 exitOfferOutcomeObserver = nonSerializableArgs?.exitOfferOutcomeObserver
-                                if (exitOfferOutcomeObserver != null) {
-                                    setAfterFlowDismissal { hit -> exitOfferDismissalHandoff.stage { hit() } }
-                                }
                                 nonSerializableArgs?.workflowPreview?.let {
                                     injectedWorkflow(it.workflow, it.offerings, it.uiConfig)
                                 }

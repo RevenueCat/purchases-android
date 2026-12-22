@@ -22,6 +22,7 @@ internal data class PaywallActivityArgs(
     val wasLaunchedThroughSDK: Boolean = true,
     val customVariables: Map<String, CustomVariableValue> = emptyMap(),
     val nonSerializableArgsKey: Int? = null,
+    val isExitOffer: Boolean = false,
 ) : Parcelable {
     constructor(
         requiredEntitlementIdentifier: String? = null,

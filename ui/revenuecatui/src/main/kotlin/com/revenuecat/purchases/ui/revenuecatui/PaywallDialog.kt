@@ -161,10 +161,14 @@ internal class PaywallDialogPresentation {
         currentOffering = null
     }
 
+    var isExitOffer by mutableStateOf(false)
+        private set
+
     var exitOfferOutcomeObserver by mutableStateOf<ExitOfferOutcomeObserver?>(null)
         private set
 
     fun showExitOffer(offering: OfferingSelection) {
+        isExitOffer = true
         exitOfferOutcomeObserver = exitOfferDismissalHandoff.observeExitOffer(parent = null)
         currentOffering = offering
         pendingExitOffering = null
@@ -177,6 +181,7 @@ internal class PaywallDialogPresentation {
 
     fun dismiss() {
         currentOffering = null
+        isExitOffer = false
         exitOfferOutcomeObserver = null
     }
 
@@ -195,7 +200,13 @@ private fun PaywallDialogContent(
     onDismissRequest: (OfferingSelection?) -> Unit,
 ) {
     val observer = presentation.exitOfferOutcomeObserver
-    val paywallOptions = remember(paywallDialogOptions, offeringSelection, presentation, observer) {
+    val paywallOptions = remember(
+        paywallDialogOptions,
+        offeringSelection,
+        presentation,
+        presentation.isExitOffer,
+        observer,
+    ) {
         buildPaywallOptions(
             paywallDialogOptions = paywallDialogOptions,
             offeringSelection = offeringSelection,
@@ -233,7 +244,10 @@ private fun buildPaywallOptions(
         .setShouldDisplayDismissButton(paywallDialogOptions.shouldDisplayDismissButton)
         .setFontProvider(paywallDialogOptions.fontProvider)
         .setListener(paywallDialogOptions.listener)
-        .apply { exitOfferOutcomeObserver = observer }
+        .apply {
+            isExitOffer = presentation.isExitOffer
+            exitOfferOutcomeObserver = observer
+        }
         .setPurchaseLogic(paywallDialogOptions.purchaseLogic)
         .setDismissRequestWithExitOffering { exitOffering, _, _ ->
             onDismissRequest(exitOffering?.let { OfferingSelection.OfferingType(it) })

@@ -208,6 +208,7 @@ public class PaywallView : CompatComposeView {
                     offering.identifier,
                     presentedOfferingContext = null,
                 ),
+                isExitOffer = true,
                 exitOfferOutcomeObserver = observer,
             )
         }
@@ -245,7 +246,11 @@ public class PaywallView : CompatComposeView {
                 presentedOfferingContext = presentedOfferingContext,
             )
         }
-        paywallOptions = paywallOptions.copy(offeringSelection = offeringSelection, exitOfferOutcomeObserver = null)
+        paywallOptions = paywallOptions.copy(
+            offeringSelection = offeringSelection,
+            isExitOffer = false,
+            exitOfferOutcomeObserver = null,
+        )
     }
 
     /**

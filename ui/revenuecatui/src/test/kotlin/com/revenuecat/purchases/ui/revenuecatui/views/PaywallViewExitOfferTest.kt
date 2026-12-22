@@ -355,7 +355,22 @@ class PaywallViewExitOfferTest {
         assertThat(state.offering.presentedOfferingContext).isEqualTo(displayedContext)
     }
 
-    private fun openExitOfferInSeparateView(): Pair<PaywallViewModelImpl, PaywallView.ExitOfferCompletion> {
+    @Test
+    fun `standalone dismissal through a separate exit offer records one paywall close`() = withRestoreCheckpoints {
+        val (exitModel, completion) = openExitOfferInSeparateView(fromFlow = false)
+        exitModel.closePaywall()
+        exitModel.onPaywallDismissed()
+        completion()
+        shadowOf(Looper.getMainLooper()).idle()
+        coVerify(exactly = 1) {
+            mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.PAYWALL_CLOSED, any<String>(), "user-a")
+        }
+        coVerify(exactly = 0) {
+            mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
+        }
+    }
+
+    private fun openExitOfferInSeparateView(fromFlow: Boolean = true): Pair<PaywallViewModelImpl, PaywallView.ExitOfferCompletion> {
         val before = mockk<CustomerInfo> { every { entitlements.active } returns emptyMap() }
         every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHE_ONLY, any()) } answers {
             secondArg<ReceiveCustomerInfoCallback>().onReceived(before)
@@ -379,8 +394,10 @@ class PaywallViewExitOfferTest {
         val host = mockk<Activity>(relaxed = true) { every { taskId } returns 7 }
         every { mockPurchases.currentActivity } returns host
         model.onPaywallPresented(host)
-        val offerings = Offerings(offeringWithExitOffer, listOf(offeringWithExitOffer, exitOffering).associateBy { it.identifier })
-        model.startWorkflowPresentationFromResult(workflowWithExitOffer(), offerings, null, UiConfig())
+        if (fromFlow) {
+            val offerings = Offerings(offeringWithExitOffer, listOf(offeringWithExitOffer, exitOffering).associateBy { it.identifier })
+            model.startWorkflowPresentationFromResult(workflowWithExitOffer(), offerings, null, UiConfig())
+        }
         awaitExitOfferPreloaded(model)
         model.closePaywall()
         composeTestRule.waitForIdle()
@@ -390,7 +407,7 @@ class PaywallViewExitOfferTest {
     }
 
     @Test
-    fun `matching exit offer close records a hit and leaves presentation to the originating Flow`() {
+    fun `only the originating Flow records close hits and presents after the exit offer is gone`() {
         val presented = mutableListOf<String>()
         val presenter = mockk<CheckpointWorkflowPresenter>(relaxed = true)
         val manager = CheckpointsManager(presenterFactory = { callId, _, _ ->
@@ -417,14 +434,14 @@ class PaywallViewExitOfferTest {
             exitModel.closePaywall()
             exitModel.onPaywallDismissed()
             shadowOf(Looper.getMainLooper()).idle()
-            coVerify(exactly = 1) {
+            coVerify(exactly = 0) {
                 mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.PAYWALL_CLOSED, any<String>(), "user-a")
             }
             assertThat(presented).isEmpty()
 
             completion()
             shadowOf(Looper.getMainLooper()).idle()
-            coVerify(exactly = 2) {
+            coVerify(exactly = 1) {
                 mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.PAYWALL_CLOSED, any<String>(), "user-a")
             }
             coVerify(exactly = 1) {
