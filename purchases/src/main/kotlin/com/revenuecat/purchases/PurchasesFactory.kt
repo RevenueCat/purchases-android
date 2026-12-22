@@ -175,14 +175,15 @@ internal class PurchasesFactory(
             val prefs = try {
                 SharedPreferencesManager(contextForStorage).getSharedPreferences()
             } catch (e: IllegalStateException) {
-                @Suppress("MaxLineLength")
                 if (!UserManagerCompat.isUserUnlocked(context)) {
                     throw IllegalStateException(
-                        "Trying to configure Purchases while the device is locked. If you need to support this " +
-                            "scenario, ensure you *always* configure Purchases with a Context created with " +
-                            "`createDeviceProtectedStorageContext()` to avoid undefined behavior.\nSee " +
-                            "https://developer.android.com/reference/android/content/Context#createDeviceProtectedStorageContext() " +
-                            "for more info.",
+                        "Purchases cannot access credential-encrypted storage until the user unlocks the " +
+                            "device for the first time after a reboot. Wait until " +
+                            "`UserManagerCompat.isUserUnlocked(context)` returns true before calling " +
+                            "`Purchases.configure()`.\nIf your app needs RevenueCat during Direct Boot, always " +
+                            "configure Purchases with a Context created using " +
+                            "`createDeviceProtectedStorageContext()`, even after unlock.\n" +
+                            "See https://developer.android.com/privacy-and-security/direct-boot for more info.",
                         e,
                     )
                 } else {
