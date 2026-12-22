@@ -33,6 +33,9 @@ internal class DeviceDimensionProvider(
         // platform: iOS reports versions like "26.1", which only a string can carry.
         KEY_PLATFORM_VERSION to RulesDimensionValue.StringValue(Build.VERSION.SDK_INT.toString()),
         KEY_SDK_VERSION to RulesDimensionValue.StringValue(Config.frameworkVersion),
+        KEY_CLIENT_SDK_FLAVOR_VERSION to RulesDimensionValue.StringValue(
+            appConfig.platformInfo.version?.ifEmpty { null } ?: Config.frameworkVersion,
+        ),
     )
 
     // Snapshotted at configure time, so it is the fallback for the rare case where the live preference list is
@@ -63,6 +66,7 @@ internal class DeviceDimensionProvider(
         const val KEY_PLATFORM = "platform"
         const val KEY_PLATFORM_VERSION = "platform_version"
         const val KEY_SDK_VERSION = "sdk_version"
+        const val KEY_CLIENT_SDK_FLAVOR_VERSION = "client_sdk_flavor_version"
 
         /**
          * A dimension the device could not tell us about is omitted rather than reported as an empty string: a

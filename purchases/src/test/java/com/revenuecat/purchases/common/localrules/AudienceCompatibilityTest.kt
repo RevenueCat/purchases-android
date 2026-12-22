@@ -10,6 +10,7 @@ import com.revenuecat.purchases.common.AppConfig
 import com.revenuecat.purchases.common.CustomerInfoFactory
 import com.revenuecat.purchases.common.DateProvider
 import com.revenuecat.purchases.common.LocaleProvider
+import com.revenuecat.purchases.common.PlatformInfo
 import com.revenuecat.purchases.common.caching.DeviceCache
 import com.revenuecat.purchases.common.subscriberdimensions.SubscriberDimensions
 import com.revenuecat.purchases.common.subscriberdimensions.SubscriberDimensionsReceiptStore
@@ -159,6 +160,7 @@ class AudienceCompatibilityTest {
                 every { versionName } returns device.getString("app_version")
                 every { languageTag } returns locale
                 every { store } returns Store.PLAY_STORE
+                every { platformInfo } returns PlatformInfo(flavor = "native", version = null)
             }
             val localeProvider = object : LocaleProvider {
                 override val currentLocalesLanguageTags = locale

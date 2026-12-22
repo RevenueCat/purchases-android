@@ -11,6 +11,7 @@ import com.revenuecat.purchases.common.Config
 import com.revenuecat.purchases.common.CustomerInfoFactory
 import com.revenuecat.purchases.common.DateProvider
 import com.revenuecat.purchases.common.LocaleProvider
+import com.revenuecat.purchases.common.PlatformInfo
 import com.revenuecat.purchases.common.subscriberdimensions.SubscriberDimensionsReceiptStore
 import com.revenuecat.purchases.common.subscriberdimensions.SubscriberDimensionsResolution
 import com.revenuecat.purchases.rules.RulesEngine
@@ -63,6 +64,7 @@ class RulesDimensionScopeTest {
               "acquisition_channel": "paid_search",
               "app_user_id": "current_user",
               "app_version": "1.2.3",
+              "client_sdk_flavor_version": "${Config.frameworkVersion}",
               "custom": {
                 "plan": "gold",
                 "seats": 3,
@@ -209,6 +211,7 @@ class RulesDimensionScopeTest {
             every { it.store } returns Store.PLAY_STORE
             every { it.languageTag } returns "en-US"
             every { it.versionName } returns "1.2.3"
+            every { it.platformInfo } returns PlatformInfo(flavor = "native", version = null)
         }
         val localeProvider = object : LocaleProvider {
             override val currentLocalesLanguageTags: String get() = "en-US"

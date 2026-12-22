@@ -7,6 +7,7 @@ import com.revenuecat.purchases.Store
 import com.revenuecat.purchases.common.AppConfig
 import com.revenuecat.purchases.common.Config
 import com.revenuecat.purchases.common.LocaleProvider
+import com.revenuecat.purchases.common.PlatformInfo
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,8 +41,26 @@ class DeviceDimensionProviderTest {
                 "platform" to RulesDimensionValue.StringValue("android"),
                 "platform_version" to RulesDimensionValue.StringValue("34"),
                 "sdk_version" to RulesDimensionValue.StringValue(Config.frameworkVersion),
+                "client_sdk_flavor_version" to RulesDimensionValue.StringValue(Config.frameworkVersion),
             ),
         )
+    }
+
+    @Test
+    fun `client sdk flavor version is the hybrid SDK version`() = runTest {
+        val dimensions = provider(flavorVersion = "9.1.0").dimensions(date)
+
+        assertThat(dimensions["client_sdk_flavor_version"]).isEqualTo(RulesDimensionValue.StringValue("9.1.0"))
+    }
+
+    @Test
+    fun `client sdk flavor version is the native SDK version without a flavor version`() = runTest {
+        listOf(null, "").forEach { flavorVersion ->
+            val dimensions = provider(flavorVersion = flavorVersion).dimensions(date)
+
+            assertThat(dimensions["client_sdk_flavor_version"])
+                .isEqualTo(RulesDimensionValue.StringValue(Config.frameworkVersion))
+        }
     }
 
     @Test
@@ -85,18 +104,25 @@ class DeviceDimensionProviderTest {
 
         val dimensions = provider(languageTag = "", versionName = "").dimensions(date)
 
-        assertThat(dimensions).containsOnlyKeys("platform", "platform_version", "sdk_version")
+        assertThat(dimensions).containsOnlyKeys(
+            "platform",
+            "platform_version",
+            "sdk_version",
+            "client_sdk_flavor_version",
+        )
     }
 
     private fun provider(
         store: Store = Store.PLAY_STORE,
         languageTag: String = "en-US",
         versionName: String = "1.2.3",
+        flavorVersion: String? = null,
     ): DeviceDimensionProvider {
         val appConfig = mockk<AppConfig>().also {
             every { it.store } returns store
             every { it.languageTag } returns languageTag
             every { it.versionName } returns versionName
+            every { it.platformInfo } returns PlatformInfo(flavor = "native", version = flavorVersion)
         }
         return DeviceDimensionProvider(appConfig, localeProvider)
     }
