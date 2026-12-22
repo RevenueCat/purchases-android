@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.googlefonts.Font
 import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.ViewModelProvider
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.Package
@@ -36,6 +37,7 @@ import com.revenuecat.purchases.ui.revenuecatui.Paywall
 import com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent
 import com.revenuecat.purchases.ui.revenuecatui.PaywallListener
 import com.revenuecat.purchases.ui.revenuecatui.PaywallOptions
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ExitOfferDismissalHandoff
 import com.revenuecat.purchases.ui.revenuecatui.fonts.FontProvider
 import com.revenuecat.purchases.ui.revenuecatui.fonts.GoogleFontProvider
 import com.revenuecat.purchases.ui.revenuecatui.fonts.PaywallFont
@@ -80,6 +82,8 @@ internal class PaywallActivity : ComponentActivity() {
         }
     }
 
+    private lateinit var exitOfferDismissalHandoff: ExitOfferDismissalHandoff
+
     private val exitOfferLauncher: ActivityResultLauncher<PaywallActivityArgs> =
         registerForActivityResult(PaywallContract()) { result ->
             setResult(RESULT_OK, createResultIntent(result))
@@ -122,6 +126,7 @@ internal class PaywallActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         super.onCreate(savedInstanceState)
+        exitOfferDismissalHandoff = ViewModelProvider(this)[ExitOfferDismissalHandoff::class.java]
         restoreSdkConfigurationIfNeeded(this, savedInstanceState)
 
         val args = getArgs()
@@ -256,6 +261,7 @@ internal class PaywallActivity : ComponentActivity() {
                             .setDismissRequestWithExitOffering { exitOffering, result, _ ->
                                 onDismissRequest(exitOffering, result)
                             }
+                            .setOnExitOfferDismissalHandoff { exitOfferDismissalHandoff.stage(it) }
                             .setCustomVariables(args?.customVariables ?: emptyMap())
                             .apply {
                                 nonSerializableArgs?.workflowPreview?.let {
@@ -306,6 +312,7 @@ internal class PaywallActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         if (isFinishing) {
+            exitOfferDismissalHandoff.complete()
             getArgs()?.nonSerializableArgsKey?.let { PaywallActivityNonSerializableArgsStore.remove(it) }
         }
     }

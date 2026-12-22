@@ -1,15 +1,28 @@
 package com.revenuecat.purchases.ui.revenuecatui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.DismissalCompletion
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ExitOfferDismissalHandoff
 import com.revenuecat.purchases.ui.revenuecatui.composables.RevenueCatDialogScaffold
+import com.revenuecat.purchases.ui.revenuecatui.helpers.getActivity
 import com.revenuecat.purchases.ui.revenuecatui.helpers.shouldDisplayPaywall
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * Composable offering a dialog screen Paywall UI configured from the RevenueCat dashboard.
@@ -20,6 +33,20 @@ import kotlinx.coroutines.launch
 public fun PaywallDialog(
     paywallDialogOptions: PaywallDialogOptions,
 ) {
+    val dismissalKey = rememberSaveable { UUID.randomUUID().toString() }
+    PaywallDialog(paywallDialogOptions, dismissalKey)
+}
+
+@Composable
+private fun PaywallDialog(
+    paywallDialogOptions: PaywallDialogOptions,
+    dismissalKey: String,
+    presentations: PaywallDialogPresentations = viewModel(),
+) {
+    val presentation = remember(presentations, dismissalKey) { presentations.get(dismissalKey) }
+    val activity = LocalContext.current.getActivity()
+    TrackPaywallDialogHost(presentation) { presentations.remove(dismissalKey) }
+
     val shouldDisplayBlock = paywallDialogOptions.shouldDisplayBlock
     var shouldDisplayDialog by rememberSaveable { mutableStateOf(shouldDisplayBlock == null) }
     if (shouldDisplayBlock != null) {
@@ -30,51 +57,41 @@ public fun PaywallDialog(
         }
     }
 
-    var currentDialogOffering by remember {
-        mutableStateOf<OfferingSelection?>(
-            if (shouldDisplayDialog) paywallDialogOptions.offeringSelection else null,
-        )
-    }
-    var pendingExitOffering by remember { mutableStateOf<OfferingSelection?>(null) }
-
     LaunchedEffect(shouldDisplayDialog) {
-        if (shouldDisplayDialog && currentDialogOffering == null) {
-            currentDialogOffering = paywallDialogOptions.offeringSelection
-        }
+        if (shouldDisplayDialog) presentation.open(paywallDialogOptions.offeringSelection)
     }
 
     val dismissDialog: () -> Unit = {
-        currentDialogOffering = null
+        presentation.dismiss()
         shouldDisplayDialog = false
         paywallDialogOptions.dismissRequest?.invoke()
     }
 
-    // When current dialog is dismissed and there's a pending exit offering, check shouldDisplayBlock before showing
-    LaunchedEffect(currentDialogOffering, pendingExitOffering) {
-        if (currentDialogOffering == null && pendingExitOffering != null) {
-            if (shouldDisplayBlock != null) {
-                val shouldShow = shouldDisplayPaywall(shouldDisplayBlock)
-                if (shouldShow) {
-                    currentDialogOffering = pendingExitOffering
-                } else {
-                    dismissDialog()
-                }
-                pendingExitOffering = null
+    val pendingExitOffering = presentation.pendingExitOffering
+    LaunchedEffect(pendingExitOffering) {
+        if (pendingExitOffering != null) {
+            if (shouldDisplayBlock == null || shouldDisplayPaywall(shouldDisplayBlock)) {
+                presentation.showExitOffer(pendingExitOffering)
             } else {
-                currentDialogOffering = pendingExitOffering
-                pendingExitOffering = null
+                presentation.skipExitOffer()
+                dismissDialog()
             }
         }
     }
 
-    currentDialogOffering?.let { offeringSelection ->
+    presentation.currentOffering?.let { offeringSelection ->
+        DisposableEffect(offeringSelection, activity) {
+            onDispose {
+                if (activity?.isChangingConfigurations != true) presentation.dialogRemoved()
+            }
+        }
         PaywallDialogContent(
             paywallDialogOptions = paywallDialogOptions,
             offeringSelection = offeringSelection,
+            onExitOfferDismissalHandoff = presentation.exitOfferDismissalHandoff::stage,
             onDismissRequest = { exitOffering ->
                 if (exitOffering != null) {
-                    pendingExitOffering = exitOffering
-                    currentDialogOffering = null
+                    presentation.queueExitOffer(exitOffering)
                 } else {
                     dismissDialog()
                 }
@@ -84,15 +101,99 @@ public fun PaywallDialog(
 }
 
 @Composable
+private fun TrackPaywallDialogHost(presentation: PaywallDialogPresentation, onRemove: () -> Unit) {
+    val remove by rememberUpdatedState(onRemove)
+    val activity = LocalContext.current.getActivity()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val isNavigationDestination = LocalView.current.findViewTreeLifecycleOwner()?.let { it != lifecycleOwner } == true
+    DisposableEffect(presentation, activity, lifecycleOwner) {
+        presentation.attach()
+        onDispose {
+            val state = lifecycleOwner.lifecycle.currentState
+            val covered = isNavigationDestination && state != Lifecycle.State.DESTROYED &&
+                state != Lifecycle.State.RESUMED
+            presentation.detach()
+            if (activity?.isChangingConfigurations != true && !covered) {
+                remove()
+            }
+        }
+    }
+}
+
+internal class PaywallDialogPresentations : ViewModel() {
+    private val presentations = mutableMapOf<String, PaywallDialogPresentation>()
+
+    fun get(key: String): PaywallDialogPresentation = presentations.getOrPut(key, ::PaywallDialogPresentation)
+
+    fun remove(key: String) {
+        presentations.remove(key)?.exitOfferDismissalHandoff?.complete()
+    }
+
+    override fun onCleared() {
+        // An attached dialog still needs to release its window before the handoff completes.
+        presentations.values.filterNot { it.isAttached }.forEach { it.exitOfferDismissalHandoff.complete() }
+    }
+}
+
+internal class PaywallDialogPresentation {
+    val exitOfferDismissalHandoff = ExitOfferDismissalHandoff()
+    var currentOffering by mutableStateOf<OfferingSelection?>(null)
+        private set
+    var pendingExitOffering by mutableStateOf<OfferingSelection?>(null)
+        private set
+    var isAttached: Boolean = false
+        private set
+
+    fun attach() {
+        isAttached = true
+    }
+
+    fun detach() {
+        isAttached = false
+    }
+
+    fun open(offering: OfferingSelection) {
+        if (currentOffering == null && pendingExitOffering == null) currentOffering = offering
+    }
+
+    fun queueExitOffer(offering: OfferingSelection) {
+        pendingExitOffering = offering
+        currentOffering = null
+    }
+
+    fun showExitOffer(offering: OfferingSelection) {
+        currentOffering = offering
+        pendingExitOffering = null
+    }
+
+    fun skipExitOffer() {
+        pendingExitOffering = null
+        exitOfferDismissalHandoff.complete()
+    }
+
+    fun dismiss() {
+        currentOffering = null
+    }
+
+    fun dialogRemoved() {
+        if (pendingExitOffering == null && currentOffering == null) {
+            exitOfferDismissalHandoff.complete()
+        }
+    }
+}
+
+@Composable
 private fun PaywallDialogContent(
     paywallDialogOptions: PaywallDialogOptions,
     offeringSelection: OfferingSelection,
+    onExitOfferDismissalHandoff: (DismissalCompletion) -> Unit,
     onDismissRequest: (OfferingSelection?) -> Unit,
 ) {
     val paywallOptions = remember(paywallDialogOptions, offeringSelection) {
         buildPaywallOptions(
             paywallDialogOptions = paywallDialogOptions,
             offeringSelection = offeringSelection,
+            onExitOfferDismissalHandoff = onExitOfferDismissalHandoff,
             dismissRequest = { onDismissRequest(null) },
             dismissRequestWithExitOffering = { exitOffering, _, _ ->
                 onDismissRequest(exitOffering?.let { OfferingSelection.OfferingType(it) })
@@ -119,6 +220,7 @@ private fun PaywallDialogContent(
 private fun buildPaywallOptions(
     paywallDialogOptions: PaywallDialogOptions,
     offeringSelection: OfferingSelection,
+    onExitOfferDismissalHandoff: (DismissalCompletion) -> Unit,
     dismissRequest: () -> Unit,
     dismissRequestWithExitOffering: DismissRequestWithExitOffering? = null,
 ): PaywallOptions {
@@ -129,6 +231,7 @@ private fun buildPaywallOptions(
         .setListener(paywallDialogOptions.listener)
         .setPurchaseLogic(paywallDialogOptions.purchaseLogic)
         .setDismissRequestWithExitOffering(dismissRequestWithExitOffering)
+        .setOnExitOfferDismissalHandoff(onExitOfferDismissalHandoff)
         .setCustomVariables(paywallDialogOptions.customVariables)
         .build()
 }

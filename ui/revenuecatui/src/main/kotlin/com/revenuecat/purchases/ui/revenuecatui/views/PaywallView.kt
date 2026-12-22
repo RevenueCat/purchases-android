@@ -28,6 +28,8 @@ import com.revenuecat.purchases.ui.revenuecatui.PaywallListener
 import com.revenuecat.purchases.ui.revenuecatui.PaywallOptions
 import com.revenuecat.purchases.ui.revenuecatui.PaywallPurchaseLogic
 import com.revenuecat.purchases.ui.revenuecatui.R
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.DismissalCompletion
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ExitOfferDismissalHandoff
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallViewModel
 import com.revenuecat.purchases.ui.revenuecatui.fonts.FontProvider
 import com.revenuecat.purchases.ui.revenuecatui.getPaywallViewModel
@@ -99,7 +101,8 @@ public class PaywallView : CompatComposeView {
     private var initialOfferingInfo: OfferingSelection.IdAndPresentedOfferingContext? = null
     private var initialFontProvider: FontProvider? = null
     private var dismissHandler: (() -> Unit)? = null
-    private var exitOfferHandler: ((Offering) -> Unit)? = null
+    private var exitOfferHandler: ((Offering, DismissalCompletion) -> Unit)? = null
+    private val exitOfferDismissalHandoff = ExitOfferDismissalHandoff()
 
     @VisibleForTesting
     internal var currentViewModel: PaywallViewModel? = null
@@ -159,12 +162,41 @@ public class PaywallView : CompatComposeView {
     /**
      * Sets a handler that is called instead of the dismiss handler when the paywall is closed and an exit offer
      * should be presented. The host is responsible for presenting the given [Offering]. When not set (the default),
-     * exit offers are not shown and every dismissal goes through the dismiss handler.
+     * exit offers are not shown and every dismissal goes through the dismiss handler. Use
+     * [setExitOfferHandlerWithCompletion] when dismissal should be reported after the exit offer.
      */
     @InternalRevenueCatAPI
     public fun setExitOfferHandler(exitOfferHandler: ((Offering) -> Unit)?) {
+        updateExitOfferHandler(exitOfferHandler?.let(::adaptLegacyExitOfferHandler))
+    }
+
+    /** The host calls completion once the exit offer closes or if it decides to skip the offer. */
+    @InternalRevenueCatAPI
+    public fun setExitOfferHandlerWithCompletion(exitOfferHandler: ((Offering, () -> Unit) -> Unit)?) {
+        updateExitOfferHandler(exitOfferHandler?.let(::adaptCompletionAwareExitOfferHandler))
+    }
+
+    private fun adaptCompletionAwareExitOfferHandler(
+        handler: (Offering, () -> Unit) -> Unit,
+    ): (Offering, DismissalCompletion) -> Unit = { offering, complete ->
+        handler(offering) { complete(true) }
+    }
+
+    private fun adaptLegacyExitOfferHandler(handler: (Offering) -> Unit): (Offering, DismissalCompletion) -> Unit =
+        { offering, complete ->
+            try {
+                handler(offering)
+            } finally {
+                complete(false)
+            }
+        }
+
+    private fun updateExitOfferHandler(exitOfferHandler: ((Offering, DismissalCompletion) -> Unit)?) {
         this.exitOfferHandler = exitOfferHandler
-        paywallOptions = paywallOptions.copy(dismissRequestWithExitOffering = dismissRequestWithExitOffering())
+        paywallOptions = paywallOptions.copy(
+            dismissRequestWithExitOffering = dismissRequestWithExitOffering(),
+            onExitOfferDismissalHandoff = exitOfferDismissalHandoff::stage,
+        )
     }
 
     /**
@@ -274,7 +306,7 @@ public class PaywallView : CompatComposeView {
     private fun dismissOrShowExitOffer(exitOffering: Offering?) {
         val handler = exitOfferHandler
         if (exitOffering != null && handler != null) {
-            handler(exitOffering)
+            handler(exitOffering, exitOfferDismissalHandoff.takeCompletion())
         } else {
             dismiss()
         }

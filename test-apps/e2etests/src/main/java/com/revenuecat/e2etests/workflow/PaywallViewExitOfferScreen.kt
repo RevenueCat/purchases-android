@@ -36,7 +36,7 @@ private const val WORKFLOW_OFFERING_ID = "default_workflows"
 /**
  * Presents the workflow paywall in a [PaywallView] inside a full-screen [Dialog], and presents the exit offering in
  * a new [Dialog] when the paywall reports one. This mirrors the Unity SDK's presenter and exercises
- * [PaywallView.setExitOfferHandler] with the Dialog lifecycle: the Dialog's window has no lifecycle owner, so
+ * [PaywallView.setExitOfferHandlerWithCompletion] with the Dialog lifecycle. The Dialog window has no lifecycle owner.
  * [PaywallView] installs its own.
  */
 @Composable
@@ -87,8 +87,11 @@ private class PaywallViewDialogPresenter(
 ) {
     private var currentDialog: Dialog? = null
 
-    fun present(offeringId: String) {
-        if (currentDialog != null) return
+    fun present(offeringId: String, onExitOfferFinished: () -> Unit = {}) {
+        if (currentDialog != null) {
+            onExitOfferFinished()
+            return
+        }
 
         val dialog = Dialog(context, android.R.style.Theme_Light_NoTitleBar).apply {
             window?.apply {
@@ -101,16 +104,24 @@ private class PaywallViewDialogPresenter(
 
         val paywallView = PaywallView(context)
         paywallView.setOfferingId(offeringId)
+        dialog.setOnDismissListener {
+            if (currentDialog === dialog) currentDialog = null
+            onExitOfferFinished()
+        }
         paywallView.setDismissHandler {
             dismiss()
             onDismissed()
         }
-        paywallView.setExitOfferHandler { exitOffering ->
+        paywallView.setExitOfferHandlerWithCompletion { exitOffering, completeHandoff ->
             // Ignore a repeated close on a paywall that was already replaced. The new paywall gets the same handler,
             // so exit offers chain.
             if (currentDialog === dialog) {
+                dialog.setOnDismissListener(null)
                 dismiss()
-                present(exitOffering.identifier)
+                present(exitOffering.identifier) {
+                    onExitOfferFinished()
+                    completeHandoff()
+                }
             }
         }
         dialog.setContentView(

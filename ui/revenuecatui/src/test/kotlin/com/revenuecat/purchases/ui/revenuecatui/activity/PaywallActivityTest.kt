@@ -3,27 +3,44 @@ package com.revenuecat.purchases.ui.revenuecatui.activity
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import androidx.lifecycle.Lifecycle
+import android.graphics.Color
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.core.app.launchActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.revenuecat.purchases.DangerousSettings
+import com.revenuecat.purchases.InternalRevenueCatAPI
+import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesAreCompletedBy
 import com.revenuecat.purchases.common.workflows.WorkflowResolution
 import com.revenuecat.purchases.interfaces.ReceiveOfferingsCallback
+import com.revenuecat.purchases.paywalls.components.StackComponent
+import com.revenuecat.purchases.paywalls.components.common.Background
+import com.revenuecat.purchases.paywalls.components.common.ComponentsConfig
+import com.revenuecat.purchases.paywalls.components.common.ExitOffer
+import com.revenuecat.purchases.paywalls.components.common.ExitOffers
+import com.revenuecat.purchases.paywalls.components.common.LocaleId
+import com.revenuecat.purchases.paywalls.components.common.LocalizationData
+import com.revenuecat.purchases.paywalls.components.common.LocalizationKey
+import com.revenuecat.purchases.paywalls.components.common.PaywallComponentsConfig
+import com.revenuecat.purchases.paywalls.components.common.PaywallComponentsData
+import com.revenuecat.purchases.paywalls.components.properties.ColorInfo
+import com.revenuecat.purchases.paywalls.components.properties.ColorScheme
 import com.revenuecat.purchases.paywalls.events.PaywallEvent
 import com.revenuecat.purchases.paywalls.events.PaywallEventType
 import com.revenuecat.purchases.ui.revenuecatui.OfferingSelection
 import com.revenuecat.purchases.ui.revenuecatui.PaywallListener
 import com.revenuecat.purchases.ui.revenuecatui.PaywallOptions
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ExitOfferDismissalHandoff
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallViewModelImpl
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
+import com.revenuecat.purchases.ui.revenuecatui.helpers.UiConfig
 import com.revenuecat.purchases.ui.revenuecatui.paywallViewModelKey
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -40,6 +57,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.net.URL
 
 @RunWith(AndroidJUnit4::class)
 class PaywallActivityTest {
@@ -255,6 +273,90 @@ class PaywallActivityTest {
 
         assertThat(PaywallActivityNonSerializableArgsStore.get(key)).isSameAs(args)
         scenario.onActivity { activity -> assertThat(activity.isFinishing).isFalse() }
+    }
+
+    @Test
+    fun `pending dismissal survives recreation and completes once when the exit offer returns`() {
+        val exitOffering = TestData.template2Offering
+        val offering = offeringWithExitOffer(exitOffering)
+        val offerings = Offerings(
+            current = offering,
+            all = listOf(offering, exitOffering).associateBy { it.identifier },
+        )
+        every { mockPurchases.getOfferings(any()) } answers {
+            firstArg<ReceiveOfferingsCallback>().onReceived(offerings)
+        }
+        val selection = OfferingSelection.IdAndPresentedOfferingContext(offering.identifier, null)
+        val intent = PaywallContract().createIntent(
+            ApplicationProvider.getApplicationContext(),
+            PaywallActivityArgs(offeringIdAndPresentedOfferingContext = selection),
+        )
+        val viewModelKey = PaywallOptions.Builder(dismissRequest = {})
+            .setOfferingSelection(selection)
+            .setShouldDisplayDismissButton(DEFAULT_DISPLAY_DISMISS_BUTTON)
+            .build()
+            .let(::paywallViewModelKey)
+        val completions = mutableListOf<Boolean>()
+        launchActivity<PaywallActivity>(intent).use { scenario ->
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            var exitOfferRequestCode = Activity.RESULT_CANCELED
+            scenario.onActivity { activity ->
+                val viewModels = ViewModelProvider(activity)
+                viewModels[ExitOfferDismissalHandoff::class.java].stage { completions += it }
+                val paywall = viewModels[viewModelKey, PaywallViewModelImpl::class.java]
+                assertThat(paywall.preloadedExitOffering).isEqualTo(exitOffering)
+                paywall.closePaywall()
+                exitOfferRequestCode = requireNotNull(shadowOf(activity).nextStartedActivityForResult).requestCode
+                assertThat(activity.isFinishing).isFalse()
+                assertThat(completions).isEmpty()
+            }
+
+            scenario.recreate()
+            assertThat(completions).isEmpty()
+
+            scenario.onActivity { activity ->
+                val dispatched = activity.activityResultRegistry.dispatchResult(
+                    exitOfferRequestCode,
+                    Activity.RESULT_OK,
+                    PaywallActivity.createResultIntent(PaywallResult.Cancelled, nonSerializableArgsKey = null),
+                )
+                assertThat(dispatched).isTrue()
+                assertThat(activity.isFinishing).isTrue()
+                assertThat(completions).isEmpty()
+            }
+            scenario.moveToState(Lifecycle.State.DESTROYED)
+            assertThat(completions).containsExactly(true)
+        }
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    private fun offeringWithExitOffer(exitOffering: Offering): Offering {
+        val locale = LocaleId("en_US")
+        return Offering(
+            identifier = "offering-with-exit-offer",
+            serverDescription = "",
+            metadata = emptyMap(),
+            availablePackages = listOf(TestData.Packages.monthly),
+            paywallComponents = Offering.PaywallComponents(
+                UiConfig(),
+                PaywallComponentsData(
+                    templateName = "template",
+                    assetBaseURL = URL("https://assets.paywalls.com"),
+                    componentsConfig = ComponentsConfig(
+                        base = PaywallComponentsConfig(
+                            stack = StackComponent(components = listOf(TestData.Components.monthlyPackageComponent)),
+                            background = Background.Color(ColorScheme(light = ColorInfo.Hex(Color.WHITE))),
+                            stickyFooter = null,
+                        ),
+                    ),
+                    componentsLocalizations = mapOf(
+                        locale to mapOf(LocalizationKey("title") to LocalizationData.Text("Title")),
+                    ),
+                    defaultLocaleIdentifier = locale,
+                    exitOffers = ExitOffers(dismiss = ExitOffer(offeringId = exitOffering.identifier)),
+                ),
+            ),
+        )
     }
 
     @Test

@@ -15,6 +15,7 @@ import com.revenuecat.purchases.common.workflows.PublishedWorkflow
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointFailureKind
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointGateContext
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.DismissalCompletion
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ErrorPresenter
 import com.revenuecat.purchases.ui.revenuecatui.fonts.FontProvider
 import dev.drewhamilton.poko.Poko
@@ -83,6 +84,7 @@ public class PaywallOptions internal constructor(
     internal val errorPresenter: PaywallErrorPresenter? = null,
     internal val checkpointGateContext: CheckpointGateContext? = null,
     internal val shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = null,
+    internal val onExitOfferDismissalHandoff: ((DismissalCompletion) -> Unit)? = null,
 ) {
     public companion object {
         private const val hashMultiplier = 31
@@ -108,6 +110,7 @@ public class PaywallOptions internal constructor(
         errorPresenter = builder.errorPresenter,
         checkpointGateContext = builder.checkpointGateContext,
         shouldDisplayBlock = builder.shouldDisplayBlock,
+        onExitOfferDismissalHandoff = builder.onExitOfferDismissalHandoff,
     )
 
     // Only key fields that affect the paywall's identity and rendering logic are used in hashCode.
@@ -171,6 +174,7 @@ public class PaywallOptions internal constructor(
         errorPresenter: PaywallErrorPresenter? = this.errorPresenter,
         checkpointGateContext: CheckpointGateContext? = this.checkpointGateContext,
         shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = this.shouldDisplayBlock,
+        onExitOfferDismissalHandoff: ((DismissalCompletion) -> Unit)? = this.onExitOfferDismissalHandoff,
     ): PaywallOptions = PaywallOptions(
         offeringSelection = offeringSelection,
         shouldDisplayDismissButton = shouldDisplayDismissButton,
@@ -190,6 +194,7 @@ public class PaywallOptions internal constructor(
         errorPresenter = errorPresenter,
         checkpointGateContext = checkpointGateContext,
         shouldDisplayBlock = shouldDisplayBlock,
+        onExitOfferDismissalHandoff = onExitOfferDismissalHandoff,
     )
 
     @Suppress("TooManyFunctions")
@@ -213,6 +218,11 @@ public class PaywallOptions internal constructor(
         internal var errorPresenter: PaywallErrorPresenter? = null
         internal var checkpointGateContext: CheckpointGateContext? = null
         internal var shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = null
+        internal var onExitOfferDismissalHandoff: ((DismissalCompletion) -> Unit)? = null
+
+        internal fun setOnExitOfferDismissalHandoff(handler: ((DismissalCompletion) -> Unit)?): Builder = apply {
+            onExitOfferDismissalHandoff = handler
+        }
 
         public fun setOffering(offering: Offering?): Builder = apply {
             this.offeringSelection = offering?.let { OfferingSelection.OfferingType(it) }

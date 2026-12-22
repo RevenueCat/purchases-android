@@ -89,6 +89,46 @@ class PaywallDialogTests {
     }
 
     @Test
+    fun `exit offer handoff completes once after the last dialog is removed`() {
+        var dismissals = 0
+        val origin = OfferingSelection.IdAndPresentedOfferingContext("origin", null)
+        val exit = OfferingSelection.IdAndPresentedOfferingContext("exit", null)
+        val finalExit = OfferingSelection.IdAndPresentedOfferingContext("final-exit", null)
+        val presentation = PaywallDialogPresentation()
+        presentation.open(origin)
+        presentation.exitOfferDismissalHandoff.stage { dismissals++ }
+
+        presentation.queueExitOffer(exit)
+        presentation.dialogRemoved()
+        presentation.showExitOffer(exit)
+        presentation.dialogRemoved()
+        presentation.queueExitOffer(finalExit)
+        presentation.dialogRemoved()
+        presentation.showExitOffer(finalExit)
+        assertThat(dismissals).isZero()
+
+        presentation.dismiss()
+        presentation.dialogRemoved()
+        presentation.dialogRemoved()
+        assertThat(dismissals).isEqualTo(1)
+    }
+
+    @Test
+    fun `skipping an exit offer completes the handoff once after the original dialog is removed`() {
+        var dismissals = 0
+        val presentation = PaywallDialogPresentation()
+        presentation.open(OfferingSelection.IdAndPresentedOfferingContext("origin", null))
+        presentation.exitOfferDismissalHandoff.stage { dismissals++ }
+        presentation.queueExitOffer(OfferingSelection.IdAndPresentedOfferingContext("exit", null))
+        presentation.dialogRemoved()
+        assertThat(dismissals).isZero()
+
+        presentation.skipExitOffer()
+        presentation.skipExitOffer()
+        assertThat(dismissals).isEqualTo(1)
+    }
+
+    @Test
     fun `PaywallDialog dismisses after toggling sticky footer control on first presentation`() {
         var dismissCount = 0
 
