@@ -273,6 +273,12 @@ public class Purchases internal constructor(
     public val internalCheckpointForegrounds: Flow<Long>
         get() = purchasesOrchestrator.checkpointForegrounds
 
+    /** Whether the current foreground token qualified as a session start when it was created. */
+    @JvmSynthetic
+    @InternalRevenueCatAPI
+    public fun internalIsCheckpointSessionStart(foreground: Long): Boolean =
+        purchasesOrchestrator.isCheckpointSessionStart(foreground)
+
     /**
      * Waits for a usable host [Activity] to present the checkpoint. Returns whether the Activity is
      * available while [foreground] is still current.
@@ -284,18 +290,16 @@ public class Purchases internal constructor(
     public suspend fun internalAwaitStandardCheckpointActivity(foreground: Long): Boolean =
         purchasesOrchestrator.awaitStandardCheckpointActivity(foreground)
 
-    /** Resolves and tracks an SDK-owned checkpoint for a current foreground transition. */
+    /** Resolves a standard checkpoint for the account that owns the foreground invocation. */
     @JvmSynthetic
     @InternalRevenueCatAPI
     public suspend fun internalResolveStandardCheckpoint(
         checkpointIdentifier: StandardCheckpointIdentifier,
         foreground: Long,
         traceId: String,
-    ): CheckpointResolution? = if (purchasesOrchestrator.isCurrentCheckpointForeground(foreground)) {
-        purchasesOrchestrator.resolveCheckpoint(checkpointIdentifier, traceId)
-    } else {
-        null
-    }
+        expectedAppUserID: String,
+    ): CheckpointResolution? =
+        purchasesOrchestrator.resolveStandardCheckpoint(checkpointIdentifier, foreground, traceId, expectedAppUserID)
 
     /**
      * The product-entitlement mapping cached by the SDK, or null when it has not been fetched yet: it is only

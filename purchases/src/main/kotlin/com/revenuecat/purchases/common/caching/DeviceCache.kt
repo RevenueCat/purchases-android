@@ -60,6 +60,8 @@ public open class DeviceCache(
     private val dateProvider: DateProvider = DefaultDateProvider(),
 ) : StorefrontProvider {
     private companion object {
+        private const val LAST_CHECKPOINT_BACKGROUND_TIME_KEY =
+            "${SHARED_PREFERENCES_PREFIX}lastCheckpointBackgroundTime"
         private const val CUSTOMER_INFO_SCHEMA_VERSION_KEY = "schema_version"
         private const val LEGACY_OFFERINGS_RESPONSE_SUFFIX = ".offeringsResponse"
         private const val OFFERINGS_RESPONSE_CHECKSUM_KEY_PREFIX =
@@ -153,6 +155,18 @@ public open class DeviceCache(
 
     @Synchronized
     internal fun getCachedAppUserID(): String? = preferences.getString(appUserIDCacheKey, null)
+
+    internal fun getLastCheckpointBackgroundTime(): Long? {
+        return if (preferences.contains(LAST_CHECKPOINT_BACKGROUND_TIME_KEY)) {
+            preferences.getLong(LAST_CHECKPOINT_BACKGROUND_TIME_KEY, 0L)
+        } else {
+            null
+        }
+    }
+
+    internal fun cacheLastCheckpointBackgroundTime(timestampMillis: Long) {
+        preferences.edit().putLong(LAST_CHECKPOINT_BACKGROUND_TIME_KEY, timestampMillis).apply()
+    }
 
     @Synchronized
     internal fun cacheAppUserID(appUserID: String) {

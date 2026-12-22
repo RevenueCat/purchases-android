@@ -97,6 +97,12 @@ internal class CheckpointRun(
     )
 }
 
+internal class StandardCheckpointInvocation(
+    val foregroundToken: Long,
+    val appUserID: String,
+    val selectPresentation: suspend () -> Boolean,
+)
+
 /**
  * Runs a checkpoint hit end to end: asks the core module what the checkpoint resolves to, and presents the
  * resolved flow: a workflow through a [CheckpointWorkflowPresenter] this manager hosts, an offering through a
@@ -236,13 +242,13 @@ internal class CheckpointsManager(
     suspend fun runCheckpoint(
         purchases: Purchases,
         identifier: StandardCheckpointIdentifier,
-        standardForegroundToken: Long,
+        standard: StandardCheckpointInvocation,
     ): CheckpointRun = runCheckpoint(
         purchases,
         identifier.value,
         null,
         invocation = null,
-        standardForegroundToken,
+        standard,
         identifier,
     )
 
@@ -263,10 +269,13 @@ internal class CheckpointsManager(
         identifier: String,
         params: CheckpointParams?,
         invocation: Invocation?,
-        standardForegroundToken: Long?,
+        standard: StandardCheckpointInvocation?,
         standardIdentifier: StandardCheckpointIdentifier?,
     ): CheckpointRun = withContext(Dispatchers.Main) {
         val traceId = UUID.randomUUID().toString()
+        if (standard != null && standard.appUserID != purchases.appUserID) {
+            return@withContext CheckpointRun(null, backedOut = false, traceId = traceId, failed = true)
+        }
         val customVariables = (params ?: CheckpointParams {}).customVariables
         if (invocation != null) {
             val context = CheckpointContext(identifier, traceId, Collections.unmodifiableMap(HashMap(customVariables)))
@@ -302,7 +311,7 @@ internal class CheckpointsManager(
         }
         val checkpointId = identifier.lowercase()
         suspend fun presentFailure(error: PurchasesError, presenter: ErrorPresenter = errorPresenter()): CheckpointRun =
-            if (standardForegroundToken == null) {
+            if (standard == null) {
                 presentFailure(presenter, checkpointId, customVariables, error, traceId)
             } else {
                 CheckpointRun(null, backedOut = false, traceId = traceId, failed = true)
@@ -315,13 +324,12 @@ internal class CheckpointsManager(
             Logger.d("Checkpoint '$checkpointId' was dropped because the App User ID changed while it was resolving.")
             CheckpointRun(flowOutcome = null, backedOut = false, traceId = traceId, failed = true)
         }
-        val checkpointAppUserID = if (standardForegroundToken != null) appUserID else null
         val resolution = try {
             purchases.resolveCheckpointForInvocation(
                 checkpointId,
                 customVariables,
                 traceId,
-                standardForegroundToken,
+                standard,
                 standardIdentifier,
             )
         } catch (e: PurchasesException) {
@@ -349,14 +357,16 @@ internal class CheckpointsManager(
                 it.onCheckpointResolved(CheckpointListenerEvent.CheckpointResolved(invocation.context, outcome))
             }
         }
-        if (standardForegroundToken != null && resolution is CheckpointResolution.NoAction) {
+        if (standard != null &&
+            (resolution is CheckpointResolution.NoAction || !standard.selectPresentation())
+        ) {
             return@withContext CheckpointRun(null, backedOut = false, traceId = traceId)
         }
         val customerInfoBefore = purchases.customerInfo(CacheFetchPolicy.CACHED_OR_FETCHED).getOrElse { error ->
             Logger.e("Checkpoint '$checkpointId': the customer's information could not be read: $error")
             return@withContext presentFailure(error)
         }
-        if (!purchases.awaitCheckpointPresentation(standardForegroundToken, checkpointAppUserID)) {
+        if (!purchases.awaitCheckpointPresentation(standard)) {
             return@withContext CheckpointRun(null, backedOut = false, traceId = traceId, failed = true)
         }
         if (appUserID != purchases.appUserID) return@withContext droppedForUserChange()
@@ -1028,12 +1038,11 @@ internal fun FlowEvent.countsAsCheckpointPresentation(): Boolean =
 
 @OptIn(InternalRevenueCatAPI::class)
 private suspend fun Purchases.awaitCheckpointPresentation(
-    standardForegroundToken: Long?,
-    checkpointAppUserID: String?,
-): Boolean = standardForegroundToken == null || (
-    checkpointAppUserID == appUserID &&
-        internalAwaitStandardCheckpointActivity(standardForegroundToken) &&
-        checkpointAppUserID == appUserID
+    standard: StandardCheckpointInvocation?,
+): Boolean = standard == null || (
+    standard.appUserID == appUserID &&
+        internalAwaitStandardCheckpointActivity(standard.foregroundToken) &&
+        standard.appUserID == appUserID
     )
 
 @OptIn(InternalRevenueCatAPI::class)
@@ -1041,14 +1050,14 @@ private suspend fun Purchases.resolveCheckpointForInvocation(
     identifier: String,
     customVariables: Map<String, CustomVariableValue>,
     traceId: String,
-    standardForegroundToken: Long?,
+    standard: StandardCheckpointInvocation?,
     standardIdentifier: StandardCheckpointIdentifier?,
-): CheckpointResolution? = if (standardIdentifier == null) {
+): CheckpointResolution? = if (standard == null || standardIdentifier == null) {
     internalResolveCheckpoint(
         identifier,
         customVariables.mapValues { (_, value) -> value.asRulesDimensionValue },
         traceId,
     )
 } else {
-    internalResolveStandardCheckpoint(standardIdentifier, checkNotNull(standardForegroundToken), traceId)
+    internalResolveStandardCheckpoint(standardIdentifier, standard.foregroundToken, traceId, standard.appUserID)
 }

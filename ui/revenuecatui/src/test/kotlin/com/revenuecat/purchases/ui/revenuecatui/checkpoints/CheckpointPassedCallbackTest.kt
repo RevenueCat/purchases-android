@@ -51,6 +51,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -498,14 +500,17 @@ class CheckpointPassedCallbackTest {
                 workflowBlobRef = null,
             )
             every { mockPresenter.displayedOffering } returns null
-            coEvery { mockPurchases.internalResolveStandardCheckpoint(identifier, any(), any()) } returns resolution
+            coEvery { mockPurchases.internalResolveStandardCheckpoint(identifier, any(), any(), "user-a") } returns resolution
             val expiredForeground = CompletableDeferred<Boolean>()
             val currentForeground = CompletableDeferred<Boolean>()
             coEvery { mockPurchases.internalAwaitStandardCheckpointActivity(1) } coAnswers { expiredForeground.await() }
             coEvery { mockPurchases.internalAwaitStandardCheckpointActivity(2) } coAnswers { currentForeground.await() }
 
             val expiredRun = async {
-                manager.runCheckpoint(mockPurchases, identifier, standardForegroundToken = 1)
+                manager.runCheckpoint(
+                    mockPurchases, identifier,
+                    standard = StandardCheckpointInvocation(1, "user-a") { true },
+                )
             }
             runCurrent()
             assertThat(expiredRun.isCompleted).isFalse()
@@ -514,7 +519,10 @@ class CheckpointPassedCallbackTest {
             assertThat(presentedCallIds).isEmpty()
 
             val run = async {
-                manager.runCheckpoint(mockPurchases, identifier, standardForegroundToken = 2)
+                manager.runCheckpoint(
+                    mockPurchases, identifier,
+                    standard = StandardCheckpointInvocation(2, "user-a") { true },
+                )
             }
             runCurrent()
             assertThat(presentedCallIds).isEmpty()
@@ -527,10 +535,135 @@ class CheckpointPassedCallbackTest {
             workflowListener().onFlowEvent(FlowEvent(mapOf("event_type" to "flow_close", "timestamp" to 1234L)))
             finishPaywall(outcome = null)
             run.await().finishPresentation()
-            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(identifier, 1, any()) }
-            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(identifier, 2, any()) }
+            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(identifier, 1, any(), "user-a") }
+            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(identifier, 2, any(), "user-a") }
             verify { listener wasNot Called }
         }
+
+    @Test
+    fun `both eligible checkpoints resolve while only the foreground match presents`() = runTest(dispatcher) {
+        assertAppOpenPresentation(foregroundMatches = true)
+    }
+
+    @Test
+    fun `the session match presents when the foreground checkpoint has no rule`() = runTest(dispatcher) {
+        assertAppOpenPresentation(foregroundMatches = false)
+    }
+
+    private suspend fun TestScope.assertAppOpenPresentation(foregroundMatches: Boolean) {
+        val foregroundResolution = if (foregroundMatches) {
+            standardWorkflow("foreground")
+        } else {
+            CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.UNKNOWN_CHECKPOINT, "foreground")
+        }
+        coEvery { mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 1, any(), "user-a") } returns
+            foregroundResolution
+        coEvery { mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, 1, any(), "user-a") } returns
+            standardWorkflow("session")
+        withQualifyingForeground {
+            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 1, any(), "user-a") }
+            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, 1, any(), "user-a") }
+            val callId = presentedCallIds.single()
+            val expectedCheckpoint = if (foregroundMatches) "\$app_foregrounded" else "\$app_session_started"
+            assertThat(manager.presentation(callId)?.checkpointIdentifier).isEqualTo(expectedCheckpoint)
+
+            finishPaywall(outcome = null)
+            runCurrent()
+            assertThat(presentedCallIds).containsExactly(callId)
+        }
+    }
+
+    @Test
+    fun `session resolves while the foreground lookup is still pending`() = runTest(dispatcher) {
+        val foregroundResolution = CompletableDeferred<CheckpointResolution>()
+        coEvery { mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 1, any(), "user-a") } coAnswers {
+            foregroundResolution.await()
+        }
+        coEvery { mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, 1, any(), "user-a") } returns
+            standardWorkflow("session")
+        withQualifyingForeground {
+            coVerify(exactly = 1) {
+                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, 1, any(), "user-a")
+            }
+            assertThat(presentedCallIds).isEmpty()
+
+            foregroundResolution.complete(standardWorkflow("foreground"))
+            runCurrent()
+            val callId = presentedCallIds.single()
+            assertThat(manager.presentation(callId)?.checkpointIdentifier).isEqualTo("\$app_foregrounded")
+            finishPaywall(outcome = null)
+            runCurrent()
+            assertThat(presentedCallIds).containsExactly(callId)
+        }
+    }
+
+    @Test
+    fun `a pending session match is discarded when the app backgrounds before presentation`() = runTest(dispatcher) {
+        val foregroundResolution = CompletableDeferred<CheckpointResolution>()
+        coEvery { mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 1, any(), "user-a") } coAnswers {
+            foregroundResolution.await()
+        }
+        coEvery { mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, 1, any(), "user-a") } returns
+            standardWorkflow("session")
+        withQualifyingForeground {
+            coVerify(exactly = 1) {
+                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, 1, any(), "user-a")
+            }
+            coEvery { mockPurchases.internalAwaitStandardCheckpointActivity(1) } returns false
+            foregroundResolution.complete(
+                CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.NO_MATCH, "foreground"),
+            )
+            runCurrent()
+
+            coVerify(exactly = 1) { mockPurchases.internalAwaitStandardCheckpointActivity(1) }
+            assertThat(presentedCallIds).isEmpty()
+        }
+    }
+
+    @Test
+    fun `switching accounts between evaluations drops the old match and skips the new account`() = runTest(dispatcher) {
+        coEvery { mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 1, any(), "user-a") } coAnswers {
+            every { mockPurchases.appUserID } returns "user-b"
+            standardWorkflow("foreground")
+        }
+        withQualifyingForeground {
+            coVerify(exactly = 1) {
+                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 1, any(), "user-a")
+            }
+            coVerify(exactly = 0) {
+                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, 1, any(), any())
+            }
+            assertThat(presentedCallIds).isEmpty()
+        }
+    }
+
+    private suspend fun TestScope.withQualifyingForeground(assertions: () -> Unit) {
+        val foregrounds = MutableSharedFlow<Long>(replay = 1)
+        every { mockPurchases.internalCheckpointForegrounds } returns foregrounds
+        every { mockPurchases.internalIsCheckpointSessionStart(1) } returns true
+        every { mockPurchases.internalCpManagerSlot } returns manager
+        every { mockPresenter.displayedOffering } returns null
+        coEvery { mockPurchases.internalAwaitStandardCheckpointActivity(1) } returns true
+        val coordinator = StandardCheckpointCoordinator()
+        try {
+            coordinator.initialize(mockPurchases)
+            foregrounds.emit(1)
+            runCurrent()
+            assertions()
+        } finally {
+            coordinator.close(mockPurchases)
+        }
+    }
+
+    private fun standardWorkflow(traceId: String): CheckpointResolution.MatchedWorkflow =
+        CheckpointResolution.MatchedWorkflow(
+            workflow("default"),
+            mockk(),
+            offerings(),
+            checkpointRuleId = null,
+            traceId = traceId,
+            workflowBlobRef = null,
+        )
 
     @Test
     fun `a standard checkpoint drops a matched paywall after switching users in the same activity`() =
@@ -540,7 +673,7 @@ class CheckpointPassedCallbackTest {
             val customerCallback = CompletableDeferred<ReceiveCustomerInfoCallback>()
             val paywallPresenter = mockk<PaywallPresenter>(relaxed = true)
             manager.paywallPresenter = paywallPresenter
-            coEvery { mockPurchases.internalResolveStandardCheckpoint(identifier, foreground, any()) } returns
+            coEvery { mockPurchases.internalResolveStandardCheckpoint(identifier, foreground, any(), "user-a") } returns
                 CheckpointResolution.MatchedOffering(offering(), checkpointRuleId = null, traceId = "trace-id")
             every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED, any()) } answers {
                 customerCallback.complete(secondArg())
@@ -549,7 +682,10 @@ class CheckpointPassedCallbackTest {
             coEvery { mockPurchases.internalAwaitStandardCheckpointActivity(foreground) } returns true
 
             val run = async {
-                manager.runCheckpoint(mockPurchases, identifier, standardForegroundToken = foreground)
+                manager.runCheckpoint(
+                    mockPurchases, identifier,
+                    standard = StandardCheckpointInvocation(foreground, "user-a") { true },
+                )
             }
             val callback = customerCallback.await()
             every { mockPurchases.appUserID } returns "user-b"
@@ -567,12 +703,15 @@ class CheckpointPassedCallbackTest {
         val activityReady = CompletableDeferred<Boolean>()
         val paywallPresenter = mockk<PaywallPresenter>(relaxed = true)
         manager.paywallPresenter = paywallPresenter
-        coEvery { mockPurchases.internalResolveStandardCheckpoint(identifier, foreground, any()) } returns
+        coEvery { mockPurchases.internalResolveStandardCheckpoint(identifier, foreground, any(), "user-a") } returns
             CheckpointResolution.MatchedOffering(offering(), checkpointRuleId = null, traceId = "trace-id")
         coEvery { mockPurchases.internalAwaitStandardCheckpointActivity(foreground) } coAnswers { activityReady.await() }
 
         val run = async {
-            manager.runCheckpoint(mockPurchases, identifier, standardForegroundToken = foreground)
+            manager.runCheckpoint(
+                mockPurchases, identifier,
+                standard = StandardCheckpointInvocation(foreground, "user-a") { true },
+            )
         }
         runCurrent()
         coVerify(exactly = 1) { mockPurchases.internalAwaitStandardCheckpointActivity(foreground) }

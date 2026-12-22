@@ -165,6 +165,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 @Suppress("LongParameterList", "LargeClass", "TooManyFunctions")
@@ -328,7 +329,9 @@ internal class PurchasesOrchestrator(
         get() = currentActivityTracker.currentActivity
 
     private var foregroundNumber = 0L
-    private val checkpointForeground = MutableStateFlow<Long?>(null)
+    private val checkpointForeground = MutableStateFlow<CheckpointForeground?>(null)
+
+    private data class CheckpointForeground(val token: Long, val startsSession: Boolean)
 
     val checkpointForegrounds: Flow<Long>
         get() = channelFlow {
@@ -338,11 +341,14 @@ internal class PurchasesOrchestrator(
                     whenIdentitySettled { continuation.resume(Unit) }
                 }
                 currentActivityTracker.activityChanges.first { currentActivity != null }
-                send(foreground)
+                send(foreground.token)
             }
         }
 
-    fun isCurrentCheckpointForeground(foreground: Long): Boolean = checkpointForeground.value == foreground
+    fun isCurrentCheckpointForeground(foreground: Long): Boolean = checkpointForeground.value?.token == foreground
+
+    fun isCheckpointSessionStart(foreground: Long): Boolean =
+        checkpointForeground.value?.let { it.token == foreground && it.startsSession } == true
 
     suspend fun awaitStandardCheckpointActivity(foreground: Long): Boolean {
         while (isCurrentCheckpointForeground(foreground)) {
@@ -494,6 +500,9 @@ internal class PurchasesOrchestrator(
     /** @suppress */
     override fun onAppBackgrounded() {
         synchronized(this) {
+            if (!state.appInBackground && !appConfig.uiPreviewMode && !remoteConfigManager.isDisabled) {
+                deviceCache.cacheLastCheckpointBackgroundTime(dateProvider.now.time)
+            }
             state = state.copy(appInBackground = true)
             checkpointForeground.value = null
         }
@@ -514,7 +523,11 @@ internal class PurchasesOrchestrator(
         synchronized(this) {
             firstTimeInForeground = state.firstTimeInForeground
             if (state.appInBackground && !appConfig.uiPreviewMode && !remoteConfigManager.isDisabled) {
-                checkpointForeground.value = ++foregroundNumber
+                val foregroundTime = dateProvider.now.time
+                val lastBackgroundTime = deviceCache.getLastCheckpointBackgroundTime()
+                val startsSession = lastBackgroundTime == null ||
+                    foregroundTime - lastBackgroundTime >= 30.minutes.inWholeMilliseconds
+                checkpointForeground.value = CheckpointForeground(++foregroundNumber, startsSession)
             }
             state = state.copy(appInBackground = false, firstTimeInForeground = false)
         }
@@ -609,16 +622,6 @@ internal class PurchasesOrchestrator(
     ): CheckpointResolution = resolveCheckpoint(checkpointIdentifier, customVariables, traceId, CheckpointType.CUSTOM)
 
     suspend fun resolveCheckpoint(
-        checkpointIdentifier: StandardCheckpointIdentifier,
-        traceId: String,
-    ): CheckpointResolution = resolveCheckpoint(
-        checkpointIdentifier.value,
-        emptyMap(),
-        traceId,
-        CheckpointType.STANDARD,
-    )
-
-    suspend fun resolveCheckpoint(
         checkpointIdentifier: String,
         customVariables: Map<String, RulesDimensionValue>,
         traceId: String,
@@ -641,20 +644,44 @@ internal class PurchasesOrchestrator(
         val resolved = checkpointWorkflowResolver.resolve(identifier, customVariables, traceId)
         // Never attach a delivery record to a user other than the one the hit was resolved for.
         val resolution = if (appUserID == checkpointAppUserID()) {
-            val ruleId = when (resolved) {
-                is CheckpointResolution.MatchedWorkflow -> resolved.checkpointRuleId
-                is CheckpointResolution.MatchedOffering -> resolved.checkpointRuleId
-                is CheckpointResolution.MatchedAd, is CheckpointResolution.NoAction -> null
-            }
-            if (deliveryHistory != null && appUserID != null && ruleId != null) {
-                resolved.onPresented.set { deliveryHistory.record(appUserID, ruleId) }
-            }
+            recordCheckpointDeliveryOnPresentation(resolved, appUserID)
             resolved
         } else {
             CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE, traceId)
         }
         track(resolution.toCheckpointEvent(identifier, dateProvider.now, checkpointType))
         return resolution
+    }
+
+    @Suppress("ReturnCount")
+    suspend fun resolveStandardCheckpoint(
+        checkpointIdentifier: StandardCheckpointIdentifier,
+        foreground: Long,
+        traceId: String,
+        expectedAppUserID: String,
+    ): CheckpointResolution? {
+        if (!isCurrentCheckpointForeground(foreground) || appUserID != expectedAppUserID) return null
+        val identifier = checkpointIdentifier.value
+        val deliveryAppUserID = checkpointAppUserID()
+        val resolverEvents = mutableListOf<FeatureEvent>()
+        val resolution = checkpointWorkflowResolver.resolve(identifier, emptyMap(), traceId) { resolverEvents += it }
+        if (appUserID != expectedAppUserID || deliveryAppUserID != checkpointAppUserID()) return null
+        resolverEvents.forEach { track(it, expectedAppUserID) }
+        recordCheckpointDeliveryOnPresentation(resolution, deliveryAppUserID)
+        val event = resolution.toCheckpointEvent(identifier, dateProvider.now, CheckpointType.STANDARD)
+        track(event.copy(appUserID = expectedAppUserID))
+        return resolution
+    }
+
+    private fun recordCheckpointDeliveryOnPresentation(resolution: CheckpointResolution, appUserID: String?) {
+        val ruleId = when (resolution) {
+            is CheckpointResolution.MatchedWorkflow -> resolution.checkpointRuleId
+            is CheckpointResolution.MatchedOffering -> resolution.checkpointRuleId
+            is CheckpointResolution.MatchedAd, is CheckpointResolution.NoAction -> null
+        }
+        if (deliveryHistory != null && appUserID != null && ruleId != null) {
+            resolution.onPresented.set { deliveryHistory.record(appUserID, ruleId) }
+        }
     }
 
     fun getStorefrontCountryCode(callback: GetStorefrontCallback) {
@@ -1376,13 +1403,19 @@ internal class PurchasesOrchestrator(
     }
 
     @OptIn(InternalRevenueCatAPI::class)
-    fun track(event: FeatureEvent) {
+    fun track(event: FeatureEvent) = track(event, appUserID = null)
+
+    private fun track(event: FeatureEvent, appUserID: String?) {
         when (event) {
             is PaywallEvent ->
                 paywallPresentedCache.receiveEvent(event)
         }
 
-        eventsManager.track(event)
+        if (appUserID == null) {
+            eventsManager.track(event)
+        } else {
+            eventsManager.track(event, appUserID)
+        }
 
         trackedEventListener?.onEventTracked(event)
     }

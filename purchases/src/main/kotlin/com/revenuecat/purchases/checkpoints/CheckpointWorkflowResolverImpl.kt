@@ -86,6 +86,13 @@ internal class CheckpointWorkflowResolverImpl(
         identifier: String,
         customVariables: Map<String, RulesDimensionValue>,
         traceId: String,
+    ): CheckpointResolution = resolve(identifier, customVariables, traceId, track)
+
+    override suspend fun resolve(
+        identifier: String,
+        customVariables: Map<String, RulesDimensionValue>,
+        traceId: String,
+        trackResolvedEvent: (FeatureEvent) -> Unit,
     ): CheckpointResolution {
         if (identifier == SIMULATED_ERROR_CHECKPOINT_ID) {
             val error = PurchasesError(
@@ -96,9 +103,15 @@ internal class CheckpointWorkflowResolverImpl(
             throw PurchasesException(error)
         }
         val evaluationTimeMillis = dateProvider.now.time
-        attemptResolve(identifier, customVariables, traceId, evaluationTimeMillis)?.let { return it }
+        attemptResolve(
+            identifier,
+            customVariables,
+            traceId,
+            evaluationTimeMillis,
+            trackResolvedEvent,
+        )?.let { return it }
         verboseLog { "Remote config changed while resolving checkpoint '$identifier'; resolving it again." }
-        return attemptResolve(identifier, customVariables, traceId, evaluationTimeMillis)
+        return attemptResolve(identifier, customVariables, traceId, evaluationTimeMillis, trackResolvedEvent)
             ?: configurationUnavailable(
                 "Remote config kept changing while resolving checkpoint '$identifier'.",
                 traceId,
@@ -116,6 +129,7 @@ internal class CheckpointWorkflowResolverImpl(
         customVariables: Map<String, RulesDimensionValue>,
         traceId: String,
         evaluationTimeMillis: Long,
+        trackResolvedEvent: (FeatureEvent) -> Unit,
     ): CheckpointResolution? {
         val rulesResolution = when (val resolution = checkpointsConfigProvider.resolveCheckpoint(identifier)) {
             is CheckpointRulesResolution.Found -> resolution
@@ -155,7 +169,7 @@ internal class CheckpointWorkflowResolverImpl(
         val pendingEvents = mutableListOf<FeatureEvent>()
         return resolveRule(identifier, workflowManager, rule, uiConfig, traceId, pendingEvents)
             .takeIf { checkpointsConfigProvider.isCurrent(rulesResolution) }
-            ?.also { pendingEvents.forEach(track) }
+            ?.also { pendingEvents.forEach(trackResolvedEvent) }
     }
 
     /**

@@ -103,6 +103,23 @@ class DeviceCacheTest {
     }
 
     @Test
+    fun `checkpoint background time survives recreation and account changes`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val preferences = context.getSharedPreferences("checkpoint_background_time_test", Context.MODE_PRIVATE)
+        val initialCache = DeviceCache(preferences, apiKey)
+        assertThat(initialCache.getLastCheckpointBackgroundTime()).isNull()
+
+        initialCache.cacheLastCheckpointBackgroundTime(currentTime.time)
+        initialCache.cacheAppUserID(appUserID)
+        initialCache.clearCachesForAppUserID(appUserID)
+        initialCache.cacheAppUserID("another-user")
+
+        val recreatedCache = DeviceCache(preferences, apiKey)
+        assertThat(recreatedCache.getCachedAppUserID()).isEqualTo("another-user")
+        assertThat(recreatedCache.getLastCheckpointBackgroundTime()).isEqualTo(currentTime.time)
+    }
+
+    @Test
     fun `cache is created properly`() {
         assertThat(cache).`as`("cache is not null").isNotNull
     }

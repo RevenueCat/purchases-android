@@ -317,6 +317,8 @@ internal open class BasePurchasesTest {
 
     private fun mockCache() {
         with(mockCache) {
+            every { getLastCheckpointBackgroundTime() } returns null
+            every { cacheLastCheckpointBackgroundTime(any()) } just Runs
             every {
                 getCachedAppUserID()
             } returns null

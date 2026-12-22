@@ -38,8 +38,15 @@ class StandardCheckpointCoordinatorTest {
         val purchases = mockk<Purchases> {
             every { appUserID } returns "user-a"
             every { internalCheckpointForegrounds } returns foregrounds
+            every { internalIsCheckpointSessionStart(any()) } returns false
+            every { internalIsCheckpointSessionStart(1) } returns true
+            coEvery { internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, 1, any(), "user-a") } returns
+                CheckpointResolution.NoAction(
+                    CheckpointResolution.NoAction.Reason.UNKNOWN_CHECKPOINT,
+                    traceId = "session-trace",
+                )
             every { internalCpManagerSlot } returns CheckpointsManager()
-            coEvery { internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, any(), any()) } returns
+            coEvery { internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, any(), any(), "user-a") } returns
                 CheckpointResolution.NoAction(
                     CheckpointResolution.NoAction.Reason.UNKNOWN_CHECKPOINT,
                     traceId = "invocation-trace",
@@ -56,9 +63,11 @@ class StandardCheckpointCoordinatorTest {
             foregrounds.emit(3)
             runCurrent()
 
-            coVerify(exactly = 1) { purchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 1, any()) }
-            coVerify(exactly = 1) { purchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 2, any()) }
-            coVerify(exactly = 0) { purchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 3, any()) }
+            coVerify(exactly = 1) { purchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 1, any(), "user-a") }
+            coVerify(exactly = 1) { purchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 2, any(), "user-a") }
+            coVerify(exactly = 0) { purchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_FOREGROUNDED, 3, any(), "user-a") }
+            coVerify(exactly = 1) { purchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, 1, any(), "user-a") }
+            coVerify(exactly = 0) { purchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.APP_SESSION_STARTED, 2, any(), "user-a") }
             verify(exactly = 0) { purchases.getCustomerInfo(any(), any()) }
         } finally {
             coordinator.close(purchases)

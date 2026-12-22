@@ -190,8 +190,10 @@ internal class EventsManager(
      *
      * @param event The event to be tracked.
      */
+    fun track(event: FeatureEvent) = track(event, appUserID = null)
+
     @Synchronized
-    fun track(event: FeatureEvent) {
+    fun track(event: FeatureEvent, appUserID: String?) {
         enqueue {
             debugLog { "Tracking event: $event" }
 
@@ -217,11 +219,11 @@ internal class EventsManager(
                     appSessionID.toString(),
                 )
                 is CheckpointEvent -> event.toBackendStoredEvent(
-                    identityManager.currentAppUserID,
+                    event.appUserID ?: identityManager.currentAppUserID,
                     appSessionID.toString(),
                 )
                 is WorkflowEvent -> event.toBackendStoredEvent(
-                    identityManager.currentAppUserID,
+                    appUserID ?: identityManager.currentAppUserID,
                     appSessionID.toString(),
                 )
                 else -> null

@@ -59,6 +59,7 @@ internal data class CheckpointEvent(
     val traceId: String? = null,
     val id: UUID = UUID.randomUUID(),
     val timestamp: Date = Date(),
+    val appUserID: String? = null,
 ) : FeatureEvent
 
 /**

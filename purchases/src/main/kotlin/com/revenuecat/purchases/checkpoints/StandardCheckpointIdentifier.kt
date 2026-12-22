@@ -10,7 +10,10 @@ public class StandardCheckpointIdentifier private constructor(name: String) {
     public companion object {
         // Before shipping a new Standard Checkpoint, add its exact `$`-prefixed raw value to Khepri's allowlist.
         public val APP_FOREGROUNDED: StandardCheckpointIdentifier = StandardCheckpointIdentifier("app_foregrounded")
+        public val APP_SESSION_STARTED: StandardCheckpointIdentifier =
+            StandardCheckpointIdentifier("app_session_started")
 
-        internal fun isKnown(identifier: String): Boolean = identifier == APP_FOREGROUNDED.value
+        internal fun isKnown(identifier: String): Boolean =
+            identifier == APP_FOREGROUNDED.value || identifier == APP_SESSION_STARTED.value
     }
 }
