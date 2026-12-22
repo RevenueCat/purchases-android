@@ -4,7 +4,9 @@ package com.revenuecat.purchases.common.networking
 
 import android.content.Context
 import com.revenuecat.purchases.InternalRevenueCatAPI
+import com.revenuecat.purchases.JsonTools
 import com.revenuecat.purchases.PurchasesError
+import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.common.JWT
 import com.revenuecat.purchases.common.errorLog
 import com.revenuecat.purchases.common.security.EncryptedItemStorage
@@ -18,7 +20,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.onFailure
 import kotlinx.coroutines.launch
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import java.security.GeneralSecurityException
 
 /**
@@ -27,6 +33,9 @@ import java.security.GeneralSecurityException
  * The API is synchronous and served from an in-memory cache. Construction builds the underlying
  * [SecureItemStorage] on [scope] and loads every stored token into the cache; until that finishes, reads
  * return `null`. Writes update the cache immediately and are persisted on [scope], in order.
+ *
+ * Each user's tokens are saved as a single item, so a failed write can't leave them inconsistent. Tokens
+ * saved as one item each by earlier versions are migrated to a single item once loaded.
  *
  * A blank API key or a [GeneralSecurityException] building storage leaves the cache unloaded for this
  * instance's lifetime (logged, not thrown). An item that can't be decrypted (e.g. left over from a different
@@ -37,23 +46,31 @@ import java.security.GeneralSecurityException
  * @param computationDispatcher runs storage key derivation; passed to [EncryptedItemStorage.create].
  * @param ioDispatcher runs storage file I/O, and is [scope]'s default dispatcher.
  * @param scope builds storage and persists writes; cancelled by [close].
+ * @param decorateStorage wraps the storage once it's built. Tests use it to make storage operations fail.
  */
 @Suppress("TooManyFunctions")
-internal class TokenManager(
+internal class TokenManager
+@Suppress("LongParameterList")
+constructor(
     context: Context,
     apiKey: String,
     val enabled: Boolean,
     computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher),
+    decorateStorage: (SecureItemStorage) -> SecureItemStorage = { it },
 ) {
 
-    // Identifier -> value. A null value is a deletion made before the load finished, so the load doesn't
+    // App user ID -> tokens. A null value is a deletion made before the load finished, so the load doesn't
     // resurrect it. Guarded by `this`, along with the load state and loadCallbacks.
-    private val cache = mutableMapOf<String, String?>()
+    private val cache = mutableMapOf<String, StoredTokens?>()
     private var isLoaded = false
     private var isLoadFinished = false
     private val loadCallbacks = mutableListOf<(Boolean) -> Unit>()
+
+    // Users who may still have legacy items. `null` until the load has listed storage, or if it couldn't.
+    // Users stay in it for the instance's lifetime: their legacy items' deletion is only queued, and may fail.
+    private var legacyUsers: MutableSet<String>? = null
 
     @Volatile
     private var updateListener: ((TokenUpdate) -> Unit)? = null
@@ -64,7 +81,7 @@ internal class TokenManager(
     init {
         if (enabled) {
             scope.launch {
-                val storage = createStorage(context, apiKey, computationDispatcher, ioDispatcher)
+                val storage = createStorage(context, apiKey, computationDispatcher, ioDispatcher)?.let(decorateStorage)
                 finishLoad(storage?.let { readStoredTokens(it) })
                 for (write in pendingWrites) {
                     if (storage != null) persist(storage, write)
@@ -90,13 +107,13 @@ internal class TokenManager(
     // region Read access
 
     /** The current access token stored for [appUserID], or `null` if none is stored (or not yet loaded). */
-    fun currentAccessToken(appUserID: String): String? = read(accessTokenKey(appUserID))
+    fun currentAccessToken(appUserID: String): String? = read(appUserID)?.accessToken
 
     /** The current refresh token stored for [appUserID], or `null` if none is stored (or not yet loaded). */
-    fun currentRefreshToken(appUserID: String): String? = read(refreshTokenKey(appUserID))
+    fun currentRefreshToken(appUserID: String): String? = read(appUserID)?.refreshToken
 
     /** The current ID token stored for [appUserID], or `null` if none is stored (or not yet loaded). */
-    fun currentIDToken(appUserID: String): String? = read(idTokenKey(appUserID))
+    fun currentIDToken(appUserID: String): String? = read(appUserID)?.idToken
 
     /** Whether an access token is currently available for [appUserID]. */
     fun hasCurrentAccessToken(appUserID: String): Boolean = currentAccessToken(appUserID) != null
@@ -158,39 +175,31 @@ internal class TokenManager(
      * or [idToken] clears that slot, mirroring iOS.
      */
     fun saveTokens(appUserID: String, accessToken: String, refreshToken: String?, idToken: String?) {
-        write(accessTokenKey(appUserID), accessToken)
-        write(refreshTokenKey(appUserID), refreshToken)
-        write(idTokenKey(appUserID), idToken)
+        replace(appUserID, StoredTokens(accessToken = accessToken, refreshToken = refreshToken, idToken = idToken))
         report(TokenUpdate.AccessToken(appUserID, accessToken))
     }
 
     /** Clears all three token slots for [appUserID], e.g. for a full logout. */
     fun deleteTokens(appUserID: String) {
-        write(accessTokenKey(appUserID), null)
-        write(refreshTokenKey(appUserID), null)
-        write(idTokenKey(appUserID), null)
+        replace(appUserID, StoredTokens.EMPTY)
         report(TokenUpdate.AccessToken(appUserID, null))
-    }
-
-    /**
-     * Clears only the access-token slot for [appUserID]. Local-only, no network call -- used to force a
-     * refresh on the next request without a full logout.
-     */
-    fun deleteAccessToken(appUserID: String) {
-        write(accessTokenKey(appUserID), null)
     }
 
     // endregion
 
     // region Updates
 
-    /** What the update listener hears: a new access token (`null` = cleared), or a refresh that failed. */
+    /**
+     * What the update listener hears: a new access token (`null` = cleared), a refresh that failed, or a save or
+     * delete that couldn't be persisted.
+     */
     /** A change to [appUserID]'s tokens, who may no longer be (or not yet be) the current user. */
     sealed interface TokenUpdate {
         val appUserID: String
 
         data class AccessToken(override val appUserID: String, val accessToken: String?) : TokenUpdate
         data class RefreshFailed(override val appUserID: String, val error: PurchasesError) : TokenUpdate
+        data class SaveFailed(override val appUserID: String, val error: PurchasesError) : TokenUpdate
     }
 
     /**
@@ -221,40 +230,102 @@ internal class TokenManager(
         if (enabled) updateListener?.invoke(update)
     }
 
-    private fun read(identifier: String): String? =
-        synchronized(this) { if (isLoaded) cache[identifier] else null }
+    private fun read(appUserID: String): StoredTokens? =
+        synchronized(this) { if (isLoaded) cache[appUserID] else null }
 
-    private fun write(identifier: String, value: String?) {
+    private fun replace(appUserID: String, tokens: StoredTokens) {
         if (!enabled) return
-        synchronized(this) {
-            cache[identifier] = value
-            // Sent under the lock so persistence order matches cache order.
-            pendingWrites.trySend(PendingWrite(identifier, value))
+        synchronized(this) { write(appUserID, tokens) }
+    }
+
+    /**
+     * Saves [tokens], or deletes them when they're empty, and deletes any legacy items they replace.
+     *
+     * Legacy tokens are only migrated when there's no saved item, so while legacy items may remain, empty tokens
+     * are saved too: deleting the item would let them be migrated back. The next load deletes that empty item.
+     *
+     * Must hold the lock: writes are sent under it so persistence order matches cache order.
+     */
+    private fun write(appUserID: String, tokens: StoredTokens) {
+        val stored = tokens.takeUnless { it.isEmpty }
+        cache[appUserID] = stored
+        val write = if (legacyUsers?.contains(appUserID) != false) {
+            // The legacy items are kept unless they've been replaced. A logout deletes them regardless.
+            PendingWrite(
+                tokensKey(appUserID),
+                tokens.encode(),
+                legacyIdentifiers = legacyKeys(appUserID),
+                deletesLegacyIfFailed = stored == null,
+                reportsFailureFor = appUserID,
+            )
+        } else {
+            PendingWrite(
+                tokensKey(appUserID),
+                stored?.encode(),
+                legacyIdentifiers = emptyList(),
+                deletesLegacyIfFailed = false,
+                reportsFailureFor = appUserID,
+            )
+        }
+        enqueue(write)
+    }
+
+    // Must hold the lock.
+    private fun enqueue(write: PendingWrite) {
+        pendingWrites.trySend(write).onFailure {
+            // Only after close(), which cancels persistence.
+            errorLog(it) { "Failed to queue IAM token write '${write.identifier}'; it will not survive a restart." }
         }
     }
 
-    private fun readStoredTokens(storage: SecureItemStorage): List<Pair<String, String>> {
+    private fun readStoredTokens(storage: SecureItemStorage): LoadedTokens {
         val identifiers = try {
             storage.allItemIdentifiers()
         } catch (e: SecureStorageException) {
             errorLog(e) { "Failed to list IAM tokens; treating storage as empty." }
-            emptyList()
+            return LoadedTokens(emptyMap(), emptyMap(), unreadableLegacyUsers = emptySet(), isListed = false)
         }
-        return identifiers.mapNotNull { identifier ->
-            try {
-                storage.readItem(identifier)?.let { identifier to it.toString(Charsets.UTF_8) }
+        val tokens = mutableMapOf<String, StoredTokens>()
+        val legacy = mutableMapOf<String, StoredTokens>()
+        val unreadableLegacy = mutableSetOf<String>()
+        for (identifier in identifiers) {
+            val legacyField = LegacyField.parse(identifier)
+            val value = try {
+                storage.readItem(identifier)?.toString(Charsets.UTF_8)
             } catch (e: SecureStorageException) {
                 errorLog(e) { "Failed to read IAM token '$identifier'; treating it as absent." }
+                legacyField?.let { (appUserID, _) -> unreadableLegacy.add(appUserID) }
                 null
+            } ?: continue
+            when {
+                identifier.startsWith(TOKENS_PREFIX) -> StoredTokens.decode(identifier, value)?.let {
+                    tokens[identifier.removePrefix(TOKENS_PREFIX)] = it
+                }
+                legacyField != null -> {
+                    val (appUserID, field) = legacyField
+                    legacy[appUserID] = field.set(legacy[appUserID] ?: StoredTokens.EMPTY, value)
+                }
             }
         }
+        return LoadedTokens(tokens, legacy, unreadableLegacy, isListed = true)
     }
 
     // [stored] is null when storage is unavailable: the cache stays unloaded, but waiters are released.
-    private fun finishLoad(stored: List<Pair<String, String>>?) {
+    private fun finishLoad(stored: LoadedTokens?) {
         val callbacks = synchronized(this) {
             // Writes made while loading are newer than what's on disk.
-            stored?.forEach { (identifier, value) -> if (!cache.containsKey(identifier)) cache[identifier] = value }
+            stored?.tokens?.forEach { (appUserID, tokens) ->
+                if (!cache.containsKey(appUserID)) cache[appUserID] = tokens
+            }
+            if (stored?.isListed == true) {
+                val users = (stored.legacy.keys + stored.unreadableLegacyUsers).toMutableSet()
+                legacyUsers = users
+                users.forEach { appUserID ->
+                    val legacy = stored.legacy[appUserID].takeUnless { appUserID in stored.unreadableLegacyUsers }
+                    migrate(appUserID, legacy, isSaved = appUserID in stored.tokens)
+                }
+                deleteEmptyItems(stored, users)
+            }
             isLoaded = stored != null
             isLoadFinished = true
             loadCallbacks.toList().also { loadCallbacks.clear() }
@@ -262,20 +333,162 @@ internal class TokenManager(
         callbacks.forEach { it(stored != null) }
     }
 
-    private fun persist(storage: SecureItemStorage, write: PendingWrite) {
-        try {
-            storage.modifyItem(write.identifier, write.value?.toByteArray(Charsets.UTF_8))
-        } catch (e: SecureStorageException) {
-            errorLog(e) { "Failed to write IAM token '${write.identifier}'; it will not survive a restart." }
+    /**
+     * @param legacy the legacy tokens, or `null` if one couldn't be read: migrating the others would lose it.
+     * @param isSaved whether the user has a saved item, which is newer than their legacy items. Tokens written
+     *   while loading are newer too, and their write already deletes the legacy items once it's saved.
+     *
+     * Must hold the lock.
+     */
+    private fun migrate(appUserID: String, legacy: StoredTokens?, isSaved: Boolean) {
+        when {
+            isSaved -> deleteLegacyItems(appUserID)
+            cache.containsKey(appUserID) || legacy == null -> Unit
+            else -> {
+                cache[appUserID] = legacy
+                enqueue(
+                    PendingWrite(
+                        tokensKey(appUserID),
+                        legacy.encode(),
+                        legacyIdentifiers = legacyKeys(appUserID),
+                        deletesLegacyIfFailed = false,
+                        reportsFailureFor = null,
+                    ),
+                )
+            }
         }
     }
 
-    private class PendingWrite(val identifier: String, val value: String?)
+    // Must hold the lock.
+    private fun deleteLegacyItems(appUserID: String) {
+        legacyKeys(appUserID).forEach { enqueue(deletion(it)) }
+    }
+
+    /**
+     * Deletes the empty items a logout saved to keep legacy items from being migrated back, once those are gone.
+     *
+     * Must hold the lock.
+     */
+    private fun deleteEmptyItems(stored: LoadedTokens, legacyUsers: Set<String>) {
+        stored.tokens.forEach { (appUserID, tokens) ->
+            // A write made while loading replaces the item anyway.
+            val isFromStorage = cache[appUserID] === tokens
+            if (tokens.isEmpty && isFromStorage && appUserID !in legacyUsers) {
+                cache[appUserID] = null
+                enqueue(deletion(tokensKey(appUserID)))
+            }
+        }
+    }
+
+    private fun persist(storage: SecureItemStorage, write: PendingWrite) {
+        val writeError = modify(storage, write.identifier, write.value)
+        // The legacy items are kept unless they've been replaced, so a migration is retried on the next launch.
+        // A logout deletes them regardless. A failed delete is only logged: the next load deletes them again.
+        if (writeError == null || write.deletesLegacyIfFailed) {
+            write.legacyIdentifiers.forEach { modify(storage, it, value = null) }
+        }
+        val appUserID = write.reportsFailureFor
+        if (writeError != null && appUserID != null) {
+            val message = "Failed to save the IAM tokens: ${writeError.message}"
+            report(TokenUpdate.SaveFailed(appUserID, PurchasesError(PurchasesErrorCode.UnknownError, message)))
+        }
+    }
+
+    /** @return the error, or `null` if [value] was written to [identifier] (`null` deletes it). */
+    private fun modify(storage: SecureItemStorage, identifier: String, value: ByteArray?): SecureStorageException? =
+        try {
+            storage.modifyItem(identifier, value)
+            null
+        } catch (e: SecureStorageException) {
+            errorLog(e) { "Failed to write IAM token item '$identifier'; it will not survive a restart." }
+            e
+        }
+
+    private fun deletion(identifier: String) = PendingWrite(
+        identifier,
+        value = null,
+        legacyIdentifiers = emptyList(),
+        deletesLegacyIfFailed = false,
+        reportsFailureFor = null,
+    )
+
+    /**
+     * A write of [value] to [identifier] (`null` deletes it). Once it succeeds, or even if it fails when
+     * [deletesLegacyIfFailed], [legacyIdentifiers] are deleted. A failure is logged, and also reported for
+     * [reportsFailureFor] when it's a save or delete the app asked for rather than housekeeping.
+     */
+    private class PendingWrite(
+        val identifier: String,
+        val value: ByteArray?,
+        val legacyIdentifiers: List<String>,
+        val deletesLegacyIfFailed: Boolean,
+        val reportsFailureFor: String?,
+    )
+
+    /** A user's tokens. Saved as a single item, so they're always read and written together. */
+    @Serializable
+    private data class StoredTokens(
+        @SerialName("access_token") val accessToken: String? = null,
+        @SerialName("refresh_token") val refreshToken: String? = null,
+        @SerialName("id_token") val idToken: String? = null,
+    ) {
+        val isEmpty: Boolean get() = accessToken == null && refreshToken == null && idToken == null
+
+        fun encode(): ByteArray = JsonTools.json.encodeToString(serializer(), this).toByteArray(Charsets.UTF_8)
+
+        companion object {
+            val EMPTY = StoredTokens()
+
+            fun decode(identifier: String, value: String): StoredTokens? = try {
+                JsonTools.json.decodeFromString(serializer(), value)
+            } catch (e: SerializationException) {
+                errorLog(e) { "Failed to decode IAM tokens '$identifier'; treating them as absent." }
+                null
+            } catch (e: IllegalArgumentException) {
+                errorLog(e) { "Failed to decode IAM tokens '$identifier'; treating them as absent." }
+                null
+            }
+        }
+    }
+
+    /**
+     * What the load found. [legacy] holds the tokens earlier versions saved as one item each, and
+     * [unreadableLegacyUsers] the users with such an item that couldn't be read. [isListed] is `false` if storage
+     * couldn't be listed, so nothing is known about legacy items.
+     */
+    private class LoadedTokens(
+        val tokens: Map<String, StoredTokens>,
+        val legacy: Map<String, StoredTokens>,
+        val unreadableLegacyUsers: Set<String>,
+        val isListed: Boolean,
+    )
+
+    private enum class LegacyField(val prefix: String) {
+        ACCESS("RC-access-"),
+        REFRESH("RC-refresh-"),
+        ID("RC-id-"),
+        ;
+
+        fun set(tokens: StoredTokens, value: String): StoredTokens = when (this) {
+            ACCESS -> tokens.copy(accessToken = value)
+            REFRESH -> tokens.copy(refreshToken = value)
+            ID -> tokens.copy(idToken = value)
+        }
+
+        companion object {
+            /** The app user ID and field of a legacy token's identifier, or `null` if it isn't one. */
+            fun parse(identifier: String): Pair<String, LegacyField>? = entries.firstNotNullOfOrNull { field ->
+                identifier.takeIf { it.startsWith(field.prefix) }?.let { it.removePrefix(field.prefix) to field }
+            }
+        }
+    }
 
     private companion object {
-        fun accessTokenKey(appUserID: String) = "RC-access-$appUserID"
-        fun refreshTokenKey(appUserID: String) = "RC-refresh-$appUserID"
-        fun idTokenKey(appUserID: String) = "RC-id-$appUserID"
+        const val TOKENS_PREFIX = "RC-tokens-"
+
+        fun tokensKey(appUserID: String) = "$TOKENS_PREFIX$appUserID"
+
+        fun legacyKeys(appUserID: String) = LegacyField.entries.map { "${it.prefix}$appUserID" }
 
         suspend fun createStorage(
             context: Context,

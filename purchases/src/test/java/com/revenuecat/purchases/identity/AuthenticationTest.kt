@@ -194,6 +194,19 @@ class AuthenticationTest {
     }
 
     @Test
+    fun `a save failure during an explicit login or logout reaches the delegate`() = runTest {
+        val tokenManager = tokenManager()
+        val authentication = authentication(tokenManager).apply { delegate = this@AuthenticationTest.delegate }
+
+        authentication.logIn(Identity.anonymous, RecordingCallback())
+        reporter.report(TokenUpdate.SaveFailed("next-user", networkError))
+        authentication.logOut(RecordingCallback())
+        reporter.report(TokenUpdate.SaveFailed("user", networkError))
+
+        assertThat(delegate.errors).containsExactly(networkError, networkError)
+    }
+
+    @Test
     fun `a refresh failure during an explicit logout is reported only through the logout`() = runTest {
         val tokenManager = tokenManager()
         val authentication = authentication(tokenManager).apply { delegate = this@AuthenticationTest.delegate }

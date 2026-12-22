@@ -50,6 +50,8 @@ internal class AuthenticationReporter(
         when (update) {
             is TokenUpdate.AccessToken -> mainDispatch { if (isCurrent(update.appUserID)) publishCurrentToken() }
             is TokenUpdate.RefreshFailed -> reportError(update.error, forAppUserID = update.appUserID)
+            // Not dropped during a user-initiated call, whose result doesn't include it, nor once the user changed.
+            is TokenUpdate.SaveFailed -> deliverError(update.error)
         }
     }
 
@@ -60,6 +62,10 @@ internal class AuthenticationReporter(
 
     fun reportError(error: PurchasesError, forAppUserID: String? = null) {
         if (userInitiatedInFlight.get() > 0) return
+        deliverError(error, forAppUserID)
+    }
+
+    private fun deliverError(error: PurchasesError, forAppUserID: String? = null) {
         delegate?.let { delegate ->
             mainDispatch {
                 if (forAppUserID == null || isCurrent(forAppUserID)) delegate.authenticatorDidEncounterError(error)

@@ -9,6 +9,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
+import com.revenuecat.purchases.common.security.EncryptedItemStorage
+import com.revenuecat.purchases.common.security.SecureItemAttributes
+import com.revenuecat.purchases.common.security.SecureItemStorage
+import com.revenuecat.purchases.common.security.SecureStorageException
+import com.revenuecat.purchases.common.security.derivePassword
 import com.revenuecat.purchases.identity.IdentitySource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,7 +60,6 @@ class TokenManagerTest {
 
         manager.saveTokens("user", "access", "refresh", "id")
         manager.deleteTokens("user")
-        manager.deleteAccessToken("user")
 
         assertThat(manager.currentAccessToken("user")).isNull()
     }
@@ -166,14 +170,13 @@ class TokenManagerTest {
     fun `writes are persisted in the order they were made`() = runTest {
         val manager = manager()
         manager.saveTokens("user", accessToken = "first", refreshToken = "refresh", idToken = "id")
+        manager.deleteTokens("user")
         manager.saveTokens("user", accessToken = "second", refreshToken = "refresh", idToken = "id")
-        manager.deleteAccessToken("user")
         manager.saveTokens("other", accessToken = "other-access", refreshToken = "refresh", idToken = "id")
         advanceUntilIdle()
 
         val reloaded = manager()
-        assertThat(reloaded.currentAccessToken("user")).isNull()
-        assertThat(reloaded.currentRefreshToken("user")).isEqualTo("refresh")
+        assertThat(reloaded.currentAccessToken("user")).isEqualTo("second")
         assertThat(reloaded.currentAccessToken("other")).isEqualTo("other-access")
     }
 
@@ -227,7 +230,7 @@ class TokenManagerTest {
         manager.saveTokens("user", accessToken = "access-token", refreshToken = "refresh", idToken = "id")
         assertThat(manager.hasCurrentAccessToken("user")).isTrue()
 
-        manager.deleteAccessToken("user")
+        manager.deleteTokens("user")
         assertThat(manager.hasCurrentAccessToken("user")).isFalse()
     }
 
@@ -491,31 +494,6 @@ class TokenManagerTest {
         assertThat(manager.currentIDToken("user-b")).isEqualTo("b-id")
     }
 
-    @Test
-    fun `deleteAccessToken clears only the access-token slot`() = runTest {
-        val manager = manager()
-        manager.saveTokens("user", accessToken = "access", refreshToken = "refresh", idToken = "id")
-
-        manager.deleteAccessToken("user")
-
-        assertThat(manager.currentAccessToken("user")).isNull()
-        assertThat(manager.currentRefreshToken("user")).isEqualTo("refresh")
-        assertThat(manager.currentIDToken("user")).isEqualTo("id")
-        assertThat(manager.hasCurrentAccessToken("user")).isFalse()
-    }
-
-    @Test
-    fun `deleteAccessToken never touches the network`() = runTest {
-        // No Backend/HTTPClient/Dispatcher is wired into TokenManager, so a call that tried to reach the
-        // network would fail to compile -- no mock needed to catch it.
-        val manager = manager()
-        manager.saveTokens("user", accessToken = "access", refreshToken = "refresh", idToken = "id")
-
-        manager.deleteAccessToken("user")
-
-        assertThat(manager.currentRefreshToken("user")).isEqualTo("refresh")
-    }
-
     // endregion
 
     // region onLoadFinished
@@ -637,6 +615,250 @@ class TokenManagerTest {
 
     // endregion
 
+    // region single token item
+
+    @Test
+    fun `a user's tokens are saved as a single item`() = runTest {
+        manager().apply {
+            saveTokens("user", accessToken = "access", refreshToken = "refresh", idToken = "id")
+            advanceUntilIdle()
+        }
+
+        assertThat(storage().allItemIdentifiers()).containsExactly("RC-tokens-user")
+    }
+
+    @Test
+    fun `deleteTokens deletes the user's item`() = runTest {
+        manager().apply {
+            saveTokens("user", accessToken = "access", refreshToken = "refresh", idToken = "id")
+            deleteTokens("user")
+            advanceUntilIdle()
+        }
+
+        assertThat(storage().allItemIdentifiers()).isEmpty()
+    }
+
+    @Test
+    fun `stored tokens that can't be decoded are treated as absent`() = runTest {
+        storage().modifyItem("RC-tokens-user", "not json".toByteArray(Charsets.UTF_8))
+
+        val manager = manager()
+
+        assertThat(manager.currentAccessToken("user")).isNull()
+        assertThat(manager.currentRefreshToken("user")).isNull()
+        assertThat(manager.currentIDToken("user")).isNull()
+    }
+
+    // endregion
+
+    // region legacy token migration
+
+    @Test
+    fun `legacy tokens are migrated to a single item on load`() = runTest {
+        seedLegacyTokens()
+
+        val manager = manager()
+        advanceUntilIdle()
+
+        assertThat(manager.currentAccessToken("user")).isEqualTo("legacy-access")
+        assertThat(manager.currentRefreshToken("user")).isEqualTo("legacy-refresh")
+        assertThat(manager.currentIDToken("user")).isEqualTo("legacy-id")
+        assertThat(storage().allItemIdentifiers()).containsExactly("RC-tokens-user")
+        assertThat(manager().currentRefreshToken("user")).isEqualTo("legacy-refresh")
+    }
+
+    @Test
+    fun `legacy tokens are deleted when the user already has a single item`() = runTest {
+        manager().apply {
+            saveTokens("user", accessToken = "access", refreshToken = "refresh", idToken = "id")
+            advanceUntilIdle()
+        }
+        seedLegacyTokens()
+
+        val manager = manager()
+        advanceUntilIdle()
+
+        assertThat(manager.currentAccessToken("user")).isEqualTo("access")
+        assertThat(storage().allItemIdentifiers()).containsExactly("RC-tokens-user")
+    }
+
+    @Test
+    fun `tokens saved before the cache loads replace legacy tokens`() = runTest {
+        seedLegacyTokens()
+
+        val manager = unloadedManager()
+        manager.saveTokens("user", accessToken = "newer", refreshToken = "refresh", idToken = "id")
+        advanceUntilIdle()
+
+        assertThat(manager.currentAccessToken("user")).isEqualTo("newer")
+        assertThat(manager().currentAccessToken("user")).isEqualTo("newer")
+        assertThat(storage().allItemIdentifiers()).containsExactly("RC-tokens-user")
+    }
+
+    @Test
+    fun `a delete made before the cache loads is not resurrected by legacy tokens`() = runTest {
+        seedLegacyTokens()
+
+        val manager = unloadedManager()
+        manager.deleteTokens("user")
+        advanceUntilIdle()
+
+        assertThat(manager.currentAccessToken("user")).isNull()
+        assertThat(manager().currentAccessToken("user")).isNull()
+        assertThat(storage().allItemIdentifiers()).isEmpty()
+    }
+
+    @Test
+    fun `legacy tokens are not migrated when one can't be read`() = runTest {
+        seedLegacyTokensWithAnUnreadableRefreshToken()
+
+        val manager = manager()
+        advanceUntilIdle()
+
+        assertThat(manager.currentAccessToken("user")).isNull()
+        assertThat(storage().allItemIdentifiers())
+            .containsExactlyInAnyOrder("RC-access-user", "RC-refresh-user", "RC-id-user")
+    }
+
+    @Test
+    fun `deleteTokens deletes legacy tokens that can't be read`() = runTest {
+        seedLegacyTokensWithAnUnreadableRefreshToken()
+
+        manager().apply {
+            deleteTokens("user")
+            advanceUntilIdle()
+        }
+
+        // Only the empty item the logout saved is left, and it keeps them from being migrated back.
+        assertThat(storage().allItemIdentifiers()).containsExactly("RC-tokens-user")
+        assertThat(manager().currentAccessToken("user")).isNull()
+    }
+
+    @Test
+    fun `saveTokens replaces legacy tokens that can't be read`() = runTest {
+        seedLegacyTokensWithAnUnreadableRefreshToken()
+
+        manager().apply {
+            saveTokens("user", accessToken = "access", refreshToken = "refresh", idToken = "id")
+            advanceUntilIdle()
+        }
+
+        assertThat(storage().allItemIdentifiers()).containsExactly("RC-tokens-user")
+        assertThat(manager().currentRefreshToken("user")).isEqualTo("refresh")
+    }
+
+    @Test
+    fun `a logout whose legacy deletes fail does not let the legacy tokens come back`() = runTest {
+        seedLegacyTokens()
+
+        manager(failing = FailingStorage(failingDeletes = legacyIdentifiers)).apply {
+            deleteTokens("user")
+            advanceUntilIdle()
+        }
+
+        assertThat(manager().currentAccessToken("user")).isNull()
+        advanceUntilIdle()
+        // The empty item the logout saved stays until a load finds no legacy items.
+        assertThat(storage().allItemIdentifiers()).containsExactly("RC-tokens-user")
+    }
+
+    @Test
+    fun `a logout after a failed migration does not let the legacy tokens come back`() = runTest {
+        seedLegacyTokens()
+
+        manager(failing = FailingStorage(failingSaves = setOf("RC-tokens-user"))).apply {
+            deleteTokens("user")
+            advanceUntilIdle()
+        }
+
+        assertThat(manager().currentAccessToken("user")).isNull()
+        assertThat(storage().allItemIdentifiers()).isEmpty()
+    }
+
+    @Test
+    fun `a failed save keeps legacy tokens, even when made before the cache loads`() = runTest {
+        seedLegacyTokens()
+
+        unloadedManager(failing = FailingStorage(failingSaves = setOf("RC-tokens-user"))).apply {
+            saveTokens("user", accessToken = "access", refreshToken = "refresh", idToken = "id")
+            advanceUntilIdle()
+        }
+
+        assertThat(storage().allItemIdentifiers()).containsExactlyInAnyOrderElementsOf(legacyIdentifiers)
+    }
+
+    @Test
+    fun `the empty item a logout saves over legacy tokens is deleted by the next load`() = runTest {
+        seedLegacyTokens()
+        manager().apply {
+            deleteTokens("user")
+            advanceUntilIdle()
+        }
+        assertThat(storage().allItemIdentifiers()).containsExactly("RC-tokens-user")
+
+        manager()
+        advanceUntilIdle()
+
+        assertThat(storage().allItemIdentifiers()).isEmpty()
+    }
+
+    @Test
+    fun `a save that can't be persisted is reported to the update listener`() = runTest {
+        val manager = manager(failing = FailingStorage(failingSaves = setOf("RC-tokens-user")))
+        val updates = mutableListOf<TokenManager.TokenUpdate>()
+        manager.setTokenUpdateListener { updates.add(it) }
+
+        manager.saveTokens("user", accessToken = "access", refreshToken = "refresh", idToken = "id")
+        advanceUntilIdle()
+
+        assertThat(updates.filterIsInstance<TokenManager.TokenUpdate.SaveFailed>().map { it.appUserID })
+            .containsExactly("user")
+    }
+
+    @Test
+    fun `a delete that can't be persisted is reported to the update listener`() = runTest {
+        val manager = manager(failing = FailingStorage(failingDeletes = setOf("RC-tokens-user")))
+        manager.saveTokens("user", accessToken = "access", refreshToken = "refresh", idToken = "id")
+        advanceUntilIdle()
+        val updates = mutableListOf<TokenManager.TokenUpdate>()
+        manager.setTokenUpdateListener { updates.add(it) }
+
+        manager.deleteTokens("user")
+        advanceUntilIdle()
+
+        assertThat(updates.filterIsInstance<TokenManager.TokenUpdate.SaveFailed>().map { it.appUserID })
+            .containsExactly("user")
+    }
+
+    @Test
+    fun `a save whose legacy cleanup fails is logged, not reported`() = runTest {
+        seedLegacyTokens()
+        val manager = manager(failing = FailingStorage(failingDeletes = legacyIdentifiers))
+        val updates = mutableListOf<TokenManager.TokenUpdate>()
+        manager.setTokenUpdateListener { updates.add(it) }
+
+        manager.saveTokens("user", accessToken = "access", refreshToken = "refresh", idToken = "id")
+        advanceUntilIdle()
+
+        assertThat(updates.filterIsInstance<TokenManager.TokenUpdate.SaveFailed>()).isEmpty()
+        assertThat(manager().currentAccessToken("user")).isEqualTo("access")
+    }
+
+    @Test
+    fun `a failed migration cleanup is logged, not reported`() = runTest {
+        seedLegacyTokens()
+        val manager = unloadedManager(failing = FailingStorage(failingDeletes = legacyIdentifiers))
+        val updates = mutableListOf<TokenManager.TokenUpdate>()
+        manager.setTokenUpdateListener { updates.add(it) }
+
+        advanceUntilIdle()
+
+        assertThat(manager.currentAccessToken("user")).isEqualTo("legacy-access")
+        assertThat(updates).isEmpty()
+    }
+
+    // endregion
+
     // region close
 
     @Test
@@ -655,7 +877,10 @@ class TokenManagerTest {
     private fun testScope(): CoroutineScope = CoroutineScope(UnconfinedTestDispatcher())
 
     // Storage construction and persistence run on the test scheduler; advanceUntilIdle() completes them.
-    private fun TestScope.unloadedManager(apiKey: String = "test_api_key"): TokenManager {
+    private fun TestScope.unloadedManager(
+        apiKey: String = "test_api_key",
+        failing: FailingStorage = FailingStorage(),
+    ): TokenManager {
         val dispatcher = StandardTestDispatcher(testScheduler)
         return TokenManager(
             context,
@@ -663,11 +888,65 @@ class TokenManagerTest {
             enabled = true,
             computationDispatcher = dispatcher,
             ioDispatcher = dispatcher,
+            decorateStorage = failing::wrapping,
         )
     }
 
-    private fun TestScope.manager(apiKey: String = "test_api_key"): TokenManager =
-        unloadedManager(apiKey).also { advanceUntilIdle() }
+    private fun TestScope.manager(
+        apiKey: String = "test_api_key",
+        failing: FailingStorage = FailingStorage(),
+    ): TokenManager = unloadedManager(apiKey, failing).also { advanceUntilIdle() }
+
+    private val legacyIdentifiers = setOf("RC-access-user", "RC-refresh-user", "RC-id-user")
+
+    /** Makes saves and deletes of the given identifiers fail, and passes everything else to the real storage. */
+    private class FailingStorage(
+        private val failingSaves: Set<String> = emptySet(),
+        private val failingDeletes: Set<String> = emptySet(),
+    ) {
+        fun wrapping(storage: SecureItemStorage): SecureItemStorage = object : SecureItemStorage by storage {
+            override fun modifyItem(identifier: String, contents: ByteArray?, attributes: SecureItemAttributes) {
+                if (contents != null) saveItem(identifier, contents, attributes) else deleteItem(identifier)
+            }
+
+            override fun saveItem(identifier: String, contents: ByteArray, attributes: SecureItemAttributes) {
+                if (identifier in failingSaves) throw SecureStorageException("Failing save of '$identifier'")
+                storage.saveItem(identifier, contents, attributes)
+            }
+
+            override fun deleteItem(identifier: String) {
+                if (identifier in failingDeletes) throw SecureStorageException("Failing delete of '$identifier'")
+                storage.deleteItem(identifier)
+            }
+        }
+    }
+
+    /** The storage a [manager] built from the same [apiKey] reads and writes. */
+    private suspend fun TestScope.storage(apiKey: String = "test_api_key"): SecureItemStorage {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val password = checkNotNull(derivePassword(apiKey))
+        return EncryptedItemStorage.create(
+            context,
+            password,
+            computationDispatcher = dispatcher,
+            ioDispatcher = dispatcher,
+        )
+    }
+
+    /** Like [seedLegacyTokens], but the refresh token is encrypted with another API key, so it can't be read. */
+    private suspend fun TestScope.seedLegacyTokensWithAnUnreadableRefreshToken() {
+        seedLegacyTokens()
+        storage(apiKey = "other_api_key").modifyItem("RC-refresh-user", "unreadable".toByteArray(Charsets.UTF_8))
+    }
+
+    /** Saves "user"'s tokens as separate items, the way they were saved before being combined. */
+    private suspend fun TestScope.seedLegacyTokens() {
+        storage().apply {
+            modifyItem("RC-access-user", "legacy-access".toByteArray(Charsets.UTF_8))
+            modifyItem("RC-refresh-user", "legacy-refresh".toByteArray(Charsets.UTF_8))
+            modifyItem("RC-id-user", "legacy-id".toByteArray(Charsets.UTF_8))
+        }
+    }
 
     /**
      * A syntactically-valid (but unsigned and unverified) JWT with the given [amr] claim -- or no `amr`
