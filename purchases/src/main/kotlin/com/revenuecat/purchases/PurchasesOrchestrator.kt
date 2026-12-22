@@ -656,11 +656,12 @@ internal class PurchasesOrchestrator(
     @Suppress("ReturnCount")
     suspend fun resolveStandardCheckpoint(
         checkpointIdentifier: StandardCheckpointIdentifier,
-        foreground: Long,
+        foreground: Long?,
         traceId: String,
         expectedAppUserID: String,
     ): CheckpointResolution? {
-        if (!isCurrentCheckpointForeground(foreground) || appUserID != expectedAppUserID) return null
+        if (appConfig.uiPreviewMode || remoteConfigManager.isDisabled || appUserID != expectedAppUserID) return null
+        if (foreground != null && !isCurrentCheckpointForeground(foreground)) return null
         val identifier = checkpointIdentifier.value
         val deliveryAppUserID = checkpointAppUserID()
         val resolverEvents = mutableListOf<FeatureEvent>()

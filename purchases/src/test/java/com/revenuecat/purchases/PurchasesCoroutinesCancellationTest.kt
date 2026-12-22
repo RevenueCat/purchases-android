@@ -1,6 +1,9 @@
 package com.revenuecat.purchases
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.revenuecat.purchases.interfaces.PurchaseCallback
+import io.mockk.just
+import io.mockk.runs
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -17,6 +20,34 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(manifest = Config.NONE)
 internal class PurchasesCoroutinesCancellationTest : BasePurchasesTest() {
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `native checkout reports only explicit cancellation even after its caller is cancelled`() = runTest {
+        val sdk = mockk<Purchases>()
+        val callback = slot<PurchaseCallback>()
+        every { sdk.purchase(any(), capture(callback)) } just runs
+        var cancellations = 0
+
+        suspend fun startAndCancelCaller() {
+            val caller = launch { sdk.internalAwaitPurchase(mockk()) { cancellations++ } }
+            advanceUntilIdle()
+            caller.cancel()
+            advanceUntilIdle()
+        }
+
+        startAndCancelCaller()
+        callback.captured.onError(PurchasesError(PurchasesErrorCode.PurchaseCancelledError), userCancelled = true)
+        assertThat(cancellations).isEqualTo(1)
+
+        startAndCancelCaller()
+        callback.captured.onError(PurchasesError(PurchasesErrorCode.StoreProblemError), userCancelled = false)
+        assertThat(cancellations).isEqualTo(1)
+
+        startAndCancelCaller()
+        callback.captured.onCompleted(mockk(), mockk())
+        assertThat(cancellations).isEqualTo(1)
+    }
 
     // region awaitOfferings cancellation
 

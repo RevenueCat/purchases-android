@@ -904,6 +904,9 @@ class PaywallViewModelWorkflowTest {
                 every { entitlements.active } returns emptyMap()
             }
         }
+        coEvery { purchases.awaitPaywallPurchase(any(), any()) } coAnswers {
+            purchases.awaitPurchase(firstArg())
+        }
     }
 
     @After

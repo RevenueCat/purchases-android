@@ -137,10 +137,11 @@ private fun InternalPaywallContent(
     viewModel: PaywallViewModel,
     externalActionInterceptor: (suspend (PaywallAction.External) -> Boolean)?,
 ) {
-    DisposableEffect(viewModel) {
+    val hostActivity = LocalContext.current.getActivity()
+    DisposableEffect(viewModel, hostActivity) {
         viewModel.onPaywallPresented()
         onDispose {
-            viewModel.onPaywallDismissed()
+            viewModel.onPaywallDismissed(hostActivity?.isChangingConfigurations == true)
         }
     }
 

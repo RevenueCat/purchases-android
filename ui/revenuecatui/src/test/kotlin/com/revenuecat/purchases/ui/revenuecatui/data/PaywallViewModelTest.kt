@@ -8,6 +8,7 @@ import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Offering
@@ -15,10 +16,16 @@ import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.Package
 import com.revenuecat.purchases.PresentedOfferingContext
 import com.revenuecat.purchases.PurchaseResult
+import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesAreCompletedBy
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.PurchasesException
+import com.revenuecat.purchases.Store
+import com.revenuecat.purchases.checkpoints.CheckpointResolution
+import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier
+import com.revenuecat.purchases.interfaces.PurchaseCallback
+import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.models.StoreReplacementMode
 import com.revenuecat.purchases.models.StoreTransaction
 import com.revenuecat.purchases.paywalls.PaywallData
@@ -81,28 +88,42 @@ import com.revenuecat.purchases.ui.revenuecatui.helpers.ResolvedOffer
 import com.revenuecat.purchases.ui.revenuecatui.helpers.UiConfig
 import com.revenuecat.purchases.ui.revenuecatui.helpers.nonEmptyMapOf
 import com.revenuecat.purchases.ui.revenuecatui.utils.Resumable
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointsManager
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.PaywallPresenter
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.StandardCheckpointCoordinator
 import io.mockk.Runs
 import io.mockk.clearAllMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.slot
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkObject
 import io.mockk.runs
+import io.mockk.unmockkObject
 import io.mockk.verify
 import io.mockk.verifyOrder
 import junit.framework.TestCase.fail
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.assertj.core.api.Assertions.assertThat
@@ -111,6 +132,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.shadows.ShadowLooper
 import java.net.URL
 
@@ -255,6 +277,9 @@ class PaywallViewModelTest {
     @Before
     fun setUp() {
         purchases = mockk()
+        coEvery { purchases.awaitPaywallPurchase(any(), any()) } coAnswers {
+            purchases.awaitPurchase(firstArg())
+        }
         customerInfo = mockk()
 
         activity = mockk()
@@ -2197,6 +2222,143 @@ class PaywallViewModelTest {
         model.trackPaywallImpressionIfNeeded()
         model.closePaywall()
         verifyEventTracked(PaywallEventType.CLOSE, 2)
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `checkout cancellation records one hit while the closing paywall is still composed`() = runTest {
+        assertCheckoutCancellation(foundOriginatingPaywall = true) { model, _ ->
+            model.closePaywall()
+            assertThat(dismissInvoked).isTrue()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `checkout cancellation does not present over the paywall after Activity recreation`() = runTest {
+        val controller = Robolectric.buildActivity(PaywallRotationActivity::class.java).setup()
+        val originatingActivity = controller.get()
+        try {
+            assertCheckoutCancellation(originatingActivity, foundOriginatingPaywall = true) { model, sdk ->
+                originatingActivity.onDestroying = { changingConfigurations ->
+                    assertThat(changingConfigurations).isTrue()
+                    model.onPaywallDismissed(changingConfigurations)
+                }
+                controller.recreate()
+                val replacementActivity = controller.get()
+                assertThat(replacementActivity).isNotSameAs(originatingActivity)
+                assertThat(replacementActivity.taskId).isEqualTo(originatingActivity.taskId)
+                every { sdk.currentActivity } returns replacementActivity
+                model.onPaywallPresented()
+            }
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `a newly presented paywall does not inherit the previous checkout token`() = runTest {
+        assertCheckoutCancellation(foundOriginatingPaywall = false) { model, _ ->
+            model.onPaywallDismissed()
+            model.onPaywallPresented()
+        }
+    }
+
+    class PaywallRotationActivity : Activity() {
+        var onDestroying: (Boolean) -> Unit = {}
+
+        override fun onDestroy() {
+            onDestroying(isChangingConfigurations)
+            super.onDestroy()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun TestScope.assertCheckoutCancellation(
+        originatingActivity: Activity = activity,
+        foundOriginatingPaywall: Boolean,
+        beforeCancellation: (PaywallViewModelImpl, Purchases) -> Unit,
+    ) {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        mockkObject(Purchases.Companion)
+        val presenter = mockk<PaywallPresenter>(relaxed = true)
+        val manager = CheckpointsManager().apply { paywallPresenter = presenter }
+        val storeCallback = slot<PurchaseCallback>()
+        val sdk = mockk<Purchases> {
+            every { store } returns Store.PLAY_STORE
+            every { appUserID } returns "checkout-user"
+            every { currentActivity } returns originatingActivity
+            every { internalCheckpointForegrounds } returns emptyFlow()
+            every { internalCpManagerSlot } returns manager
+            every { purchase(any(), capture(storeCallback)) } just runs
+            every { getCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED, any()) } answers {
+                secondArg<ReceiveCustomerInfoCallback>().onReceived(customerInfo)
+            }
+            coEvery {
+                internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "checkout-user")
+            } returns CheckpointResolution.MatchedOffering(defaultOffering, null, "checkout-trace")
+        }
+        every { Purchases.sharedInstanceOrNull } returns sdk
+        every { activity.taskId } returns 1
+        every { customerInfo.entitlements.active } returns emptyMap()
+        val adapter = PurchasesImpl(sdk)
+        coEvery { purchases.awaitPaywallPurchase(any(), any()) } coAnswers {
+            adapter.awaitPaywallPurchase(firstArg(), secondArg())
+        }
+        val coordinator = StandardCheckpointCoordinator()
+        try {
+            coordinator.initialize(sdk)
+            val model = create(checkpointPurchases = sdk)
+            model.onPaywallPresented()
+            model.purchaseSelectedPackage(originatingActivity)
+            runCurrent()
+
+            beforeCancellation(model, sdk)
+            storeCallback.captured.onError(
+                PurchasesError(PurchasesErrorCode.PurchaseCancelledError),
+                userCancelled = true,
+            )
+            model.onPaywallDismissed()
+            runCurrent()
+
+            coVerify(exactly = 1) {
+                sdk.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "checkout-user")
+            }
+            verify(exactly = if (foundOriginatingPaywall) 0 else 1) { presenter.present(any(), any()) }
+        } finally {
+            coordinator.close(sdk)
+            unmockkObject(Purchases.Companion)
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `Amazon purchase cancellation reaches the paywall without starting a standard checkpoint`() {
+        val error = PurchasesError(PurchasesErrorCode.PurchaseCancelledError)
+        val sdk = mockk<Purchases> {
+            every { store } returns Store.AMAZON
+            every { appUserID } returns "amazon-user"
+            every { purchase(any(), any()) } answers {
+                secondArg<PurchaseCallback>().onError(error, userCancelled = true)
+            }
+        }
+        val adapter = PurchasesImpl(sdk)
+        every { activity.taskId } returns 1
+        coEvery { purchases.awaitPaywallPurchase(any(), any()) } coAnswers {
+            adapter.awaitPaywallPurchase(firstArg(), secondArg())
+        }
+        val model = create(checkpointPurchases = sdk)
+        model.trackPaywallImpressionIfNeeded()
+
+        model.purchaseSelectedPackage(activity)
+
+        verify(exactly = 1) { sdk.purchase(any(), any()) }
+        verify(exactly = 1) { listener.onPurchaseCancelled() }
+        verify(exactly = 0) { listener.onPurchaseError(any()) }
+        verify(exactly = 0) { sdk.internalCpManagerSlot }
+        verifyEventTracked(PaywallEventType.CANCEL, 1)
+        assertThat(model.actionError.value).isNull()
     }
 
     @Test
@@ -4262,6 +4424,7 @@ class PaywallViewModelTest {
         dismissRequestWithExitOffering: ((Offering?, PaywallResult?, PaywallDismissReason) -> Unit)? = null,
         dismissRequest: () -> Unit = { dismissInvoked = true },
         errorPresenter: PaywallErrorPresenter? = null,
+        checkpointPurchases: Purchases? = null,
         shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = null,
     ): PaywallViewModelImpl {
         val builder = PaywallOptions.Builder(dismissRequest = dismissRequest)
@@ -4280,6 +4443,7 @@ class PaywallViewModelTest {
             TestData.Constants.currentColorScheme,
             isDarkMode = false,
             shouldDisplayBlock = shouldDisplayBlock,
+            checkpointPurchases = checkpointPurchases,
         )
     }
 

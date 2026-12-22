@@ -1675,6 +1675,25 @@ internal class PurchasesTest : BasePurchasesTest() {
 
     @OptIn(InternalRevenueCatAPI::class)
     @Test
+    fun `native checkout cancellation tracks one unconfigured standard hit without a foreground token`() = runTest {
+        val identifier = StandardCheckpointIdentifier.CHECKOUT_CANCELLED
+        val hit = slot<CheckpointEvent>()
+        every { mockEventsManager.track(capture(hit)) } just Runs
+        coEvery { mockCheckpointsConfigProvider.resolveCheckpoint("\$checkout_cancelled") } returns
+            CheckpointRulesResolution.NotConfigured
+
+        val resolution = purchases.purchasesOrchestrator.resolveStandardCheckpoint(identifier, null, "checkout", appUserId)
+
+        assertThat(resolution).isInstanceOf(CheckpointResolution.NoAction::class.java)
+        assertThat(hit.captured.identifier).isEqualTo("\$checkout_cancelled")
+        assertThat(hit.captured.checkpointType).isEqualTo(CheckpointType.STANDARD)
+        assertThat(hit.captured.result).isEqualTo(CheckpointHitResult.UNKNOWN_CHECKPOINT)
+        assertThat(hit.captured.appUserID).isEqualTo(appUserId)
+        verify(exactly = 1) { mockEventsManager.track(any<CheckpointEvent>()) }
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
     fun `first observed foreground qualifies and tracks an unconfigured standard session hit`() = runTest {
         val orchestrator = purchases.purchasesOrchestrator
         orchestrator.state = orchestrator.state.copy(appInBackground = true)

@@ -12,8 +12,10 @@ public class StandardCheckpointIdentifier private constructor(name: String) {
         public val APP_FOREGROUNDED: StandardCheckpointIdentifier = StandardCheckpointIdentifier("app_foregrounded")
         public val APP_SESSION_STARTED: StandardCheckpointIdentifier =
             StandardCheckpointIdentifier("app_session_started")
+        public val CHECKOUT_CANCELLED: StandardCheckpointIdentifier = StandardCheckpointIdentifier("checkout_cancelled")
 
         internal fun isKnown(identifier: String): Boolean =
-            identifier == APP_FOREGROUNDED.value || identifier == APP_SESSION_STARTED.value
+            identifier == APP_FOREGROUNDED.value || identifier == APP_SESSION_STARTED.value ||
+                identifier == CHECKOUT_CANCELLED.value
     }
 }

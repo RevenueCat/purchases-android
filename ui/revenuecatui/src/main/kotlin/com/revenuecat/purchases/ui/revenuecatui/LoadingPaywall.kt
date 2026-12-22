@@ -209,7 +209,7 @@ private class LoadingViewModel(
         // no-op
     }
 
-    override fun onPaywallDismissed() {
+    override fun onPaywallDismissed(isChangingConfigurations: Boolean) {
         // no-op
     }
 

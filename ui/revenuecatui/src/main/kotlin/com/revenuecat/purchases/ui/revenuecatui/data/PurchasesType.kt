@@ -31,6 +31,7 @@ import com.revenuecat.purchases.common.workflows.WorkflowStepID
 import com.revenuecat.purchases.common.workflows.WorkflowTriggerAction
 import com.revenuecat.purchases.customercenter.CustomerCenterConfigData
 import com.revenuecat.purchases.customercenter.CustomerCenterListener
+import com.revenuecat.purchases.internalAwaitPurchase
 import com.revenuecat.purchases.models.StoreProduct
 import com.revenuecat.purchases.models.googleProduct
 import com.revenuecat.purchases.storage.FileRepository
@@ -46,6 +47,11 @@ internal interface PurchasesType {
     val fileRepositoryOverride: FileRepository? get() = null
 
     suspend fun awaitPurchase(purchaseParams: PurchaseParams.Builder): PurchaseResult
+
+    suspend fun awaitPaywallPurchase(
+        purchaseParams: PurchaseParams.Builder,
+        onUserCancelled: () -> Unit,
+    ): PurchaseResult = awaitPurchase(purchaseParams)
 
     suspend fun awaitRestore(): CustomerInfo
 
@@ -105,12 +111,23 @@ internal interface PurchasesType {
 }
 
 @Suppress("TooManyFunctions")
-internal class PurchasesImpl(private val purchases: Purchases = Purchases.sharedInstance) : PurchasesType {
+internal class PurchasesImpl(val purchases: Purchases = Purchases.sharedInstance) : PurchasesType {
     override val appUserID: String
         get() = purchases.appUserID
 
     override suspend fun awaitPurchase(purchaseParams: PurchaseParams.Builder): PurchaseResult {
         return purchases.awaitPurchase(purchaseParams.build())
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    override suspend fun awaitPaywallPurchase(
+        purchaseParams: PurchaseParams.Builder,
+        onUserCancelled: () -> Unit,
+    ): PurchaseResult {
+        // Amazon reports both purchase failures and user cancellations as FAILED.
+        if (store == Store.AMAZON) return awaitPurchase(purchaseParams)
+
+        return purchases.internalAwaitPurchase(purchaseParams.build(), onUserCancelled)
     }
 
     override suspend fun awaitRestore(): CustomerInfo {

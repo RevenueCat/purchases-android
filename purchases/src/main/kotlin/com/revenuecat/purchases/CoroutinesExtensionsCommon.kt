@@ -1,6 +1,9 @@
+@file:Suppress("TooManyFunctions")
+
 package com.revenuecat.purchases
 
 import android.content.Context
+import com.revenuecat.purchases.common.errorLog
 import com.revenuecat.purchases.common.safeResume
 import com.revenuecat.purchases.common.safeResumeWithException
 import com.revenuecat.purchases.models.BillingFeature
@@ -72,7 +75,16 @@ public suspend fun Purchases.awaitOfferingsResult(): Result<Offerings> =
  */
 @JvmSynthetic
 @Throws(PurchasesTransactionException::class)
-public suspend fun Purchases.awaitPurchase(purchaseParams: PurchaseParams): PurchaseResult {
+@OptIn(InternalRevenueCatAPI::class)
+public suspend fun Purchases.awaitPurchase(purchaseParams: PurchaseParams): PurchaseResult =
+    internalAwaitPurchase(purchaseParams) {}
+
+@JvmSynthetic
+@InternalRevenueCatAPI
+public suspend fun Purchases.internalAwaitPurchase(
+    purchaseParams: PurchaseParams,
+    onUserCancelled: () -> Unit,
+): PurchaseResult {
     return suspendCancellableCoroutine { continuation ->
         purchase(
             purchaseParams = purchaseParams,
@@ -81,6 +93,11 @@ public suspend fun Purchases.awaitPurchase(purchaseParams: PurchaseParams): Purc
                     continuation.safeResume(PurchaseResult(storeTransaction, customerInfo))
                 },
                 onError = { purchasesError, userCancelled ->
+                    if (userCancelled) {
+                        runCatching(onUserCancelled).onFailure {
+                            errorLog(it) { "Could not report the native purchase cancellation." }
+                        }
+                    }
                     continuation.safeResumeWithException(
                         PurchasesTransactionException(purchasesError, userCancelled),
                     )

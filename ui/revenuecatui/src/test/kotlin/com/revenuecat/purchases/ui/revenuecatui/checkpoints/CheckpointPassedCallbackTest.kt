@@ -655,6 +655,106 @@ class CheckpointPassedCallbackTest {
         }
     }
 
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `checkout cancellation resolves once but does not present over the originating paywall`() = runTest(dispatcher) {
+        withCheckoutCoordinator { coordinator ->
+            val resolution = CompletableDeferred<CheckpointResolution>()
+            coEvery {
+                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+            } coAnswers { resolution.await() }
+            var paywallVisible = true
+            coordinator.checkoutCancelled(mockPurchases, CheckoutAttempt("user-a", 7) { paywallVisible })
+            runCurrent()
+            paywallVisible = false
+            resolution.complete(standardWorkflow("checkout"))
+            runCurrent()
+            coVerify(exactly = 1) {
+                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+            }
+            assertThat(presentedCallIds).isEmpty()
+        }
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `checkout cancellation resolves without an eligible Activity and suppresses presentation`() = runTest(dispatcher) {
+        withCheckoutCoordinator { coordinator ->
+            every { mockPurchases.currentActivity } returns null
+            coordinator.checkoutCancelled(mockPurchases, CheckoutAttempt("user-a", 7) { false })
+            runCurrent()
+            coVerify(exactly = 1) {
+                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+            }
+            assertThat(presentedCallIds).isEmpty()
+        }
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `checkout cancellation presents a match after the source paywall has gone`() = runTest(dispatcher) {
+        withCheckoutCoordinator { coordinator ->
+            coordinator.checkoutCancelled(mockPurchases, CheckoutAttempt("user-a", 7) { false })
+            runCurrent()
+            val callId = presentedCallIds.single()
+            assertThat(manager.presentation(callId)?.checkpointIdentifier).isEqualTo("\$checkout_cancelled")
+            finishPaywall(outcome = null)
+            runCurrent()
+            coVerify(exactly = 1) {
+                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+            }
+        }
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `checkout cancellation suppresses presentation after SDK replacement or an account switch`() =
+        runTest(dispatcher) {
+            withCheckoutCoordinator { coordinator ->
+                val resolution = CompletableDeferred<CheckpointResolution>()
+                coEvery {
+                    mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+                } coAnswers { resolution.await() }
+
+                coordinator.checkoutCancelled(mockPurchases, CheckoutAttempt("user-a", 7) { false })
+                runCurrent()
+                every { Purchases.sharedInstanceOrNull } returns mockk()
+                resolution.complete(standardWorkflow("checkout"))
+                runCurrent()
+                assertThat(presentedCallIds).isEmpty()
+
+                every { Purchases.sharedInstanceOrNull } returns mockPurchases
+                every { mockPurchases.appUserID } returns "user-b"
+                coordinator.checkoutCancelled(mockPurchases, CheckoutAttempt("user-a", 7) { false })
+                runCurrent()
+                coVerify(exactly = 1) {
+                    mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+                }
+                assertThat(presentedCallIds).isEmpty()
+            }
+        }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    private suspend fun withCheckoutCoordinator(block: suspend (StandardCheckpointCoordinator) -> Unit) {
+        every { mockActivity.taskId } returns 7
+        every { mockPurchases.internalCheckpointForegrounds } returns MutableSharedFlow()
+        every { mockPurchases.internalCpManagerSlot } returns manager
+        every { mockPresenter.displayedOffering } returns null
+        coEvery {
+            mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.CHECKOUT_CANCELLED, any<String>(), "user-a")
+        } returns standardWorkflow("checkout")
+        mockkObject(Purchases.Companion)
+        every { Purchases.sharedInstanceOrNull } returns mockPurchases
+        val coordinator = StandardCheckpointCoordinator()
+        try {
+            coordinator.initialize(mockPurchases)
+            block(coordinator)
+        } finally {
+            coordinator.close(mockPurchases)
+            unmockkObject(Purchases.Companion)
+        }
+    }
+
     private fun standardWorkflow(traceId: String): CheckpointResolution.MatchedWorkflow =
         CheckpointResolution.MatchedWorkflow(
             workflow("default"),

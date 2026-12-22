@@ -19,6 +19,7 @@ import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.Package
 import com.revenuecat.purchases.PresentedOfferingContext
 import com.revenuecat.purchases.PurchaseParams
+import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesAreCompletedBy
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
@@ -54,7 +55,9 @@ import com.revenuecat.purchases.ui.revenuecatui.PaywallPurchaseLogicParams
 import com.revenuecat.purchases.ui.revenuecatui.ProductChange
 import com.revenuecat.purchases.ui.revenuecatui.PurchaseLogicResult
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckoutAttempt
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.asRulesDimensionValue
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.checkpointsManager
 import com.revenuecat.purchases.ui.revenuecatui.components.PaywallAction
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toLocaleId
 import com.revenuecat.purchases.ui.revenuecatui.data.processed.TemplateConfiguration
@@ -97,6 +100,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import java.lang.ref.WeakReference
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -133,7 +137,7 @@ internal interface PaywallViewModel {
         )
     }
     fun onPaywallPresented()
-    fun onPaywallDismissed()
+    fun onPaywallDismissed(isChangingConfigurations: Boolean = false)
     fun closePaywall(result: PaywallResult? = null, reason: PaywallDismissReason = PaywallDismissReason.CLOSE)
 
     /**
@@ -201,6 +205,7 @@ internal class PaywallViewModelImpl(
     preview: Boolean = false,
     private val productChangeCalculator: ProductChangeCalculator = ProductChangeCalculator(purchases),
     private val backgroundDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val checkpointPurchases: Purchases? = (purchases as? PurchasesImpl)?.purchases,
 ) : ViewModel(), PaywallViewModel {
     private val variableDataProvider = VariableDataProvider(resourceProvider, preview)
 
@@ -309,6 +314,9 @@ internal class PaywallViewModelImpl(
     private var updateStateJob: Job? = null
     private var shouldReloadStateOnNextPresentation = false
     private var presentationGeneration = 0
+
+    // Close may reset the workflow before its exit animation removes the paywall from composition.
+    private var checkoutPresentationToken: Any? = null
 
     private data class PaywallPresentationFingerprint(
         val paywallIdentifier: String?,
@@ -453,13 +461,17 @@ internal class PaywallViewModelImpl(
     }
 
     override fun onPaywallPresented() {
+        if (checkoutPresentationToken == null) checkoutPresentationToken = Any()
         if (!shouldReloadStateOnNextPresentation) return
 
         shouldReloadStateOnNextPresentation = false
         updateState()
     }
 
-    override fun onPaywallDismissed() {
+    override fun onPaywallDismissed(isChangingConfigurations: Boolean) {
+        if (!isChangingConfigurations || shouldReloadStateOnNextPresentation) {
+            checkoutPresentationToken = null
+        }
         if (shouldReloadStateOnNextPresentation) {
             cancelStateUpdate()
             _state.value = PaywallState.Loading
@@ -895,7 +907,10 @@ internal class PaywallViewModelImpl(
                             .replacementMode(productChangeInfo.replacementMode)
                     }
 
-                    val purchaseResult = purchases.awaitPurchase(purchaseParamsBuilder)
+                    val purchaseResult = purchases.awaitPaywallPurchase(
+                        purchaseParamsBuilder,
+                        checkoutCancellationCallback(activity),
+                    )
                     completePurchaseOrRestore(
                         purchaseResult.customerInfo,
                         isPurchase = true,
@@ -920,6 +935,18 @@ internal class PaywallViewModelImpl(
                 errorReporter.onActionError(e.error)
             }
         }
+    }
+
+    private fun checkoutCancellationCallback(activity: Activity): () -> Unit {
+        val sdk = checkpointPurchases ?: return {}
+        val checkout = CheckoutAttempt(sdk.appUserID, activity.taskId, originatingPaywallVisibility())
+        return { sdk.checkpointsManager.standardCheckpointCoordinator?.checkoutCancelled(sdk, checkout) }
+    }
+
+    private fun originatingPaywallVisibility(): () -> Boolean {
+        val token = checkoutPresentationToken ?: return { false }
+        val paywall = WeakReference(this)
+        return { paywall.get()?.checkoutPresentationToken === token }
     }
 
     private fun validateState() {

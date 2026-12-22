@@ -301,6 +301,19 @@ public class Purchases internal constructor(
     ): CheckpointResolution? =
         purchasesOrchestrator.resolveStandardCheckpoint(checkpointIdentifier, foreground, traceId, expectedAppUserID)
 
+    /** Resolves an SDK-owned checkpoint whose trigger is independent of the process foreground lifecycle. */
+    @JvmSynthetic
+    @InternalRevenueCatAPI
+    public suspend fun internalResolveStandardCheckpoint(
+        checkpointIdentifier: StandardCheckpointIdentifier,
+        traceId: String,
+        expectedAppUserID: String,
+    ): CheckpointResolution? = if (sharedInstanceOrNull === this) {
+        purchasesOrchestrator.resolveStandardCheckpoint(checkpointIdentifier, null, traceId, expectedAppUserID)
+    } else {
+        null
+    }
+
     /**
      * The product-entitlement mapping cached by the SDK, or null when it has not been fetched yet: it is only
      * fetched when purchases are completed by RevenueCat on a real store. Read and parsed on each call.

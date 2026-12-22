@@ -1,5 +1,6 @@
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
+import android.app.Activity
 import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.InternalRevenueCatAPI
@@ -32,6 +33,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.UUID
 
@@ -98,8 +100,9 @@ internal class CheckpointRun(
 }
 
 internal class StandardCheckpointInvocation(
-    val foregroundToken: Long,
+    val foregroundToken: Long?,
     val appUserID: String,
+    val checkoutHost: WeakReference<Activity>? = null,
     val selectPresentation: suspend () -> Boolean,
 )
 
@@ -146,6 +149,8 @@ internal class CheckpointsManager(
     @get:Synchronized
     @set:Synchronized
     var adPresenter: AdPresenter? = null
+
+    @Volatile internal var standardCheckpointCoordinator: StandardCheckpointCoordinator? = null
 
     private val slot = PresentationSlot()
 
@@ -1041,7 +1046,7 @@ private suspend fun Purchases.awaitCheckpointPresentation(
     standard: StandardCheckpointInvocation?,
 ): Boolean = standard == null || (
     standard.appUserID == appUserID &&
-        internalAwaitStandardCheckpointActivity(standard.foregroundToken) &&
+        awaitStandardCheckpointHost(standard) &&
         standard.appUserID == appUserID
     )
 
@@ -1059,5 +1064,21 @@ private suspend fun Purchases.resolveCheckpointForInvocation(
         traceId,
     )
 } else {
-    internalResolveStandardCheckpoint(standardIdentifier, standard.foregroundToken, traceId, standard.appUserID)
+    val foreground = standard.foregroundToken
+    if (foreground != null) {
+        internalResolveStandardCheckpoint(standardIdentifier, foreground, traceId, standard.appUserID)
+    } else {
+        internalResolveStandardCheckpoint(standardIdentifier, traceId, standard.appUserID)
+    }
+}
+
+@OptIn(InternalRevenueCatAPI::class)
+private suspend fun Purchases.awaitStandardCheckpointHost(standard: StandardCheckpointInvocation): Boolean {
+    val foreground = standard.foregroundToken
+    return if (foreground != null) {
+        internalAwaitStandardCheckpointActivity(foreground)
+    } else {
+        val host = standard.checkoutHost?.get()
+        host != null && host === currentActivity && this === Purchases.sharedInstanceOrNull
+    }
 }
