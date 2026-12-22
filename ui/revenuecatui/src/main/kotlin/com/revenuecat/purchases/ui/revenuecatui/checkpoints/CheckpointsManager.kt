@@ -104,7 +104,10 @@ internal class StandardCheckpointInvocation(
     val appUserID: String,
     val triggerHost: WeakReference<Activity>? = null,
     val selectPresentation: suspend () -> Boolean,
-)
+) {
+    fun withPresentationSelection(select: suspend () -> Boolean): StandardCheckpointInvocation =
+        StandardCheckpointInvocation(foregroundToken, appUserID, triggerHost, select)
+}
 
 /**
  * Runs a checkpoint hit end to end: asks the core module what the checkpoint resolves to, and presents the

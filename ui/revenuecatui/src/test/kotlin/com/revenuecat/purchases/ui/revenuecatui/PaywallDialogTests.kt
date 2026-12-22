@@ -70,9 +70,11 @@ class PaywallDialogTests {
     private val mockPurchases = mockk<Purchases>()
 
     @Before
+    @OptIn(InternalRevenueCatAPI::class)
     fun setUp() {
         mockkObject(Purchases)
         every { Purchases.sharedInstance } returns mockPurchases
+        every { mockPurchases.internalCpManagerSlot } returns null
         every { mockPurchases.purchasesAreCompletedBy } returns PurchasesAreCompletedBy.REVENUECAT
         every { mockPurchases.storefrontCountryCode } returns "US"
         every { mockPurchases.preferredUILocaleOverride } returns null

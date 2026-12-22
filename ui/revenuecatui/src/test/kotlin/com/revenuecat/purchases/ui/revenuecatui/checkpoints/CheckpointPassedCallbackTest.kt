@@ -735,16 +735,28 @@ class CheckpointPassedCallbackTest {
         }
 
     @Test
-    fun `flow close presents a follow-up once after the origin releases its slot and dismisses its window`() =
+    fun `flow and paywall close both resolve after dismissal and flow wins when both match`() =
         runTest(dispatcher) {
             withCheckoutCoordinator { coordinator ->
                 var originDismissed = false
+                val traces = mutableListOf<String>()
                 resolvesTo(standardWorkflow("origin"))
                 coEvery {
-                    mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
+                    mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, capture(traces), "user-a")
                 } coAnswers {
                     assertThat(originDismissed).isTrue()
                     standardWorkflow("follow-up")
+                }
+
+                coEvery {
+                    mockPurchases.internalResolveStandardCheckpoint(
+                        StandardCheckpointIdentifier.PAYWALL_CLOSED,
+                        capture(traces),
+                        "user-a",
+                    )
+                } coAnswers {
+                    assertThat(originDismissed).isTrue()
+                    standardWorkflow("paywall-follow-up")
                 }
 
                 checkpoint()
@@ -752,12 +764,13 @@ class CheckpointPassedCallbackTest {
                 val originalCall = presentedCallIds.single()
                 val stage = requireNotNull(manager.paywallOptions(originalCall) {}?.afterFlowDismissal)
                 stage {
-                    coordinator.flowDismissed(mockPurchases, "user-a", 7, allowCheckpointPresentation = true)
+                    coordinator.flowDismissed(
+                        mockPurchases, "user-a", 7, FlowDismissalSource.FLOW_PAYWALL_STEP,
+                        allowCheckpointPresentation = true,
+                    )
                 }
                 runCurrent()
-                coVerify(exactly = 0) {
-                    mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
-                }
+                assertThat(traces).isEmpty()
 
                 manager.onPresentationFinished(originalCall, navigatedBack = true) { originDismissed = true }
                 manager.onPresentationFinished(originalCall, navigatedBack = true)
@@ -768,9 +781,78 @@ class CheckpointPassedCallbackTest {
                 coVerify(exactly = 1) {
                     mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
                 }
+                coVerify(exactly = 1) {
+                    mockPurchases.internalResolveStandardCheckpoint(
+                        StandardCheckpointIdentifier.PAYWALL_CLOSED,
+                        any<String>(),
+                        "user-a",
+                    )
+                }
+                assertThat(traces).hasSize(2).doesNotHaveDuplicates()
                 finishPaywall(outcome = null)
             }
         }
+
+    @Test
+    fun `paywall close may present when flow close has no match`() = runTest(dispatcher) {
+        withCheckoutCoordinator { coordinator ->
+            coEvery {
+                mockPurchases.internalResolveStandardCheckpoint(
+                    StandardCheckpointIdentifier.FLOW_CLOSED,
+                    any<String>(),
+                    "user-a",
+                )
+            } returns NoAction(NoAction.Reason.NO_MATCH, "flow")
+            coEvery {
+                mockPurchases.internalResolveStandardCheckpoint(
+                    StandardCheckpointIdentifier.PAYWALL_CLOSED,
+                    any<String>(),
+                    "user-a",
+                )
+            } returns standardWorkflow("paywall")
+
+            coordinator.flowDismissed(
+                mockPurchases, "user-a", 7, FlowDismissalSource.FLOW_PAYWALL_STEP,
+                allowCheckpointPresentation = true,
+            )
+            runCurrent()
+
+            assertThat(manager.presentation(presentedCallIds.single())?.checkpointIdentifier).isEqualTo("\$paywall_closed")
+            finishPaywall(outcome = null)
+        }
+    }
+
+    @Test
+    fun `standalone paywall resolves only its paywall close checkpoint`() = runTest(dispatcher) {
+        withCheckoutCoordinator { coordinator ->
+            coEvery {
+                mockPurchases.internalResolveStandardCheckpoint(
+                    StandardCheckpointIdentifier.PAYWALL_CLOSED,
+                    any<String>(),
+                    "user-a",
+                )
+            } returns standardWorkflow("paywall")
+
+            coordinator.flowDismissed(
+                mockPurchases, "user-a", 7, FlowDismissalSource.STANDALONE_PAYWALL,
+                allowCheckpointPresentation = true,
+            )
+            runCurrent()
+
+            coVerify(exactly = 1) {
+                mockPurchases.internalResolveStandardCheckpoint(
+                    StandardCheckpointIdentifier.PAYWALL_CLOSED,
+                    any<String>(),
+                    "user-a",
+                )
+            }
+            coVerify(exactly = 0) {
+                mockPurchases.internalResolveStandardCheckpoint(StandardCheckpointIdentifier.FLOW_CLOSED, any<String>(), "user-a")
+            }
+            assertThat(manager.presentation(presentedCallIds.single())?.checkpointIdentifier).isEqualTo("\$paywall_closed")
+            finishPaywall(outcome = null)
+        }
+    }
 
     @Test
     fun `flow close records a hit when another task is foregrounded and suppresses its match`() = runTest(dispatcher) {
@@ -783,7 +865,10 @@ class CheckpointPassedCallbackTest {
                 )
             } returns standardWorkflow("follow-up")
 
-            coordinator.flowDismissed(mockPurchases, "user-a", 12, allowCheckpointPresentation = true)
+            coordinator.flowDismissed(
+                mockPurchases, "user-a", 12, FlowDismissalSource.FLOW_NON_PAYWALL_STEP,
+                allowCheckpointPresentation = true,
+            )
             runCurrent()
 
             coVerify(exactly = 1) {

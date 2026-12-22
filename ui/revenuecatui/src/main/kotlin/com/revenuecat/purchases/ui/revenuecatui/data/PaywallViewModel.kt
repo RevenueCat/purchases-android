@@ -57,6 +57,7 @@ import com.revenuecat.purchases.ui.revenuecatui.PurchaseLogicResult
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckoutAttempt
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.DismissalCompletion
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.FlowDismissalSource
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.asRulesDimensionValue
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.checkpointsManager
 import com.revenuecat.purchases.ui.revenuecatui.components.PaywallAction
@@ -283,12 +284,12 @@ internal class PaywallViewModelImpl(
 
     // Per-session flag: a purchase, qualifying restore, or passed hard gate is a natural workflow exit,
     // so it suppresses workflow_close. Ungated restores qualify without shouldDisplayBlock or when it dismisses.
-    // The session boundary is the dismiss (reset in
-    // clearWorkflowState), NOT each render/refresh, so an in-session completion that leaves the paywall
-    // visible (e.g. a restore with no shouldDisplayBlock) survives option/locale/color refreshes. Tracked
+    // Starting a Flow from a standalone paywall begins a new session. Completion within an open Flow
+    // survives option/locale/color refreshes until dismissal clears the workflow state. Tracked
     // separately from the sticky _purchaseCompleted state (exposed as purchaseCompleted), which also gates exit
     // offers and which a restore only sets when shouldDisplayBlock auto-dismisses.
     private var workflowCompletedInSession: Boolean = false
+    private var isDeliveringPurchaseOrRestoreCompletion = false
 
     private sealed interface ExitOfferData {
         val preloadRequested: Boolean
@@ -444,6 +445,7 @@ internal class PaywallViewModelImpl(
         Logger.d("Paywalls: Close paywall initiated")
         val gateUnresolved = checkpointGateController.hasUnresolvedGate
         if (gateUnresolved && handleBackNavigation()) return
+        val dismissal = if (result == null || result == PaywallResult.Cancelled) flowDismissalWork() else null
         trackCurrentWorkflowLeft()
         trackPaywallClose()
         val exitOffering = if (!gateUnresolved && !_purchaseCompleted.value && shouldTriggerExitOfferForCurrentStep) {
@@ -451,7 +453,7 @@ internal class PaywallViewModelImpl(
         } else {
             null
         }
-        stageFlowDismissal(result, exitOffering != null && options.dismissRequestWithExitOffering != null)
+        stageDismissal(dismissal, exitOffering != null && options.dismissRequestWithExitOffering != null)
         if (exitOffering != null) {
             trackExitOffer(ExitOfferType.DISMISS, exitOffering.identifier)
         }
@@ -487,12 +489,24 @@ internal class PaywallViewModelImpl(
         }
     }
 
-    private fun flowDismissalWork(): DismissalCompletion? =
-        if (_workflowState.value != null && isAbandoningWorkflow) purchases.flowDismissalWork(flowHostTaskID) else null
+    private fun flowDismissalWork(): DismissalCompletion? {
+        // A close or natural completion can clear workflow state before the visible content is disposed.
+        if (shouldReloadStateOnNextPresentation) return null
+        val content = when {
+            _workflowState.value != null && !isAbandoningWorkflow -> null
+            _workflowState.value != null && currentWorkflowStepTracksPaywallEvents ->
+                FlowDismissalSource.FLOW_PAYWALL_STEP
+            _workflowState.value != null -> FlowDismissalSource.FLOW_NON_PAYWALL_STEP
+            isDeliveringPurchaseOrRestoreCompletion -> null
+            mode.isFullScreen && currentWorkflow == null && _state.value is PaywallState.Loaded ->
+                FlowDismissalSource.STANDALONE_PAYWALL
+            else -> null
+        }
+        return content?.let { purchases.flowDismissalWork(flowHostTaskID, it) }
+    }
 
-    private fun stageFlowDismissal(result: PaywallResult?, handsOffToExitOffer: Boolean) {
-        if (result != null && result != PaywallResult.Cancelled) return
-        val work = flowDismissalWork() ?: return
+    private fun stageDismissal(work: DismissalCompletion?, handsOffToExitOffer: Boolean) {
+        if (work == null) return
         val afterDismissal = options.afterFlowDismissal
         val exitOfferHandoff = options.onExitOfferDismissalHandoff
         when {
@@ -1247,6 +1261,7 @@ internal class PaywallViewModelImpl(
 
         // Built fresh per presentation so a developer instance from a previous one never leaks into a new one.
         val workflowOfferings = WorkflowOfferings(offerings, developerProvidedOffering)
+        if (currentWorkflow == null) workflowCompletedInSession = false
         currentWorkflow = workflow
         currentWorkflowBlobRef = workflowBlobRef
         currentWorkflowUiConfig = uiConfig
@@ -1559,7 +1574,12 @@ internal class PaywallViewModelImpl(
             workflowCompletedInSession = true
         }
         // Preserve completion accounting before a success listener can close the paywall.
-        onCompleted()
+        isDeliveringPurchaseOrRestoreCompletion = true
+        try {
+            onCompleted()
+        } finally {
+            isDeliveringPurchaseOrRestoreCompletion = false
+        }
         // Either the gate outcome callback or the listener can replace this presentation.
         if (!ownsPresentation(controller, generation)) return
         when (decision) {

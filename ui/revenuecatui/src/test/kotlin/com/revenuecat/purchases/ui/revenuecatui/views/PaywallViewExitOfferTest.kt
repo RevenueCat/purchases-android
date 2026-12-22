@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
 import com.revenuecat.purchases.CacheFetchPolicy
+import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.DangerousSettings
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Offering
@@ -24,6 +25,7 @@ import com.revenuecat.purchases.common.workflows.WorkflowStep
 import com.revenuecat.purchases.common.workflows.WorkflowTrigger
 import com.revenuecat.purchases.common.workflows.WorkflowTriggerAction
 import com.revenuecat.purchases.common.workflows.WorkflowTriggerType
+import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.interfaces.ReceiveOfferingsCallback
 import com.revenuecat.purchases.paywalls.components.StackComponent
 import com.revenuecat.purchases.paywalls.components.common.Background
@@ -37,6 +39,8 @@ import com.revenuecat.purchases.paywalls.components.common.PaywallComponentsConf
 import com.revenuecat.purchases.paywalls.components.common.PaywallComponentsData
 import com.revenuecat.purchases.paywalls.components.properties.ColorInfo
 import com.revenuecat.purchases.paywalls.components.properties.ColorScheme
+import com.revenuecat.purchases.ui.revenuecatui.PaywallListener
+import com.revenuecat.purchases.ui.revenuecatui.PaywallOptions
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointWorkflowPresenter
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointsManager
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.StandardCheckpointCoordinator
@@ -122,6 +126,7 @@ class PaywallViewExitOfferTest {
         val offerings = Offerings(current = offeringWithExitOffer, all = all.associateBy { it.identifier })
         mockkObject(Purchases)
         every { Purchases.sharedInstance } returns mockPurchases
+        every { mockPurchases.internalCpManagerSlot } returns null
         every { mockPurchases.purchasesAreCompletedBy } returns PurchasesAreCompletedBy.REVENUECAT
         every { mockPurchases.storefrontCountryCode } returns "US"
         every { mockPurchases.preferredUILocaleOverride } returns null
@@ -370,14 +375,114 @@ class PaywallViewExitOfferTest {
 
         assertThat(viewModel.workflowState.value?.currentStepId).isEqualTo(firstStep.id)
         assertThat(view.parent).isSameAs(container)
-        verify(exactly = 0) { coordinator.flowDismissed(any(), any(), any(), any()) }
+        verify(exactly = 0) { coordinator.flowDismissed(any(), any(), any(), any(), any()) }
 
         view.onBackPressed()
         shadowOf(Looper.getMainLooper()).idle()
 
         assertThat(view.parent).isNull()
-        verify(exactly = 1) { coordinator.flowDismissed(mockPurchases, "user-a", any(), true) }
+        verify(exactly = 1) { coordinator.flowDismissed(mockPurchases, "user-a", any(), any(), true) }
         controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `restore leaves the standalone paywall open until user close records one paywall closed hit`() {
+        verifyStandaloneRestore(closeInCallback = false)
+    }
+
+    @Test
+    fun `closing a standalone paywall inside onRestoreCompleted emits no checkpoint hits`() {
+        verifyStandaloneRestore(closeInCallback = true)
+    }
+
+    private fun verifyStandaloneRestore(closeInCallback: Boolean) {
+        val checkpoint = StandardCheckpointIdentifier.PAYWALL_CLOSED
+        var dismissals = 0
+        withRestoreCheckpoints {
+            lateinit var model: PaywallViewModelImpl
+            val listener = object : PaywallListener {
+                override fun onRestoreCompleted(customerInfo: CustomerInfo) {
+                    if (closeInCallback && "pro" in customerInfo.entitlements.active) model.closePaywall()
+                }
+            }
+            model = attachPaywallView(
+                offering = TestData.template1Offering,
+                onDismiss = { dismissals++ },
+                onExitOffer = null,
+                listener = listener,
+            )
+            model.restorePurchases()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            verify(exactly = 1) { mockPurchases.restorePurchases(any()) }
+            coVerify(exactly = 0) { mockPurchases.internalResolveStandardCheckpoint(any(), any<String>(), any()) }
+            if (!closeInCallback) {
+                assertThat(dismissals).isZero()
+                assertThat(model.state.value).isInstanceOf(PaywallState.Loaded::class.java)
+                model.closePaywall()
+            }
+            model.onPaywallDismissed()
+            model.onPaywallDismissed()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertThat(dismissals).isEqualTo(1)
+            if (closeInCallback) {
+                coVerify(exactly = 0) { mockPurchases.internalResolveStandardCheckpoint(any(), any<String>(), any()) }
+            } else {
+                coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(checkpoint, any<String>(), "user-a") }
+            }
+        }
+    }
+
+    @Test
+    fun `a Flow loaded after a standalone restore records both close hits once`() = withRestoreCheckpoints {
+        val model = attachPaywallView(TestData.template1Offering, onDismiss = {}, onExitOffer = null)
+        assertThat(model.workflowState.value).isNull()
+        model.restorePurchases()
+        shadowOf(Looper.getMainLooper()).idle()
+        verify(exactly = 1) { mockPurchases.restorePurchases(any()) }
+        assertThat(model.state.value).isInstanceOf(PaywallState.Loaded::class.java)
+
+        val workflow = workflowWithExitOffer()
+        coEvery { mockPurchases.resolveWorkflow(offeringWithExitOffer.identifier) } returns WorkflowResolution.Found(workflow.id)
+        coEvery { mockPurchases.awaitGetWorkflow(workflow.id) } returns workflow
+        coEvery { mockPurchases.awaitGetUiConfig() } returns UiConfig()
+        coEvery { mockPurchases.awaitWorkflowBlobRef(workflow.id) } returns null
+        model.updateOptions(PaywallOptions.Builder {}.setOffering(offeringWithExitOffer).build())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertThat(model.workflowState.value?.currentStepId).isEqualTo("paywall")
+        coVerify(exactly = 0) { mockPurchases.internalResolveStandardCheckpoint(any(), any<String>(), any()) }
+
+        model.closePaywall()
+        model.onPaywallDismissed()
+        model.onPaywallDismissed()
+        shadowOf(Looper.getMainLooper()).idle()
+        for (checkpoint in listOf(StandardCheckpointIdentifier.FLOW_CLOSED, StandardCheckpointIdentifier.PAYWALL_CLOSED)) {
+            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(checkpoint, any<String>(), "user-a") }
+        }
+    }
+
+    private fun withRestoreCheckpoints(block: () -> Unit) {
+        val coordinator = StandardCheckpointCoordinator()
+        val manager = CheckpointsManager()
+        every { mockPurchases.internalCpManagerSlot } returns manager
+        every { mockPurchases.internalCheckpointForegrounds } returns MutableSharedFlow()
+        every { Purchases.sharedInstanceOrNull } returns mockPurchases
+        every { mockPurchases.currentActivity } returns null
+        every { mockPurchases.appUserID } returns "user-a"
+        val restored = mockk<CustomerInfo> { every { entitlements.active } returns mapOf("pro" to mockk()) }
+        every { mockPurchases.restorePurchases(any()) } answers {
+            firstArg<ReceiveCustomerInfoCallback>().onReceived(restored)
+        }
+        coEvery { mockPurchases.internalResolveStandardCheckpoint(any(), any<String>(), "user-a") } returns
+            CheckpointResolution.NoAction(CheckpointResolution.NoAction.Reason.NO_MATCH, "trace")
+
+        coordinator.initialize(mockPurchases)
+        try {
+            block()
+        } finally {
+            coordinator.close(mockPurchases)
+        }
     }
 
     private fun workflowWithExitOffer(): PublishedWorkflow {
@@ -407,12 +512,14 @@ class PaywallViewExitOfferTest {
         offering: Offering,
         onDismiss: () -> Unit,
         onExitOffer: ((Offering) -> Unit)?,
+        listener: PaywallListener? = null,
     ): PaywallViewModelImpl {
         val activity = Robolectric.buildActivity(PaywallViewHostActivity::class.java).setup().get()
         val container = FrameLayout(activity)
         activity.setContentView(container)
         val paywallView = PaywallView(activity)
         paywallView.setOfferingId(offering.identifier, PresentedOfferingContext(offering.identifier))
+        paywallView.setPaywallListener(listener)
         paywallView.setDismissHandler(onDismiss)
         paywallView.setExitOfferHandler(onExitOffer)
         container.addView(paywallView)

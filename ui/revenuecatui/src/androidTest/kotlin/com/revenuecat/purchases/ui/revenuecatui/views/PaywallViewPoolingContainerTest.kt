@@ -10,6 +10,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.revenuecat.purchases.DangerousSettings
+import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesAreCompletedBy
@@ -44,11 +45,13 @@ class PaywallViewPoolingContainerTest {
     private val mockPurchases = mockk<Purchases>()
 
     @Before
+    @OptIn(InternalRevenueCatAPI::class)
     fun setUp() {
         val offering = TestData.template1Offering
         val offerings = Offerings(current = offering, all = mapOf(offering.identifier to offering))
         mockkObject(Purchases)
         every { Purchases.sharedInstance } returns mockPurchases
+        every { mockPurchases.internalCpManagerSlot } returns null
         every { mockPurchases.purchasesAreCompletedBy } returns PurchasesAreCompletedBy.REVENUECAT
         every { mockPurchases.storefrontCountryCode } returns "US"
         every { mockPurchases.preferredUILocaleOverride } returns null

@@ -72,6 +72,7 @@ import com.revenuecat.purchases.ui.revenuecatui.PurchaseLogic
 import com.revenuecat.purchases.ui.revenuecatui.PurchaseLogicResult
 import com.revenuecat.purchases.ui.revenuecatui.PurchaseLogicWithCallback
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.FlowDismissalSource
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointFailureKind
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.ErrorPresenter
 import com.revenuecat.purchases.ui.revenuecatui.components.PaywallAction
@@ -277,6 +278,7 @@ class PaywallViewModelTest {
     @Before
     fun setUp() {
         purchases = mockk()
+        every { purchases.flowDismissalWork(any(), any()) } returns null
         coEvery { purchases.awaitPaywallPurchase(any(), any()) } coAnswers {
             purchases.awaitPurchase(firstArg())
         }
@@ -2231,6 +2233,36 @@ class PaywallViewModelTest {
             model.closePaywall()
             assertThat(dismissInvoked).isTrue()
         }
+    }
+
+    @Test
+    fun `standalone paywall stages one dismissal and runs it when the paywall leaves composition`() {
+        val onDismissed = mockk<(Boolean) -> Unit>(relaxed = true)
+        every { purchases.flowDismissalWork(any(), FlowDismissalSource.STANDALONE_PAYWALL) } returns onDismissed
+        val model = create()
+        assertThat(model.state.value).isInstanceOf(PaywallState.Loaded::class.java)
+        model.onPaywallPresented()
+
+        model.closePaywall()
+        model.closePaywall()
+        verify(exactly = 0) { onDismissed(any()) }
+
+        model.onPaywallDismissed()
+        model.onPaywallDismissed()
+        verify(exactly = 1) { onDismissed(true) }
+    }
+
+    @Test
+    fun `removing an embedded paywall footer records no standard dismissal`() {
+        listOf(PaywallMode.FOOTER, PaywallMode.FOOTER_CONDENSED).forEach { mode ->
+            val model = create(mode = mode)
+            assertThat(model.state.value).isInstanceOf(PaywallState.Loaded::class.java)
+            model.onPaywallPresented()
+
+            model.closePaywall()
+            model.onPaywallDismissed()
+        }
+        verify(exactly = 0) { purchases.flowDismissalWork(any(), any()) }
     }
 
     @Test

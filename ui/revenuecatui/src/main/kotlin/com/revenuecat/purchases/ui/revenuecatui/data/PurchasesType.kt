@@ -37,6 +37,7 @@ import com.revenuecat.purchases.models.googleProduct
 import com.revenuecat.purchases.storage.FileRepository
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointsManager
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.DismissalCompletion
+import com.revenuecat.purchases.ui.revenuecatui.checkpoints.FlowDismissalSource
 import com.revenuecat.purchases.virtualcurrencies.VirtualCurrencies
 
 /**
@@ -55,7 +56,7 @@ internal interface PurchasesType {
         onUserCancelled: () -> Unit,
     ): PurchaseResult = awaitPurchase(purchaseParams)
 
-    fun flowDismissalWork(taskID: Int?): DismissalCompletion? = null
+    fun flowDismissalWork(taskID: Int?, content: FlowDismissalSource): DismissalCompletion? = null
 
     suspend fun awaitRestore(): CustomerInfo
 
@@ -135,12 +136,12 @@ internal class PurchasesImpl(val purchases: Purchases = Purchases.sharedInstance
     }
 
     @OptIn(InternalRevenueCatAPI::class)
-    override fun flowDismissalWork(taskID: Int?): DismissalCompletion? {
+    override fun flowDismissalWork(taskID: Int?, content: FlowDismissalSource): DismissalCompletion? {
         val manager = purchases.internalCpManagerSlot as? CheckpointsManager
         val coordinator = manager?.standardCheckpointCoordinator ?: return null
         val appUserID = purchases.appUserID
         return { allowCheckpointPresentation ->
-            coordinator.flowDismissed(purchases, appUserID, taskID, allowCheckpointPresentation)
+            coordinator.flowDismissed(purchases, appUserID, taskID, content, allowCheckpointPresentation)
         }
     }
 

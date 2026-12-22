@@ -8,6 +8,7 @@ import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier.Compani
 import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier.Companion.APP_SESSION_STARTED
 import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier.Companion.CHECKOUT_CANCELLED
 import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier.Companion.FLOW_CLOSED
+import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier.Companion.PAYWALL_CLOSED
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -24,6 +25,12 @@ internal class CheckoutAttempt(
     val taskID: Int,
     val isPaywallVisible: () -> Boolean,
 )
+
+internal enum class FlowDismissalSource {
+    STANDALONE_PAYWALL,
+    FLOW_PAYWALL_STEP,
+    FLOW_NON_PAYWALL_STEP,
+}
 
 @OptIn(InternalRevenueCatAPI::class)
 internal class StandardCheckpointCoordinator : PurchasesService {
@@ -51,9 +58,9 @@ internal class StandardCheckpointCoordinator : PurchasesService {
 
     fun checkoutCancelled(purchases: Purchases, checkout: CheckoutAttempt) {
         // Decide before resuming the purchase caller, which may dismiss the originating paywall.
-        runDismissalCheckpoint(
+        runDismissalCheckpoints(
             purchases,
-            CHECKOUT_CANCELLED,
+            listOf(CHECKOUT_CANCELLED),
             checkout.appUserID,
             checkout.taskID,
         ) { !checkout.isPaywallVisible() }
@@ -63,13 +70,22 @@ internal class StandardCheckpointCoordinator : PurchasesService {
         purchases: Purchases,
         appUserID: String,
         taskID: Int?,
+        content: FlowDismissalSource,
         allowCheckpointPresentation: Boolean,
-    ) =
-        runDismissalCheckpoint(purchases, FLOW_CLOSED, appUserID, taskID) { allowCheckpointPresentation }
+    ) = runDismissalCheckpoints(
+        purchases,
+        when (content) {
+            FlowDismissalSource.STANDALONE_PAYWALL -> listOf(PAYWALL_CLOSED)
+            FlowDismissalSource.FLOW_PAYWALL_STEP -> listOf(FLOW_CLOSED, PAYWALL_CLOSED)
+            FlowDismissalSource.FLOW_NON_PAYWALL_STEP -> listOf(FLOW_CLOSED)
+        },
+        appUserID,
+        taskID,
+    ) { allowCheckpointPresentation }
 
-    private fun runDismissalCheckpoint(
+    private fun runDismissalCheckpoints(
         purchases: Purchases,
-        identifier: StandardCheckpointIdentifier,
+        identifiers: List<StandardCheckpointIdentifier>,
         appUserID: String,
         taskID: Int?,
         allowsPresentation: () -> Boolean,
@@ -80,31 +96,49 @@ internal class StandardCheckpointCoordinator : PurchasesService {
             ?.takeIf { it.taskId == taskID && allowsPresentation() }
             ?.let(::WeakReference)
         val invocation = StandardCheckpointInvocation(null, appUserID, host) { host != null }
-        coordinatorScope.launch { runCheckpoint(purchases, identifier, invocation) }
+        coordinatorScope.launch {
+            val identifier = identifiers.first()
+            val secondary = identifiers.getOrNull(1)
+            if (secondary == null) {
+                runCheckpoint(purchases, identifier, invocation)
+            } else {
+                runPrioritizedCheckpoints(purchases, identifier, secondary, invocation)
+            }
+        }
     }
 
-    private suspend fun runForegroundCheckpoint(purchases: Purchases, foreground: Long) = coroutineScope {
-        val appUserID = purchases.appUserID
-        if (!purchases.internalIsCheckpointSessionStart(foreground)) {
-            runCheckpoint(purchases, APP_FOREGROUNDED, StandardCheckpointInvocation(foreground, appUserID) { true })
-            return@coroutineScope
+    private suspend fun runForegroundCheckpoint(purchases: Purchases, foreground: Long) {
+        val invocation = StandardCheckpointInvocation(foreground, purchases.appUserID) { true }
+        if (purchases.internalIsCheckpointSessionStart(foreground)) {
+            runPrioritizedCheckpoints(purchases, APP_FOREGROUNDED, APP_SESSION_STARTED, invocation)
+        } else {
+            runCheckpoint(purchases, APP_FOREGROUNDED, invocation)
         }
+    }
 
-        val foregroundMatched = CompletableDeferred<Boolean>()
-        val foregroundInvocation = StandardCheckpointInvocation(foreground, appUserID) {
-            foregroundMatched.complete(true)
-            true
+    private suspend fun runPrioritizedCheckpoints(
+        purchases: Purchases,
+        primary: StandardCheckpointIdentifier,
+        secondary: StandardCheckpointIdentifier,
+        invocation: StandardCheckpointInvocation,
+    ) = coroutineScope {
+        val primaryMatched = CompletableDeferred<Boolean>()
+        val primaryInvocation = invocation.withPresentationSelection {
+            primaryMatched.complete(true)
+            invocation.selectPresentation()
         }
         launch {
             try {
-                runCheckpoint(purchases, APP_FOREGROUNDED, foregroundInvocation)
+                runCheckpoint(purchases, primary, primaryInvocation)
             } finally {
-                foregroundMatched.complete(false)
+                primaryMatched.complete(false)
             }
         }
-        // Both lookups run independently. Only the session's presentation waits for the foreground result.
-        val sessionInvocation = StandardCheckpointInvocation(foreground, appUserID) { !foregroundMatched.await() }
-        launch { runCheckpoint(purchases, APP_SESSION_STARTED, sessionInvocation) }
+        // Both lookups run independently. Only the secondary presentation waits for the primary match decision.
+        val secondaryInvocation = invocation.withPresentationSelection {
+            !primaryMatched.await() && invocation.selectPresentation()
+        }
+        launch { runCheckpoint(purchases, secondary, secondaryInvocation) }
     }
 
     private suspend fun runCheckpoint(

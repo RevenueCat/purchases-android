@@ -748,6 +748,7 @@ class CheckpointWorkflowPresenterTest {
     private fun mockPurchasesForRendering() {
         mockkObject(Purchases)
         every { Purchases.sharedInstance } returns mockPurchases
+        every { mockPurchases.internalCpManagerSlot } returns null
         every { mockPurchases.purchasesAreCompletedBy } returns PurchasesAreCompletedBy.REVENUECAT
         every { mockPurchases.storefrontCountryCode } returns "US"
         every { mockPurchases.track(any()) } just Runs

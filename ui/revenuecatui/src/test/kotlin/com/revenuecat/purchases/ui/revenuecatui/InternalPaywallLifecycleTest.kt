@@ -174,7 +174,7 @@ class InternalPaywallLifecycleTest {
     @Test
     fun `replacing an embedded Flow fragment on the back stack does not close it`() = with(composeTestRule) {
         val purchases = spyk(MockPurchasesType(storefrontCountryCode = "US"))
-        every { purchases.flowDismissalWork(any()) } returns { }
+        every { purchases.flowDismissalWork(any(), any()) } returns { }
         val offering = TestData.template1Offering
         val options = PaywallOptions.Builder(dismissRequest = { error("The host removes the Flow") })
             .injectedWorkflow(twoStepPaywallFlow(offering.identifier), offering, UiConfig())
@@ -212,13 +212,13 @@ class InternalPaywallLifecycleTest {
                 assertThat(host.view).isNull()
                 assertThat(host.lifecycle.currentState).isEqualTo(Lifecycle.State.CREATED)
             }
-            runOnIdle { verify(exactly = 0) { purchases.flowDismissalWork(any()) } }
+            runOnIdle { verify(exactly = 0) { purchases.flowDismissalWork(any(), any()) } }
 
             runOnUiThread {
                 assertThat(fragments.popBackStackImmediate()).isTrue()
                 assertThat(host.view).isNotNull()
             }
-            runOnIdle { verify(exactly = 0) { purchases.flowDismissalWork(any()) } }
+            runOnIdle { verify(exactly = 0) { purchases.flowDismissalWork(any(), any()) } }
         } finally {
             runOnUiThread { controller.pause().stop().destroy() }
         }

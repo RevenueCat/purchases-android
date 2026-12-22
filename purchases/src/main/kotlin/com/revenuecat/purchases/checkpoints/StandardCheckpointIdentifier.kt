@@ -14,9 +14,11 @@ public class StandardCheckpointIdentifier private constructor(name: String) {
             StandardCheckpointIdentifier("app_session_started")
         public val CHECKOUT_CANCELLED: StandardCheckpointIdentifier = StandardCheckpointIdentifier("checkout_cancelled")
         public val FLOW_CLOSED: StandardCheckpointIdentifier = StandardCheckpointIdentifier("flow_closed")
+        public val PAYWALL_CLOSED: StandardCheckpointIdentifier = StandardCheckpointIdentifier("paywall_closed")
 
         internal fun isKnown(identifier: String): Boolean =
             identifier == APP_FOREGROUNDED.value || identifier == APP_SESSION_STARTED.value ||
-                identifier == CHECKOUT_CANCELLED.value || identifier == FLOW_CLOSED.value
+                identifier == CHECKOUT_CANCELLED.value || identifier == FLOW_CLOSED.value ||
+                identifier == PAYWALL_CLOSED.value
     }
 }

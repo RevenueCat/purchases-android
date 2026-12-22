@@ -1684,6 +1684,14 @@ internal class PurchasesTest : BasePurchasesTest() {
         assertUnconfiguredStandardHit(StandardCheckpointIdentifier.FLOW_CLOSED)
 
     @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `paywall dismissal tracks one unconfigured standard hit under the reserved identifier`() {
+        val identifier = StandardCheckpointIdentifier.PAYWALL_CLOSED
+        assertThat(identifier.value).isEqualTo("\$paywall_closed")
+        assertUnconfiguredStandardHit(identifier)
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
     private fun assertUnconfiguredStandardHit(identifier: StandardCheckpointIdentifier) = runTest {
         val hit = slot<CheckpointEvent>()
         every { mockEventsManager.track(capture(hit)) } just Runs
