@@ -208,10 +208,12 @@ internal class IdentityManager(
 
     /**
      * Logs in with [identity] through IAM, then switches to the app user ID the server assigned and fetches
-     * its [CustomerInfo]. [onSuccess] receives that app user ID.
+     * its [CustomerInfo]. [onSuccess] receives that app user ID. A replacing login requires an anonymous current
+     * user, and fails with [PurchasesErrorCode.UnsupportedError] otherwise.
      */
     fun logIn(
         identity: Identity,
+        linking: IdentityLinking,
         onSuccess: (customerInfo: CustomerInfo, appUserID: String) -> Unit,
         onError: (PurchasesError) -> Unit,
     ) {
@@ -229,11 +231,22 @@ internal class IdentityManager(
             return
         }
         // Linking and the anonymous checks read the current user's ID token.
-        afterTokensLoad(onError) { logInThroughIAM(identity, onSuccess, onError) }
+        afterTokensLoad(onError) {
+            if (linking == IdentityLinking.REPLACE && !currentUserIsAnonymous()) {
+                val error = PurchasesError(
+                    PurchasesErrorCode.UnsupportedError,
+                    IdentityStrings.IAM_LOG_IN_CALLED_ON_IDENTIFIED_USER,
+                )
+                onError(error.also { errorLog(it) })
+                return@afterTokensLoad
+            }
+            logInThroughIAM(identity, linking, onSuccess, onError)
+        }
     }
 
     private fun logInThroughIAM(
         identity: Identity,
+        linking: IdentityLinking,
         onSuccess: (customerInfo: CustomerInfo, appUserID: String) -> Unit,
         onError: (PurchasesError) -> Unit,
     ) {
@@ -246,6 +259,7 @@ internal class IdentityManager(
             tokenAPI.logIn(
                 oldAppUserID,
                 identity,
+                linking,
                 onSuccess = { newAppUserID ->
                     if (switchToIAMUserIfStillCurrent(oldAppUserID, newAppUserID)) {
                         log(LogIntent.USER) { IdentityStrings.IAM_LOG_IN_SUCCESSFUL.format(newAppUserID) }
@@ -379,6 +393,7 @@ internal class IdentityManager(
                 tokenAPI.logIn(
                     oldAppUserID,
                     Identity.anonymous,
+                    IdentityLinking.REPLACE,
                     onSuccess = { newAppUserID ->
                         if (switchToIAMUserIfStillCurrent(oldAppUserID, newAppUserID)) {
                             log(LogIntent.USER) { IdentityStrings.LOG_OUT_SUCCESSFUL }

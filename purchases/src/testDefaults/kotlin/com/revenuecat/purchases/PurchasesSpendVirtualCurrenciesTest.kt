@@ -4,6 +4,7 @@ package com.revenuecat.purchases
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.identity.Identity
+import com.revenuecat.purchases.identity.IdentityLinking
 import com.revenuecat.purchases.interfaces.GetVirtualCurrenciesCallback
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.virtualcurrencies.VirtualCurrencies
@@ -54,7 +55,11 @@ internal class PurchasesSpendVirtualCurrenciesTest : BasePurchasesTest() {
     @Test
     fun `a spend during an explicit IAM login runs after it`() {
         configure()
-        purchases.purchasesOrchestrator.logIn(google, mockk<ReceiveCustomerInfoCallback>(relaxed = true))
+        purchases.purchasesOrchestrator.logIn(
+            google,
+            IdentityLinking.REPLACE,
+            mockk<ReceiveCustomerInfoCallback>(relaxed = true),
+        )
 
         purchases.spendVirtualCurrencies(amounts, callback = mockk(relaxed = true))
         verify(exactly = 0) { mockVirtualCurrencyManager.spendVirtualCurrencies(any(), any(), any()) }
@@ -111,8 +116,10 @@ internal class PurchasesSpendVirtualCurrenciesTest : BasePurchasesTest() {
         anonymousSetup(anonymous = false)
         every { mockTokenManager.enabled } returns iamEnabled
         every { mockIdentityManager.checkIAMLoginNeeded(any()) } answers { firstArg<(Boolean) -> Unit>()(false) }
-        every { mockIdentityManager.logIn(google, any<(CustomerInfo, String) -> Unit>(), any()) } answers {
-            explicitSuccess = secondArg()
+        every {
+            mockIdentityManager.logIn(google, IdentityLinking.REPLACE, any<(CustomerInfo, String) -> Unit>(), any())
+        } answers {
+            explicitSuccess = thirdArg()
         }
         every { mockVirtualCurrencyManager.spendVirtualCurrencies(any(), any(), any()) } just Runs
         mockOfferingsManagerAppForeground()

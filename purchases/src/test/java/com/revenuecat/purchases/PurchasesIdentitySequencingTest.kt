@@ -4,6 +4,7 @@ package com.revenuecat.purchases
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.identity.Identity
+import com.revenuecat.purchases.identity.IdentityLinking
 import com.revenuecat.purchases.interfaces.LogInCallback
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import io.mockk.Runs
@@ -36,7 +37,7 @@ internal class PurchasesIdentitySequencingTest : BasePurchasesTest() {
     @Test
     fun `a purchase completing during an explicit IAM login posts after it`() {
         configure()
-        purchases.purchasesOrchestrator.logIn(google, callback())
+        purchases.purchasesOrchestrator.logIn(google, IdentityLinking.REPLACE, callback())
 
         purchaseCompletes()
         verify(exactly = 0) { mockBillingAbstract.queryProductDetailsAsync(any(), any(), any(), any()) }
@@ -65,11 +66,11 @@ internal class PurchasesIdentitySequencingTest : BasePurchasesTest() {
         foreground()
         needChecks.single().invoke(true)
 
-        purchases.purchasesOrchestrator.logIn(google, callback())
-        verify(exactly = 0) { mockIdentityManager.logIn(google, any(), any()) }
+        purchases.purchasesOrchestrator.logIn(google, IdentityLinking.REPLACE, callback())
+        verify(exactly = 0) { mockIdentityManager.logIn(google, IdentityLinking.REPLACE, any(), any()) }
 
         bootstrapSuccess!!.invoke(mockInfo, serverID)
-        verify(exactly = 1) { mockIdentityManager.logIn(google, any(), any()) }
+        verify(exactly = 1) { mockIdentityManager.logIn(google, IdentityLinking.REPLACE, any(), any()) }
     }
 
     @Test
@@ -78,7 +79,7 @@ internal class PurchasesIdentitySequencingTest : BasePurchasesTest() {
         foreground()
         needChecks.single().invoke(true)
         purchaseCompletes() // before the login: released by the bootstrap
-        purchases.purchasesOrchestrator.logIn(google, callback())
+        purchases.purchasesOrchestrator.logIn(google, IdentityLinking.REPLACE, callback())
         every { mockSyncPurchasesHelper.syncPurchases(any(), any(), any(), any()) } just Runs
         purchases.purchasesOrchestrator.syncPurchases() // after the login: waits for it
         needChecks.last().invoke(false)
@@ -90,7 +91,7 @@ internal class PurchasesIdentitySequencingTest : BasePurchasesTest() {
         explicitSuccess!!.invoke(mockInfo, "google-user")
         verifyOrder {
             mockBillingAbstract.queryProductDetailsAsync(any(), any(), any(), any())
-            mockIdentityManager.logIn(google, any(), any())
+            mockIdentityManager.logIn(google, IdentityLinking.REPLACE, any(), any())
             mockSyncPurchasesHelper.syncPurchases(any(), any(), any(), any())
         }
     }
@@ -109,7 +110,7 @@ internal class PurchasesIdentitySequencingTest : BasePurchasesTest() {
     @Test
     fun `with IAM disabled, explicit identity changes hold nothing`() {
         configure(iamEnabled = false)
-        purchases.purchasesOrchestrator.logIn(google, callback())
+        purchases.purchasesOrchestrator.logIn(google, IdentityLinking.REPLACE, callback())
 
         purchaseCompletes()
 
@@ -119,7 +120,7 @@ internal class PurchasesIdentitySequencingTest : BasePurchasesTest() {
     @Test
     fun `a failed explicit login still releases the waiting work`() {
         configure()
-        purchases.purchasesOrchestrator.logIn(google, callback())
+        purchases.purchasesOrchestrator.logIn(google, IdentityLinking.REPLACE, callback())
         purchaseCompletes()
 
         explicitError!!.invoke(PurchasesError(PurchasesErrorCode.InvalidCredentialsError))
@@ -139,12 +140,26 @@ internal class PurchasesIdentitySequencingTest : BasePurchasesTest() {
         every { mockTokenManager.enabled } returns iamEnabled
         every { mockIdentityManager.checkIAMLoginNeeded(capture(needChecks)) } just Runs
         every { mockIdentityManager.needsIAMLogin() } returns true
-        every { mockIdentityManager.logIn(Identity.anonymous, any<(CustomerInfo, String) -> Unit>(), any()) } answers {
-            bootstrapSuccess = secondArg()
+        every {
+            mockIdentityManager.logIn(
+                Identity.anonymous,
+                IdentityLinking.REPLACE,
+                any<(CustomerInfo, String) -> Unit>(),
+                any(),
+            )
+        } answers {
+            bootstrapSuccess = thirdArg()
         }
-        every { mockIdentityManager.logIn(google, any<(CustomerInfo, String) -> Unit>(), any()) } answers {
-            explicitSuccess = secondArg()
-            explicitError = thirdArg()
+        every {
+            mockIdentityManager.logIn(
+                google,
+                IdentityLinking.REPLACE,
+                any<(CustomerInfo, String) -> Unit>(),
+                any(),
+            )
+        } answers {
+            explicitSuccess = thirdArg()
+            explicitError = arg(3)
         }
         every { mockIdentityManager.logOut(any()) } answers { logOutCompletion = firstArg() }
         mockOfferingsManagerAppForeground()

@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.identity.AuthenticationDelegate
 import com.revenuecat.purchases.identity.Identity
+import com.revenuecat.purchases.identity.IdentityLinking
 import com.revenuecat.purchases.identity.IdentityManager
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import io.mockk.Runs
@@ -41,7 +42,7 @@ internal class PurchasesIAMBootstrapTest : BasePurchasesTest() {
     fun `configure alone does not start the bootstrap login`() {
         configure()
 
-        verify(exactly = 0) { mockIdentityManager.logIn(any<Identity>(), any(), any()) }
+        verify(exactly = 0) { mockIdentityManager.logIn(any<Identity>(), any(), any(), any()) }
     }
 
     @Test
@@ -60,7 +61,7 @@ internal class PurchasesIAMBootstrapTest : BasePurchasesTest() {
         foreground()
         needChecks.single().invoke(false)
 
-        verify(exactly = 0) { mockIdentityManager.logIn(any<Identity>(), any(), any()) }
+        verify(exactly = 0) { mockIdentityManager.logIn(any<Identity>(), any(), any(), any()) }
         assertForegroundWork(refreshedCustomerInfo = true)
     }
 
@@ -71,7 +72,7 @@ internal class PurchasesIAMBootstrapTest : BasePurchasesTest() {
         foreground()
         needChecks.single().invoke(true)
 
-        verify(exactly = 1) { mockIdentityManager.logIn(Identity.anonymous, any(), any()) }
+        verify(exactly = 1) { mockIdentityManager.logIn(Identity.anonymous, IdentityLinking.REPLACE, any(), any()) }
         assertNoForegroundWork()
     }
 
@@ -110,7 +111,7 @@ internal class PurchasesIAMBootstrapTest : BasePurchasesTest() {
 
         bootstrapError!!.invoke(PurchasesError(PurchasesErrorCode.NetworkError))
 
-        verify(exactly = 1) { mockIdentityManager.logIn(Identity.anonymous, any(), any()) }
+        verify(exactly = 1) { mockIdentityManager.logIn(Identity.anonymous, IdentityLinking.REPLACE, any(), any()) }
         assertForegroundWork(refreshedCustomerInfo = true)
     }
 
@@ -124,7 +125,7 @@ internal class PurchasesIAMBootstrapTest : BasePurchasesTest() {
         foreground()
         needChecks.last().invoke(true)
 
-        verify(exactly = 2) { mockIdentityManager.logIn(Identity.anonymous, any(), any()) }
+        verify(exactly = 2) { mockIdentityManager.logIn(Identity.anonymous, IdentityLinking.REPLACE, any(), any()) }
     }
 
     @Test
@@ -162,7 +163,7 @@ internal class PurchasesIAMBootstrapTest : BasePurchasesTest() {
 
         bootstrapSuccess!!.invoke(mockInfo, serverID)
 
-        verify(exactly = 1) { mockIdentityManager.logIn(Identity.anonymous, any(), any()) }
+        verify(exactly = 1) { mockIdentityManager.logIn(Identity.anonymous, IdentityLinking.REPLACE, any(), any()) }
         verify(exactly = 1) { mockBillingAbstract.queryProductDetailsAsync(any(), any(), any(), any()) }
     }
 
@@ -173,7 +174,7 @@ internal class PurchasesIAMBootstrapTest : BasePurchasesTest() {
         capturedPurchasesUpdatedListener.captured.onPurchasesUpdated(listOf(purchase()))
         needChecks.single().invoke(true)
 
-        verify(exactly = 1) { mockIdentityManager.logIn(Identity.anonymous, any(), any()) }
+        verify(exactly = 1) { mockIdentityManager.logIn(Identity.anonymous, IdentityLinking.REPLACE, any(), any()) }
         verify(exactly = 0) { mockBillingAbstract.queryProductDetailsAsync(any(), any(), any(), any()) }
     }
 
@@ -215,7 +216,7 @@ internal class PurchasesIAMBootstrapTest : BasePurchasesTest() {
         needChecks.single().invoke(false)
 
         verify(exactly = 1) { mockSyncPurchasesHelper.syncPurchases(any(), any(), any(), any()) }
-        verify(exactly = 0) { mockIdentityManager.logIn(any<Identity>(), any(), any()) }
+        verify(exactly = 0) { mockIdentityManager.logIn(any<Identity>(), any(), any(), any()) }
     }
 
     @Test
@@ -231,7 +232,7 @@ internal class PurchasesIAMBootstrapTest : BasePurchasesTest() {
         // Evaluated before the bootstrap finished, this check still says "needed".
         needChecks.last().invoke(true)
 
-        verify(exactly = 1) { mockIdentityManager.logIn(Identity.anonymous, any(), any()) }
+        verify(exactly = 1) { mockIdentityManager.logIn(Identity.anonymous, IdentityLinking.REPLACE, any(), any()) }
         verify(exactly = 1) { mockBillingAbstract.queryProductDetailsAsync(any(), any(), any(), any()) }
     }
 
@@ -279,7 +280,7 @@ internal class PurchasesIAMBootstrapTest : BasePurchasesTest() {
         configure()
         mockOfferingsManagerFetchOfferings(serverID)
         val identity = Identity.google("google-token".toByteArray())
-        every { mockIdentityManager.logIn(identity, captureLambda(), any()) } answers {
+        every { mockIdentityManager.logIn(identity, IdentityLinking.REPLACE, captureLambda(), any()) } answers {
             lambda<(CustomerInfo, String) -> Unit>().captured.invoke(mockInfo, serverID)
         }
         var received: CustomerInfo? = null
@@ -376,9 +377,16 @@ internal class PurchasesIAMBootstrapTest : BasePurchasesTest() {
         anonymousSetup(anonymous = false)
         every { mockIdentityManager.checkIAMLoginNeeded(capture(needChecks)) } just Runs
         every { mockIdentityManager.needsIAMLogin() } answers { loginStillNeeded }
-        every { mockIdentityManager.logIn(Identity.anonymous, any<(CustomerInfo, String) -> Unit>(), any()) } answers {
-            bootstrapSuccess = secondArg()
-            bootstrapError = thirdArg()
+        every {
+            mockIdentityManager.logIn(
+                Identity.anonymous,
+                IdentityLinking.REPLACE,
+                any<(CustomerInfo, String) -> Unit>(),
+                any(),
+            )
+        } answers {
+            bootstrapSuccess = thirdArg()
+            bootstrapError = arg(3)
         }
         mockOfferingsManagerAppForeground()
         every { mockCustomerInfoHelper.retrieveCustomerInfo(any(), any(), any(), any(), any(), any()) } just Runs

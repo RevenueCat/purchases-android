@@ -288,6 +288,46 @@ class AuthenticationTest {
     }
 
     @Test
+    fun `logIn replaces the current identity`() = runTest {
+        authentication(tokenManager()).logIn(Identity.anonymous, RecordingCallback())
+
+        assertThat(flows.loggedInLinking).isEqualTo(IdentityLinking.REPLACE)
+    }
+
+    @Test
+    fun `linkIdentity links the identity and returns the CustomerInfo`() = runTest {
+        val callback = RecordingCallback()
+        val identity = Identity.google("google-token".toByteArray())
+
+        authentication(tokenManager()).linkIdentity(identity, callback)
+        flows.pendingLogIn!!.onReceived(customerInfo)
+
+        assertThat(flows.loggedInWith).isEqualTo(identity)
+        assertThat(flows.loggedInLinking).isEqualTo(IdentityLinking.LINK)
+        assertThat(callback.infos).containsExactly(customerInfo)
+    }
+
+    @Test
+    fun `linkIdentity rejects an anonymous identity without logging in`() = runTest {
+        val callback = RecordingCallback()
+
+        authentication(tokenManager()).linkIdentity(Identity.anonymous, callback)
+
+        assertThat(flows.pendingLogIn).isNull()
+        assertThat(callback.errors.single().code).isEqualTo(PurchasesErrorCode.UnsupportedError)
+    }
+
+    @Test
+    fun `linkIdentity passes the error through`() = runTest {
+        val callback = RecordingCallback()
+
+        authentication(tokenManager()).linkIdentity(Identity.google("google-token".toByteArray()), callback)
+        flows.pendingLogIn!!.onError(networkError)
+
+        assertThat(callback.errors).containsExactly(networkError)
+    }
+
+    @Test
     fun `logOut returns the anonymous user's CustomerInfo`() = runTest {
         val callback = RecordingCallback()
 
@@ -305,6 +345,86 @@ class AuthenticationTest {
 
         assertThat(flows.pendingLogOut).isNull()
         assertThat(callback.errors.single().code).isEqualTo(PurchasesErrorCode.UnsupportedError)
+    }
+
+    @Test
+    fun `logIn fails while a logIn is in progress`() = runTest {
+        val authentication = authentication(tokenManager())
+        val callback = RecordingCallback()
+
+        authentication.logIn(Identity.anonymous, RecordingCallback())
+        val first = flows.pendingLogIn
+        authentication.logIn(Identity.anonymous, callback)
+
+        assertThat(flows.pendingLogIn).isSameAs(first)
+        assertThat(callback.errors.single().code).isEqualTo(PurchasesErrorCode.OperationAlreadyInProgressError)
+    }
+
+    @Test
+    fun `linkIdentity fails while a logIn is in progress`() = runTest {
+        val authentication = authentication(tokenManager())
+        val callback = RecordingCallback()
+
+        authentication.logIn(Identity.anonymous, RecordingCallback())
+        authentication.linkIdentity(Identity.google("google-token".toByteArray()), callback)
+
+        assertThat(flows.loggedInLinking).isEqualTo(IdentityLinking.REPLACE)
+        assertThat(callback.errors.single().code).isEqualTo(PurchasesErrorCode.OperationAlreadyInProgressError)
+    }
+
+    @Test
+    fun `logOut fails while a linkIdentity is in progress`() = runTest {
+        val authentication = authentication(tokenManager())
+        val callback = RecordingCallback()
+
+        authentication.linkIdentity(Identity.google("google-token".toByteArray()), RecordingCallback())
+        authentication.logOut(callback)
+
+        assertThat(flows.pendingLogOut).isNull()
+        assertThat(callback.errors.single().code).isEqualTo(PurchasesErrorCode.OperationAlreadyInProgressError)
+    }
+
+    @Test
+    fun `logIn fails while a logOut is in progress`() = runTest {
+        val authentication = authentication(tokenManager())
+        val callback = RecordingCallback()
+
+        authentication.logOut(RecordingCallback())
+        authentication.logIn(Identity.anonymous, callback)
+
+        assertThat(flows.pendingLogIn).isNull()
+        assertThat(callback.errors.single().code).isEqualTo(PurchasesErrorCode.OperationAlreadyInProgressError)
+    }
+
+    @Test
+    fun `an operation can start from the callback of the previous one`() = runTest {
+        val authentication = authentication(tokenManager())
+        val linkCallback = RecordingCallback()
+
+        authentication.logIn(
+            Identity.anonymous,
+            object : ReceiveCustomerInfoCallback {
+                override fun onReceived(customerInfo: CustomerInfo) =
+                    authentication.linkIdentity(Identity.google("google-token".toByteArray()), linkCallback)
+
+                override fun onError(error: PurchasesError) = Unit
+            },
+        )
+        flows.pendingLogIn!!.onReceived(customerInfo)
+
+        assertThat(flows.loggedInLinking).isEqualTo(IdentityLinking.LINK)
+        assertThat(linkCallback.errors).isEmpty()
+    }
+
+    @Test
+    fun `a failed operation ends it`() = runTest {
+        val authentication = authentication(tokenManager())
+
+        authentication.logIn(Identity.anonymous, RecordingCallback())
+        flows.pendingLogIn!!.onError(networkError)
+        authentication.logOut(RecordingCallback())
+
+        assertThat(flows.pendingLogOut).isNotNull
     }
 
     @Test
@@ -345,6 +465,18 @@ class AuthenticationTest {
         flows.pendingLogIn!!.onError(networkError)
 
         assertThat((result.await().exceptionOrNull() as PurchasesException).error).isEqualTo(networkError)
+    }
+
+    @Test
+    fun `awaitLinkIdentity links the identity and returns the CustomerInfo`() = runTest {
+        val authentication = authentication(tokenManager())
+        val result = async { authentication.awaitLinkIdentity(Identity.google("google-token".toByteArray())) }
+        runCurrent()
+
+        flows.pendingLogIn!!.onReceived(customerInfo)
+
+        assertThat(result.await()).isEqualTo(customerInfo)
+        assertThat(flows.loggedInLinking).isEqualTo(IdentityLinking.LINK)
     }
 
     @Test
@@ -406,11 +538,13 @@ class AuthenticationTest {
 
     private class FakeFlows : Authentication.IdentityFlows {
         var loggedInWith: Identity? = null
+        var loggedInLinking: IdentityLinking? = null
         var pendingLogIn: ReceiveCustomerInfoCallback? = null
         var pendingLogOut: ReceiveCustomerInfoCallback? = null
 
-        override fun logIn(identity: Identity, callback: ReceiveCustomerInfoCallback) {
+        override fun logIn(identity: Identity, linking: IdentityLinking, callback: ReceiveCustomerInfoCallback) {
             loggedInWith = identity
+            loggedInLinking = linking
             pendingLogIn = callback
         }
 

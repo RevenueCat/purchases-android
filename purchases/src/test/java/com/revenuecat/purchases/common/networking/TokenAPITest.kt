@@ -15,6 +15,8 @@ import com.revenuecat.purchases.common.CurrentThreadExecutorService
 import com.revenuecat.purchases.common.HTTPClient
 import com.revenuecat.purchases.common.createResult
 import com.revenuecat.purchases.identity.Identity
+import com.revenuecat.purchases.identity.IdentityLinking.LINK
+import com.revenuecat.purchases.identity.IdentityLinking.REPLACE
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -66,7 +68,7 @@ class TokenAPITest {
         respond(Endpoint.TokenLogin, loginResponse(appUserID = "new-user"))
         var loggedInAs: String? = null
 
-        tokenAPI.logIn("current-user", Identity.google("google-token".toByteArray()), { loggedInAs = it }, ::fail)
+        tokenAPI.logIn("current-user", Identity.google("google-token".toByteArray()), REPLACE, { loggedInAs = it }, ::fail)
         dispatcher.runAll()
 
         assertThat(loggedInAs).isEqualTo("new-user")
@@ -76,14 +78,38 @@ class TokenAPITest {
     }
 
     @Test
-    fun `logIn links to the current user's ID token`() {
+    fun `linking logIn links to the current user's ID token`() {
         every { tokenManager.currentIDToken("current-user") } returns "current-id-token"
         respond(Endpoint.TokenLogin, loginResponse(appUserID = "new-user"))
 
-        tokenAPI.logIn("current-user", Identity.google("google-token".toByteArray()), {}, ::fail)
+        tokenAPI.logIn("current-user", Identity.google("google-token".toByteArray()), LINK, {}, ::fail)
         dispatcher.runAll()
 
         assertThat(bodySlot.captured["link_to_id"]).isEqualTo("current-id-token")
+    }
+
+    @Test
+    fun `replacing logIn does not link to the current user's ID token`() {
+        every { tokenManager.currentIDToken("current-user") } returns "current-id-token"
+        respond(Endpoint.TokenLogin, loginResponse(appUserID = "new-user"))
+
+        tokenAPI.logIn("current-user", Identity.google("google-token".toByteArray()), REPLACE, {}, ::fail)
+        dispatcher.runAll()
+
+        assertThat(bodySlot.captured).doesNotContainKey("link_to_id")
+        verify(exactly = 0) { tokenManager.currentIDToken(any()) }
+    }
+
+    @Test
+    fun `replacing and linking logIns with the same identity are not shared`() {
+        respond(Endpoint.TokenLogin, loginResponse(appUserID = "new-user"))
+        val identity = Identity.google("google-token".toByteArray())
+
+        tokenAPI.logIn("current-user", identity, REPLACE, {}, ::fail)
+        tokenAPI.logIn("current-user", identity, LINK, {}, ::fail)
+        dispatcher.runAll()
+
+        verify(exactly = 2) { httpClient.performRequest(any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -92,8 +118,8 @@ class TokenAPITest {
         val results = mutableListOf<String>()
         val identity = Identity.google("google-token".toByteArray())
 
-        tokenAPI.logIn("current-user", identity, { results.add(it) }, ::fail)
-        tokenAPI.logIn("current-user", identity, { results.add(it) }, ::fail)
+        tokenAPI.logIn("current-user", identity, REPLACE, { results.add(it) }, ::fail)
+        tokenAPI.logIn("current-user", identity, REPLACE, { results.add(it) }, ::fail)
         dispatcher.runAll()
 
         assertThat(results).containsExactly("new-user", "new-user")
@@ -104,8 +130,8 @@ class TokenAPITest {
     fun `logIns with different identities are not shared`() {
         respond(Endpoint.TokenLogin, loginResponse(appUserID = "new-user"))
 
-        tokenAPI.logIn("current-user", Identity.google("one".toByteArray()), {}, ::fail)
-        tokenAPI.logIn("current-user", Identity.google("two".toByteArray()), {}, ::fail)
+        tokenAPI.logIn("current-user", Identity.google("one".toByteArray()), REPLACE, {}, ::fail)
+        tokenAPI.logIn("current-user", Identity.google("two".toByteArray()), REPLACE, {}, ::fail)
         dispatcher.runAll()
 
         verify(exactly = 2) { httpClient.performRequest(any(), any(), any(), any(), any()) }
@@ -119,8 +145,8 @@ class TokenAPITest {
         )
         val errors = mutableListOf<PurchasesError>()
 
-        tokenAPI.logIn("current-user", Identity.google("token".toByteArray()), { fail() }, { errors.add(it) })
-        tokenAPI.logIn("current-user", Identity.google("token".toByteArray()), { fail() }, { errors.add(it) })
+        tokenAPI.logIn("current-user", Identity.google("token".toByteArray()), REPLACE, { fail() }, { errors.add(it) })
+        tokenAPI.logIn("current-user", Identity.google("token".toByteArray()), REPLACE, { fail() }, { errors.add(it) })
         dispatcher.runAll()
 
         assertThat(errors.map { it.code }).containsOnly(PurchasesErrorCode.InvalidCredentialsError).hasSize(2)
@@ -132,7 +158,7 @@ class TokenAPITest {
         every { httpClient.performRequest(any(), any(), any(), any(), any()) } throws IOException("offline")
         var error: PurchasesError? = null
 
-        tokenAPI.logIn("current-user", Identity.google("token".toByteArray()), { fail() }, { error = it })
+        tokenAPI.logIn("current-user", Identity.google("token".toByteArray()), REPLACE, { fail() }, { error = it })
         dispatcher.runAll()
 
         assertThat(error?.code).isEqualTo(PurchasesErrorCode.NetworkError)
@@ -143,7 +169,7 @@ class TokenAPITest {
     fun `logIn with an invalid identity token fails without a network call`() {
         var error: PurchasesError? = null
 
-        tokenAPI.logIn("current-user", Identity.google(ByteArray(0)), { fail() }, { error = it })
+        tokenAPI.logIn("current-user", Identity.google(ByteArray(0)), REPLACE, { fail() }, { error = it })
 
         assertThat(error?.code).isEqualTo(PurchasesErrorCode.InvalidCredentialsError)
         assertThat(dispatcher.pending).isEmpty()
@@ -154,7 +180,7 @@ class TokenAPITest {
         every { tokenManager.enabled } returns false
         var error: PurchasesError? = null
 
-        tokenAPI.logIn("current-user", Identity.google("token".toByteArray()), { fail() }, { error = it })
+        tokenAPI.logIn("current-user", Identity.google("token".toByteArray()), REPLACE, { fail() }, { error = it })
 
         assertThat(error?.code).isEqualTo(PurchasesErrorCode.ConfigurationError)
         assertThat(dispatcher.pending).isEmpty()

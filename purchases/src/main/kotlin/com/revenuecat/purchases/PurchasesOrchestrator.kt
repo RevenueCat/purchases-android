@@ -94,6 +94,7 @@ import com.revenuecat.purchases.google.originalGooglePurchase
 import com.revenuecat.purchases.identity.Authentication
 import com.revenuecat.purchases.identity.AuthenticationReporter
 import com.revenuecat.purchases.identity.Identity
+import com.revenuecat.purchases.identity.IdentityLinking
 import com.revenuecat.purchases.identity.IdentityManager
 import com.revenuecat.purchases.interfaces.Callback
 import com.revenuecat.purchases.interfaces.GetAdRewardsCallback
@@ -432,8 +433,11 @@ internal class PurchasesOrchestrator(
             tokenManager,
             currentAppUserID = { identityManager.currentAppUserID },
             flows = object : Authentication.IdentityFlows {
-                override fun logIn(identity: Identity, callback: ReceiveCustomerInfoCallback) =
-                    this@PurchasesOrchestrator.logIn(identity, callback)
+                override fun logIn(
+                    identity: Identity,
+                    linking: IdentityLinking,
+                    callback: ReceiveCustomerInfoCallback,
+                ) = this@PurchasesOrchestrator.logIn(identity, linking, callback)
 
                 override fun logOut(callback: ReceiveCustomerInfoCallback) =
                     this@PurchasesOrchestrator.logOut(callback)
@@ -1245,9 +1249,14 @@ internal class PurchasesOrchestrator(
     }
 
     /** IAM login with [identity]. Success runs the same follow-up as a login by app user ID. */
-    fun logIn(identity: Identity, callback: ReceiveCustomerInfoCallback) = runIdentityOperation { finish ->
+    fun logIn(
+        identity: Identity,
+        linking: IdentityLinking,
+        callback: ReceiveCustomerInfoCallback,
+    ) = runIdentityOperation { finish ->
         identityManager.logIn(
             identity,
+            linking,
             onSuccess = { customerInfo, appUserID ->
                 dispatch { callback.onReceived(customerInfo) }
                 handleIdentityChange(customerInfo, appUserID)
@@ -1978,6 +1987,7 @@ internal class PurchasesOrchestrator(
     private fun logInThroughIAM() {
         identityManager.logIn(
             Identity.anonymous,
+            IdentityLinking.REPLACE,
             onSuccess = { customerInfo, appUserID ->
                 handleIdentityChange(customerInfo, appUserID)
                 finishIdentityOperation(bootstrapped = true)

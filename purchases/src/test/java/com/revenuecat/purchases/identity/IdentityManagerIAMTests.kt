@@ -208,10 +208,46 @@ class IdentityManagerIAMTests {
 
         assertThat(result).isEqualTo(customerInfo to serverID)
         assertThat(identityManager.currentAppUserID).isEqualTo(serverID)
-        verify(exactly = 1) { tokenAPI.logIn(anonymousID, googleIdentity, any(), any()) }
+        verify(exactly = 1) { tokenAPI.logIn(anonymousID, googleIdentity, any(), any(), any()) }
         verify(exactly = 1) { backend.getCustomerInfo(serverID, false, any(), any()) }
         verify(exactly = 1) { deviceCache.cacheCustomerInfo(serverID, customerInfo) }
         verify(exactly = 0) { backend.logIn(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a replacing IAM logIn from an identified user fails without a request`() = runTest {
+        cachedAppUserID = identifiedID
+        createIdentityManager()
+        stubTokenLogIn(succeedWith = serverID)
+
+        val result = logIn(googleIdentity, IdentityLinking.REPLACE)
+
+        assertThat((result as PurchasesError).code).isEqualTo(PurchasesErrorCode.UnsupportedError)
+        assertThat(identityManager.currentAppUserID).isEqualTo(identifiedID)
+        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a linking IAM logIn from an identified user goes ahead`() = runTest {
+        cachedAppUserID = identifiedID
+        createIdentityManager()
+        stubTokenLogIn(succeedWith = serverID)
+
+        val result = logIn(googleIdentity, IdentityLinking.LINK)
+
+        assertThat(result).isEqualTo(customerInfo to serverID)
+        verify(exactly = 1) { tokenAPI.logIn(identifiedID, googleIdentity, IdentityLinking.LINK, any(), any()) }
+    }
+
+    @Test
+    fun `IAM logIn passes the linking through to the token API`() = runTest {
+        cachedAppUserID = anonymousID
+        createIdentityManager()
+        stubTokenLogIn(succeedWith = serverID)
+
+        logIn(googleIdentity, IdentityLinking.LINK)
+
+        verify(exactly = 1) { tokenAPI.logIn(anonymousID, googleIdentity, IdentityLinking.LINK, any(), any()) }
     }
 
     @Test
@@ -235,7 +271,7 @@ class IdentityManagerIAMTests {
         createIdentityManager()
         stubTokenLogIn(succeedWith = serverID)
 
-        logIn(googleIdentity)
+        logIn(googleIdentity, IdentityLinking.LINK)
 
         verifyOrder {
             deviceCache.clearCachesForAppUserID(identifiedID)
@@ -259,7 +295,7 @@ class IdentityManagerIAMTests {
 
         verifyOrder {
             subscriberAttributesManager.synchronizeSubscriberAttributesForAllUsers(anonymousID, any(), any())
-            tokenAPI.logIn(anonymousID, googleIdentity, any(), any())
+            tokenAPI.logIn(anonymousID, googleIdentity, any(), any(), any())
         }
     }
 
@@ -307,7 +343,7 @@ class IdentityManagerIAMTests {
             saveIDToken(serverID, amr = listOf("anonymous", "google"))
             stubTokenLogIn(succeedWith = identifiedID)
 
-            logIn(googleIdentity)
+            logIn(googleIdentity, IdentityLinking.LINK)
 
             verify(exactly = 0) { subscriberAttributesManager.copyUnsyncedSubscriberAttributes(any(), any()) }
             verify(exactly = 1) { paywallAssetWarming.clearWebViewStorage() }
@@ -355,7 +391,7 @@ class IdentityManagerIAMTests {
 
         assertThat((result as PurchasesError).code).isEqualTo(PurchasesErrorCode.ConfigurationError)
         assertThat(identityManager.currentAppUserID).isEqualTo(anonymousID)
-        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any()) }
+        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -366,7 +402,7 @@ class IdentityManagerIAMTests {
         val result = logIn(googleIdentity)
 
         assertThat((result as PurchasesError).code).isEqualTo(PurchasesErrorCode.UnsupportedError)
-        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any()) }
+        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any(), any()) }
     }
 
     // endregion
@@ -518,7 +554,7 @@ class IdentityManagerIAMTests {
         assertThat(tokenManager.hasCurrentAccessToken(serverID)).isTrue()
         verifyOrder {
             tokenAPI.revokeTokens(identifiedID, any(), any())
-            tokenAPI.logIn(identifiedID, Identity.anonymous, any(), any())
+            tokenAPI.logIn(identifiedID, Identity.anonymous, IdentityLinking.REPLACE, any(), any())
             deviceCache.clearCachesForAppUserID(identifiedID)
             deviceCache.cacheAppUserID(serverID)
         }
@@ -548,7 +584,7 @@ class IdentityManagerIAMTests {
 
         assertThat(error).isEqualTo(revokeError)
         assertThat(identityManager.currentAppUserID).isEqualTo(identifiedID)
-        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any()) }
+        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any(), any()) }
         verify(exactly = 0) { deviceCache.clearCachesForAppUserID(any()) }
         verify(exactly = 0) { backend.clearCaches() }
     }
@@ -582,7 +618,7 @@ class IdentityManagerIAMTests {
         assertThat(error).isNull()
         assertThat(IdentityManager.isUserIDAnonymous(identityManager.currentAppUserID)).isTrue()
         verify(exactly = 0) { tokenAPI.revokeTokens(any(), any(), any()) }
-        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any()) }
+        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any(), any()) }
     }
 
     // endregion
@@ -597,7 +633,7 @@ class IdentityManagerIAMTests {
         identityManager.configure(null)
         advanceUntilIdle()
 
-        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any()) }
+        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any(), any()) }
     }
 
     // endregion
@@ -647,10 +683,10 @@ class IdentityManagerIAMTests {
         stubTokenLogIn(succeedWith = serverID)
 
         logIn(googleIdentity)
-        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any()) }
+        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any(), any()) }
         advanceUntilIdle()
 
-        verify(exactly = 1) { tokenAPI.logIn(anonymousID, googleIdentity, any(), any()) }
+        verify(exactly = 1) { tokenAPI.logIn(anonymousID, googleIdentity, any(), any(), any()) }
     }
 
     @Test
@@ -665,7 +701,7 @@ class IdentityManagerIAMTests {
         assertThat((logInResult as PurchasesError).code).isEqualTo(PurchasesErrorCode.UnknownError)
         assertThat(identityManager.currentAppUserID).isEqualTo(identifiedID)
         verify(exactly = 0) { tokenAPI.revokeTokens(any(), any(), any()) }
-        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any()) }
+        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any(), any()) }
     }
 
     // endregion
@@ -706,7 +742,7 @@ class IdentityManagerIAMTests {
         cachedAppUserID = anonymousID
         createIdentityManager()
         val pending = deferTokenLogIn()
-        identityManager.logIn(googleIdentity, { _, _ -> }, { })
+        identityManager.logIn(googleIdentity, IdentityLinking.REPLACE, { _, _ -> }, { })
         identityManager.switchUser(identifiedID)
         var changes = 0
         identityManager.setIdentityChangeListener { changes++ }
@@ -726,7 +762,12 @@ class IdentityManagerIAMTests {
         createIdentityManager()
         val pending = deferTokenLogIn()
         var result: Any? = null
-        identityManager.logIn(googleIdentity, { info, appUserID -> result = info to appUserID }, { result = it })
+        identityManager.logIn(
+            googleIdentity,
+            IdentityLinking.REPLACE,
+            { info, appUserID -> result = info to appUserID },
+            { result = it },
+        )
 
         identityManager.switchUser(identifiedID)
         pending.onSuccess(serverID)
@@ -743,7 +784,7 @@ class IdentityManagerIAMTests {
         cachedAppUserID = anonymousID
         createIdentityManager()
         val pending = deferTokenLogIn()
-        identityManager.logIn(Identity.anonymous, { _, _ -> }, { })
+        identityManager.logIn(Identity.anonymous, IdentityLinking.REPLACE, { _, _ -> }, { })
 
         every { backend.logIn(anonymousID, identifiedID, any(), any()) } answers {
             thirdArg<(CustomerInfo, Boolean) -> Unit>()(customerInfo, false)
@@ -765,7 +806,12 @@ class IdentityManagerIAMTests {
             deliverCustomerInfo = { thirdArg<(CustomerInfo) -> Unit>()(customerInfo) }
         }
         var result: Any? = null
-        identityManager.logIn(googleIdentity, { info, appUserID -> result = info to appUserID }, { result = it })
+        identityManager.logIn(
+            googleIdentity,
+            IdentityLinking.REPLACE,
+            { info, appUserID -> result = info to appUserID },
+            { result = it },
+        )
 
         identityManager.switchUser(identifiedID)
         deliverCustomerInfo()
@@ -798,7 +844,7 @@ class IdentityManagerIAMTests {
             subscriberAttributesManager.synchronizeSubscriberAttributesForAllUsers(identifiedID, any(), any())
         }
         verify(exactly = 0) { tokenAPI.revokeTokens(any(), any(), any()) }
-        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any()) }
+        verify(exactly = 0) { tokenAPI.logIn(any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -868,9 +914,9 @@ class IdentityManagerIAMTests {
     }
 
     // Returns (CustomerInfo, appUserID) on success, or the PurchasesError.
-    private fun logIn(identity: Identity): Any? {
+    private fun logIn(identity: Identity, linking: IdentityLinking = IdentityLinking.REPLACE): Any? {
         var result: Any? = null
-        identityManager.logIn(identity, { info, appUserID -> result = info to appUserID }, { result = it })
+        identityManager.logIn(identity, linking, { info, appUserID -> result = info to appUserID }, { result = it })
         return result
     }
 
@@ -882,20 +928,20 @@ class IdentityManagerIAMTests {
 
     private fun deferTokenLogIn(): PendingLogIn {
         val pending = PendingLogIn()
-        every { tokenAPI.logIn(any(), any(), any(), any()) } answers {
-            pending.onSuccess = thirdArg()
-            pending.onError = arg(3)
+        every { tokenAPI.logIn(any(), any(), any(), any(), any()) } answers {
+            pending.onSuccess = arg(3)
+            pending.onError = arg(4)
         }
         return pending
     }
 
     private fun stubTokenLogIn(succeedWith: String? = null, failWith: PurchasesError? = null) {
-        every { tokenAPI.logIn(any(), any(), any(), any()) } answers {
+        every { tokenAPI.logIn(any(), any(), any(), any(), any()) } answers {
             if (succeedWith != null) {
                 tokenManager.saveTokens(succeedWith, accessToken = "access", refreshToken = "refresh", idToken = null)
-                thirdArg<(String) -> Unit>()(succeedWith)
+                arg<(String) -> Unit>(3)(succeedWith)
             }
-            if (failWith != null) arg<(PurchasesError) -> Unit>(3)(failWith)
+            if (failWith != null) arg<(PurchasesError) -> Unit>(4)(failWith)
         }
     }
 

@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.InternalRevenueCatAPI
+import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.common.DefaultDateProvider
 import com.revenuecat.purchases.common.SharedPreferencesManager
 import com.revenuecat.purchases.common.caching.DeviceCache
@@ -25,7 +26,7 @@ internal class IAMLoginEndToEndTest : IAMEndToEndTest() {
     private val oidc = Identity.oidc("oidc-id-token".toByteArray())
 
     @Test
-    fun `signing in twice to the same account keeps its delivery count`() {
+    fun `linking the account it's signed in to keeps its delivery count`() {
         configure()
         foregroundAndBootstrap()
         awaitCustomerInfo { purchases.authentication.logIn(oidc, it) }.getOrThrow()
@@ -40,7 +41,7 @@ internal class IAMLoginEndToEndTest : IAMEndToEndTest() {
         try {
             history.record(currentAppUserID, "rule")
             assertThat(count()).isEqualTo(1L)
-            awaitCustomerInfo { purchases.authentication.logIn(oidc, it) }.getOrThrow()
+            awaitCustomerInfo { purchases.authentication.linkIdentity(oidc, it) }.getOrThrow()
             assertThat(currentAppUserID).isEqualTo(IDENTIFIED)
             assertThat(count()).isEqualTo(1L)
         } finally {
@@ -50,12 +51,45 @@ internal class IAMLoginEndToEndTest : IAMEndToEndTest() {
     }
 
     @Test
-    fun `logging in links the anonymous identity and switches to the identified user`() {
+    fun `logging in replaces the anonymous identity and switches to the identified user`() {
+        configure()
+        foregroundAndBootstrap()
+
+        val result = awaitCustomerInfo { purchases.authentication.logIn(oidc, it) }
+
+        val login = backend.requests("/auth/login").last()
+        assertThat(login.body?.getString("method")).isEqualTo("oidc")
+        assertThat(login.body?.getString("id_token")).isEqualTo("oidc-id-token")
+        assertThat(login.body?.has("link_to_id")).isFalse()
+        assertThat(login.authorization).isEqualTo("Bearer $API_KEY")
+        assertThat(currentAppUserID).isEqualTo(IDENTIFIED)
+        assertThat(result.getOrThrow().originalAppUserId).isEqualTo(IDENTIFIED)
+        assertThat(lastCallbackThread).isEqualTo(mainThread)
+        assertThat(purchases.isAnonymous).isFalse()
+    }
+
+    @Test
+    fun `logging in from an identified user fails without a request and keeps the user`() {
+        configure()
+        foregroundAndBootstrap()
+        awaitCustomerInfo { purchases.authentication.logIn(oidc, it) }.getOrThrow()
+        val logins = backend.requests("/auth/login").size
+
+        val result = awaitCustomerInfo { purchases.authentication.logIn(oidc, it) }
+
+        assertThat((result.exceptionOrNull() as IAMEndToEndTest.PurchasesErrorException).error.code)
+            .isEqualTo(PurchasesErrorCode.UnsupportedError)
+        assertThat(backend.requests("/auth/login")).hasSize(logins)
+        assertThat(currentAppUserID).isEqualTo(IDENTIFIED)
+    }
+
+    @Test
+    fun `linking an identity links the anonymous identity and switches to the identified user`() {
         configure()
         foregroundAndBootstrap()
         val anonymousIDToken = backend.issuedTokens.single().getString("id_token")
 
-        val result = awaitCustomerInfo { purchases.authentication.logIn(oidc, it) }
+        val result = awaitCustomerInfo { purchases.authentication.linkIdentity(oidc, it) }
 
         val login = backend.requests("/auth/login").last()
         assertThat(login.body?.getString("method")).isEqualTo("oidc")

@@ -12,6 +12,7 @@ import com.revenuecat.purchases.common.Dispatcher
 import com.revenuecat.purchases.common.HTTPClient
 import com.revenuecat.purchases.common.debugLog
 import com.revenuecat.purchases.identity.Identity
+import com.revenuecat.purchases.identity.IdentityLinking
 import com.revenuecat.purchases.strings.NetworkStrings
 
 /**
@@ -31,12 +32,13 @@ internal class TokenAPI(
     private val revokeCallbacks = mutableMapOf<CallbackCacheKey, MutableList<RevokeCallback>>()
 
     /**
-     * Exchanges [identity] for tokens, linking it to [currentAppUserID]'s identity when that user has an ID
-     * token. [onSuccess] receives the app user ID the new tokens belong to.
+     * Exchanges [identity] for tokens. With [IdentityLinking.LINK], it's linked to [currentAppUserID]'s
+     * identity when that user has an ID token. [onSuccess] receives the app user ID the new tokens belong to.
      */
     fun logIn(
         currentAppUserID: String,
         identity: Identity,
+        linking: IdentityLinking,
         onSuccess: (appUserID: String) -> Unit,
         onError: (PurchasesError) -> Unit,
     ) {
@@ -49,8 +51,13 @@ internal class TokenAPI(
             onError(PurchasesError(PurchasesErrorCode.InvalidCredentialsError, "Invalid identity token."))
             return
         }
-        val body = TokenLoginOperation.body(token, linkToID = tokenManager.currentIDToken(currentAppUserID))
-        val cacheKey = listOf(currentAppUserID, token.cacheIdentifier)
+        val linkToID = when (linking) {
+            IdentityLinking.REPLACE -> null
+            IdentityLinking.LINK -> tokenManager.currentIDToken(currentAppUserID)
+        }
+        val body = TokenLoginOperation.body(token, linkToID)
+        // A replacing and a linking login with the same token are different requests.
+        val cacheKey = listOf(currentAppUserID, token.cacheIdentifier, linking.name)
         val call = object : Dispatcher.AsyncCall() {
             override fun call(): HTTPResult = post(Endpoint.TokenLogin, body)
 

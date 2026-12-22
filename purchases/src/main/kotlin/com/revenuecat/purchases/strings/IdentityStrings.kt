@@ -21,6 +21,8 @@ internal object IdentityStrings {
         "treated as anonymous."
     const val SETTING_NEW_ANON_ID = "Setting new anonymous App User ID - %s"
     const val LOG_OUT_CALLED_ON_ANONYMOUS_USER = "Called logOut but the current user is anonymous"
+    const val IAM_LOG_IN_CALLED_ON_IDENTIFIED_USER =
+        "Logging in requires an anonymous user: use linkIdentity, or log out first."
     const val LOG_OUT_SUCCESSFUL = "Logged out successfully"
     const val INVALIDATING_CACHED_ETAG_CACHE = "Detected unverified cached CustomerInfo but verification " +
         "is enabled. Invalidating Etag cache."

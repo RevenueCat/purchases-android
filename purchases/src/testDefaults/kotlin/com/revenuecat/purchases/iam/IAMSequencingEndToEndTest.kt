@@ -70,14 +70,14 @@ internal class IAMSequencingEndToEndTest : IAMEndToEndTest() {
     }
 
     @Test
-    fun `an explicit login during the bootstrap waits for it and links its identity`() {
+    fun `an linking login during the bootstrap waits for it and links its identity`() {
         configure()
         backend.hold("/auth/login")
         foreground()
         awaitUntil("the bootstrap login in flight") { backend.requests("/auth/login").isNotEmpty() }
 
         var login: Result<CustomerInfo>? = null
-        purchases.authentication.logIn(oidc, recordingCallback { login = it })
+        purchases.authentication.linkIdentity(oidc, recordingCallback { login = it })
         idleMainLooper()
 
         backend.release("/auth/login")
