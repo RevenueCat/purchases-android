@@ -22,10 +22,12 @@ import com.android.billingclient.api.PendingPurchasesParams
 import com.revenuecat.purchases.ads.ConfiguredAdRewardsProvider
 import com.revenuecat.purchases.ads.events.AdTracker
 import com.revenuecat.purchases.blockstore.BlockstoreHelper
+import com.revenuecat.purchases.checkpoints.CheckpointIdentifierValidator
 import com.revenuecat.purchases.checkpoints.CheckpointResolution
 import com.revenuecat.purchases.checkpoints.CheckpointType
 import com.revenuecat.purchases.checkpoints.CheckpointWorkflowResolver
 import com.revenuecat.purchases.checkpoints.CheckpointWorkflowResolverImpl
+import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier
 import com.revenuecat.purchases.checkpoints.toCheckpointEvent
 import com.revenuecat.purchases.common.AppConfig
 import com.revenuecat.purchases.common.Backend
@@ -148,12 +150,20 @@ import com.revenuecat.purchases.utils.Result
 import com.revenuecat.purchases.utils.isAndroidNOrNewer
 import com.revenuecat.purchases.virtualcurrencies.VirtualCurrencies
 import com.revenuecat.purchases.virtualcurrencies.VirtualCurrencyManager
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.net.URL
 import java.util.Collections
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.resume
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -317,6 +327,33 @@ internal class PurchasesOrchestrator(
     val currentActivity: Activity?
         get() = currentActivityTracker.currentActivity
 
+    private var foregroundNumber = 0L
+    private val checkpointForeground = MutableStateFlow<Long?>(null)
+
+    val checkpointForegrounds: Flow<Long>
+        get() = channelFlow {
+            checkpointForeground.collectLatest { foreground ->
+                if (foreground == null) return@collectLatest
+                suspendCancellableCoroutine<Unit> { continuation ->
+                    whenIdentitySettled { continuation.resume(Unit) }
+                }
+                currentActivityTracker.activityChanges.first { currentActivity != null }
+                send(foreground)
+            }
+        }
+
+    fun isCurrentCheckpointForeground(foreground: Long): Boolean = checkpointForeground.value == foreground
+
+    suspend fun awaitStandardCheckpointActivity(foreground: Long): Boolean {
+        while (isCurrentCheckpointForeground(foreground)) {
+            if (currentActivity != null) return true
+            combine(checkpointForeground, currentActivityTracker.activityChanges) { _, _ ->
+                !isCurrentCheckpointForeground(foreground) || currentActivity != null
+            }.first { it }
+        }
+        return false
+    }
+
     /** The cached product-entitlement mapping, read and parsed on each call; null when none has been fetched yet. */
     fun productEntitlementMapping(): ProductEntitlementMapping? = deviceCache.getProductEntitlementMapping()
 
@@ -458,6 +495,7 @@ internal class PurchasesOrchestrator(
     override fun onAppBackgrounded() {
         synchronized(this) {
             state = state.copy(appInBackground = true)
+            checkpointForeground.value = null
         }
         log(LogIntent.DEBUG) { ConfigureStrings.APP_BACKGROUNDED }
         debugEventListener?.onDebugEventReceived(
@@ -475,6 +513,9 @@ internal class PurchasesOrchestrator(
         val firstTimeInForeground: Boolean
         synchronized(this) {
             firstTimeInForeground = state.firstTimeInForeground
+            if (state.appInBackground && !appConfig.uiPreviewMode && !remoteConfigManager.isDisabled) {
+                checkpointForeground.value = ++foregroundNumber
+            }
             state = state.copy(appInBackground = false, firstTimeInForeground = false)
         }
         log(LogIntent.DEBUG) { ConfigureStrings.APP_FOREGROUNDED }
@@ -568,12 +609,34 @@ internal class PurchasesOrchestrator(
     ): CheckpointResolution = resolveCheckpoint(checkpointIdentifier, customVariables, traceId, CheckpointType.CUSTOM)
 
     suspend fun resolveCheckpoint(
+        checkpointIdentifier: StandardCheckpointIdentifier,
+        traceId: String,
+    ): CheckpointResolution = resolveCheckpoint(
+        checkpointIdentifier.value,
+        emptyMap(),
+        traceId,
+        CheckpointType.STANDARD,
+    )
+
+    suspend fun resolveCheckpoint(
         checkpointIdentifier: String,
         customVariables: Map<String, RulesDimensionValue>,
         traceId: String,
         checkpointType: CheckpointType,
     ): CheckpointResolution {
         val identifier = checkpointIdentifier.lowercase()
+        val validIdentifier = when (checkpointType) {
+            CheckpointType.CUSTOM -> CheckpointIdentifierValidator.isValid(checkpointIdentifier)
+            CheckpointType.STANDARD -> StandardCheckpointIdentifier.isKnown(identifier)
+        }
+        if (!validIdentifier) {
+            throw PurchasesException(
+                PurchasesError(
+                    PurchasesErrorCode.ConfigurationError,
+                    "Invalid checkpoint identifier: '$checkpointIdentifier'",
+                ),
+            )
+        }
         val appUserID = checkpointAppUserID()
         val resolved = checkpointWorkflowResolver.resolve(identifier, customVariables, traceId)
         // Never attach a delivery record to a user other than the one the hit was resolved for.

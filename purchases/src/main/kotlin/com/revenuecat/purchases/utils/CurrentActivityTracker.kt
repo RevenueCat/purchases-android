@@ -1,6 +1,9 @@
 package com.revenuecat.purchases.utils
 
 import android.app.Activity
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import java.lang.ref.WeakReference
 
 /**
@@ -17,6 +20,9 @@ internal object CurrentActivityTracker {
 
     private val startedActivities = mutableListOf<WeakReference<Activity>>()
 
+    private val activityRevision = MutableStateFlow(0)
+    val activityChanges: StateFlow<Int> get() = activityRevision
+
     val currentActivity: Activity?
         @Synchronized get() = startedActivities.asReversed().firstNotNullOfOrNull { ref ->
             ref.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
@@ -26,6 +32,7 @@ internal object CurrentActivityTracker {
     fun onActivityStarted(activity: Activity) {
         startedActivities.removeAll { it.get() == null || it.get() == activity }
         startedActivities.add(WeakReference(activity))
+        activityRevision.update { it + 1 }
     }
 
     @Synchronized

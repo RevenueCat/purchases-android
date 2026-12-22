@@ -135,6 +135,18 @@ class BranchResolverTest {
         assertThat(resolver.resolve(branch, customVariables, null)).isEqualTo("directPaywall")
     }
 
+    @Test
+    fun `entry-checkpoint matching distinguishes reserved and custom identifiers`() = runTest {
+        configureAudiences(
+            Audience("custom", """{"==": [{"var": "entry_checkpoint_identifier"}, "app_foregrounded"]}"""),
+            Audience("standard", """{"==": [{"var": "entry_checkpoint_identifier"}, "${'$'}app_foregrounded"]}"""),
+        )
+        val branch = branch(listOf("custom" to "customStep", "standard" to "standardStep"), "fallback")
+
+        assertThat(resolver.resolve(branch, entryCheckpointIdentifier = "app_foregrounded")).isEqualTo("customStep")
+        assertThat(resolver.resolve(branch, entryCheckpointIdentifier = "\$app_foregrounded")).isEqualTo("standardStep")
+    }
+
     // region Helpers
 
     private fun alwaysMatching(audienceId: String) = Audience(id = audienceId, rules = "true")

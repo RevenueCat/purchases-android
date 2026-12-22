@@ -20,6 +20,7 @@ import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.PurchasesException
 import com.revenuecat.purchases.checkpoints.CheckpointResolution
+import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier
 import com.revenuecat.purchases.checkpoints.CheckpointResolution.NoAction
 import com.revenuecat.purchases.common.offlineentitlements.ProductEntitlementMapping
 import com.revenuecat.purchases.common.workflows.PublishedWorkflow
@@ -34,6 +35,7 @@ import com.revenuecat.purchases.ui.revenuecatui.FlowEvent
 import com.revenuecat.purchases.ui.revenuecatui.R
 import com.revenuecat.purchases.ui.revenuecatui.activity.PaywallResult
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
+import io.mockk.Called
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -48,8 +50,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonPrimitive
@@ -101,7 +105,7 @@ class CheckpointPassedCallbackTest {
         defaultPresenter = null
         mockPurchases = mockk {
             every { currentActivity } returns mockActivity
-            every { appUserID } returns "user"
+            every { appUserID } returns "user-a"
         }
         customerInfoBeforeHasActive()
         cachedCustomerInfoHasActive()
@@ -477,6 +481,107 @@ class CheckpointPassedCallbackTest {
 
         assertThat(results).isEmpty()
         assertThat(errorPresenter.kinds).containsExactly(CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN)
+    }
+
+    @Test
+    fun `a standard checkpoint waits to present a matching workflow and discards it if the foreground expires`() =
+        runTest(dispatcher) {
+            val identifier = StandardCheckpointIdentifier.APP_FOREGROUNDED
+            val listener = mockk<CheckpointListener>(relaxed = true)
+            manager.addCheckpointListener(listener)
+            val resolution = CheckpointResolution.MatchedWorkflow(
+                workflow("default"),
+                mockk(),
+                offerings(),
+                checkpointRuleId = null,
+                traceId = "trace-id",
+                workflowBlobRef = null,
+            )
+            every { mockPresenter.displayedOffering } returns null
+            coEvery { mockPurchases.internalResolveStandardCheckpoint(identifier, any(), any()) } returns resolution
+            val expiredForeground = CompletableDeferred<Boolean>()
+            val currentForeground = CompletableDeferred<Boolean>()
+            coEvery { mockPurchases.internalAwaitStandardCheckpointActivity(1) } coAnswers { expiredForeground.await() }
+            coEvery { mockPurchases.internalAwaitStandardCheckpointActivity(2) } coAnswers { currentForeground.await() }
+
+            val expiredRun = async {
+                manager.runCheckpoint(mockPurchases, identifier, standardForegroundToken = 1)
+            }
+            runCurrent()
+            assertThat(expiredRun.isCompleted).isFalse()
+            expiredForeground.complete(false)
+            assertThat(expiredRun.await().failed).isTrue()
+            assertThat(presentedCallIds).isEmpty()
+
+            val run = async {
+                manager.runCheckpoint(mockPurchases, identifier, standardForegroundToken = 2)
+            }
+            runCurrent()
+            assertThat(presentedCallIds).isEmpty()
+            assertThat(run.isCompleted).isFalse()
+            currentForeground.complete(true)
+            runCurrent()
+            assertThat(presentedCallIds).hasSize(1)
+            assertThat(manager.presentation(presentedCallIds.single())?.checkpointIdentifier)
+                .isEqualTo("\$app_foregrounded")
+            workflowListener().onFlowEvent(FlowEvent(mapOf("event_type" to "flow_close", "timestamp" to 1234L)))
+            finishPaywall(outcome = null)
+            run.await().finishPresentation()
+            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(identifier, 1, any()) }
+            coVerify(exactly = 1) { mockPurchases.internalResolveStandardCheckpoint(identifier, 2, any()) }
+            verify { listener wasNot Called }
+        }
+
+    @Test
+    fun `a standard checkpoint drops a matched paywall after switching users in the same activity`() =
+        runTest(dispatcher) {
+            val identifier = StandardCheckpointIdentifier.APP_FOREGROUNDED
+            val foreground = 1L
+            val customerCallback = CompletableDeferred<ReceiveCustomerInfoCallback>()
+            val paywallPresenter = mockk<PaywallPresenter>(relaxed = true)
+            manager.paywallPresenter = paywallPresenter
+            coEvery { mockPurchases.internalResolveStandardCheckpoint(identifier, foreground, any()) } returns
+                CheckpointResolution.MatchedOffering(offering(), checkpointRuleId = null, traceId = "trace-id")
+            every { mockPurchases.getCustomerInfo(CacheFetchPolicy.CACHED_OR_FETCHED, any()) } answers {
+                customerCallback.complete(secondArg())
+                Unit
+            }
+            coEvery { mockPurchases.internalAwaitStandardCheckpointActivity(foreground) } returns true
+
+            val run = async {
+                manager.runCheckpoint(mockPurchases, identifier, standardForegroundToken = foreground)
+            }
+            val callback = customerCallback.await()
+            every { mockPurchases.appUserID } returns "user-b"
+            callback.onReceived(customerInfoBefore)
+            runCurrent()
+
+            verify(exactly = 0) { paywallPresenter.present(any(), any()) }
+            assertThat(run.await().failed).isTrue()
+        }
+
+    @Test
+    fun `a standard checkpoint rechecks the user after waiting for a usable activity`() = runTest(dispatcher) {
+        val identifier = StandardCheckpointIdentifier.APP_FOREGROUNDED
+        val foreground = 1L
+        val activityReady = CompletableDeferred<Boolean>()
+        val paywallPresenter = mockk<PaywallPresenter>(relaxed = true)
+        manager.paywallPresenter = paywallPresenter
+        coEvery { mockPurchases.internalResolveStandardCheckpoint(identifier, foreground, any()) } returns
+            CheckpointResolution.MatchedOffering(offering(), checkpointRuleId = null, traceId = "trace-id")
+        coEvery { mockPurchases.internalAwaitStandardCheckpointActivity(foreground) } coAnswers { activityReady.await() }
+
+        val run = async {
+            manager.runCheckpoint(mockPurchases, identifier, standardForegroundToken = foreground)
+        }
+        runCurrent()
+        coVerify(exactly = 1) { mockPurchases.internalAwaitStandardCheckpointActivity(foreground) }
+        every { mockPurchases.appUserID } returns "user-b"
+        activityReady.complete(true)
+        runCurrent()
+
+        verify(exactly = 0) { paywallPresenter.present(any(), any()) }
+        assertThat(run.await().failed).isTrue()
     }
 
     @Test

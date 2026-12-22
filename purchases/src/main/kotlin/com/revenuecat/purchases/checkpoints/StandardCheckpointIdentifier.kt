@@ -1,0 +1,16 @@
+package com.revenuecat.purchases.checkpoints
+
+import com.revenuecat.purchases.InternalRevenueCatAPI
+
+/** An identifier owned by the SDK for an automatic checkpoint. */
+@InternalRevenueCatAPI
+public class StandardCheckpointIdentifier private constructor(name: String) {
+    public val value: String = "$" + name
+
+    public companion object {
+        // Before shipping a new Standard Checkpoint, add its exact `$`-prefixed raw value to Khepri's allowlist.
+        public val APP_FOREGROUNDED: StandardCheckpointIdentifier = StandardCheckpointIdentifier("app_foregrounded")
+
+        internal fun isKnown(identifier: String): Boolean = identifier == APP_FOREGROUNDED.value
+    }
+}

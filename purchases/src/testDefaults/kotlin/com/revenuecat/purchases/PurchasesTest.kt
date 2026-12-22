@@ -5,6 +5,7 @@
 
 package com.revenuecat.purchases
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -26,7 +27,14 @@ import com.revenuecat.purchases.checkpoints.CheckpointEvent
 import com.revenuecat.purchases.checkpoints.CheckpointHitResult
 import com.revenuecat.purchases.checkpoints.CheckpointResolution
 import com.revenuecat.purchases.checkpoints.CheckpointType
+import kotlinx.serialization.json.JsonPrimitive
+import com.revenuecat.purchases.common.workflows.WorkflowStep
+import com.revenuecat.purchases.common.workflows.PublishedWorkflow
+import com.revenuecat.purchases.common.checkpoints.CheckpointResponse
+import com.revenuecat.purchases.common.audiences.Audience
+import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier
 import com.revenuecat.purchases.common.checkpoints.CheckpointRulesResolution
+import com.revenuecat.purchases.common.checkpoints.CheckpointRule
 import com.revenuecat.purchases.common.events.EventsRequest
 import com.revenuecat.purchases.common.events.FeatureEvent
 import com.revenuecat.purchases.common.events.toBackendStoredEvent
@@ -75,6 +83,8 @@ import io.mockk.slot
 import io.mockk.verify
 import io.mockk.verifyAll
 import io.mockk.verifyOrder
+import com.revenuecat.purchases.utils.CurrentActivityTracker
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -94,6 +104,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import java.util.Date
@@ -1655,10 +1669,149 @@ internal class PurchasesTest : BasePurchasesTest() {
         verify(exactly = 1) { mockEventsManager.track(event.captured) }
     }
 
+    @OptIn(InternalRevenueCatAPI::class, ExperimentalCoroutinesApi::class)
+    @Test
+    fun `duplicate foreground notifications emit one token until the app backgrounds`() = runTest {
+        val activity = mockk<Activity>(relaxed = true)
+        val orchestrator = purchases.purchasesOrchestrator
+        val foregroundTokens = mutableListOf<Long>()
+        every { mockOfferingsManager.onAppForeground(any()) } just Runs
+        orchestrator.onAppBackgrounded()
+
+        backgroundScope.launch {
+            purchases.internalCheckpointForegrounds.collect { foregroundTokens.add(it) }
+        }
+        runCurrent()
+
+        CurrentActivityTracker.onActivityStarted(activity)
+        try {
+            orchestrator.onAppForegrounded()
+            runCurrent()
+            assertThat(foregroundTokens).containsExactly(1L)
+
+            orchestrator.onAppForegrounded()
+            runCurrent()
+            assertThat(foregroundTokens).containsExactly(1L)
+
+            CurrentActivityTracker.onActivityStopped(activity)
+            orchestrator.onAppBackgrounded()
+            runCurrent()
+            assertThat(foregroundTokens).containsExactly(1L)
+
+            CurrentActivityTracker.onActivityStarted(activity)
+            orchestrator.onAppForegrounded()
+            runCurrent()
+            assertThat(foregroundTokens).containsExactly(1L, 2L)
+        } finally {
+            CurrentActivityTracker.onActivityStopped(activity)
+        }
+    }
+
+    @OptIn(InternalRevenueCatAPI::class, ExperimentalCoroutinesApi::class)
+    @Test
+    fun `standard checkpoint presentation waits for a replacement activity in the same foreground`() = runTest {
+        val activity = mockk<Activity>(relaxed = true)
+        val replacement = mockk<Activity>(relaxed = true)
+        val orchestrator = purchases.purchasesOrchestrator
+        every { mockOfferingsManager.onAppForeground(any()) } just Runs
+        orchestrator.onAppBackgrounded()
+        CurrentActivityTracker.onActivityStarted(activity)
+        try {
+            orchestrator.onAppForegrounded()
+            val foreground = purchases.internalCheckpointForegrounds.first()
+            CurrentActivityTracker.onActivityStopped(activity)
+
+            val presentation = async { purchases.internalAwaitStandardCheckpointActivity(foreground) }
+            runCurrent()
+            assertThat(presentation.isCompleted).isFalse()
+
+            CurrentActivityTracker.onActivityStarted(replacement)
+            assertThat(presentation.await()).isTrue()
+        } finally {
+            CurrentActivityTracker.onActivityStopped(activity)
+            CurrentActivityTracker.onActivityStopped(replacement)
+        }
+    }
+
+    @OptIn(InternalRevenueCatAPI::class, ExperimentalCoroutinesApi::class)
+    @Test
+    fun `standard checkpoint presentation stops waiting when the app backgrounds`() = runTest {
+        val activity = mockk<Activity>(relaxed = true)
+        val orchestrator = purchases.purchasesOrchestrator
+        every { mockOfferingsManager.onAppForeground(any()) } just Runs
+        orchestrator.onAppBackgrounded()
+        CurrentActivityTracker.onActivityStarted(activity)
+        try {
+            orchestrator.onAppForegrounded()
+            val foreground = purchases.internalCheckpointForegrounds.first()
+            CurrentActivityTracker.onActivityStopped(activity)
+
+            val presentation = async { purchases.internalAwaitStandardCheckpointActivity(foreground) }
+            runCurrent()
+            assertThat(presentation.isCompleted).isFalse()
+
+            orchestrator.onAppBackgrounded()
+            runCurrent()
+            assertThat(presentation.isCompleted).isTrue()
+            assertThat(presentation.await()).isFalse()
+
+            CurrentActivityTracker.onActivityStarted(activity)
+            orchestrator.onAppForegrounded()
+            assertThat(purchases.internalAwaitStandardCheckpointActivity(foreground)).isFalse()
+        } finally {
+            CurrentActivityTracker.onActivityStopped(activity)
+        }
+    }
+
+    @OptIn(InternalRevenueCatAPI::class, ExperimentalCoroutinesApi::class)
+    @Test
+    fun `standard checkpoint waits for an activity and settled identity and tracks an unconfigured hit`() = runTest {
+        val activity = mockk<Activity>(relaxed = true)
+        val orchestrator = purchases.purchasesOrchestrator
+        val event = slot<CheckpointEvent>()
+        every { mockEventsManager.track(capture(event)) } just Runs
+        coEvery {
+            mockCheckpointsConfigProvider.resolveCheckpoint("\$app_foregrounded")
+        } returns CheckpointRulesResolution.NotConfigured
+
+        every { mockOfferingsManager.onAppForeground(any()) } just Runs
+        orchestrator.state = orchestrator.state.copy(appInBackground = true)
+        orchestrator.onAppForegrounded()
+        val identityCheck = slot<(Boolean) -> Unit>()
+        every { mockIdentityManager.checkIAMLoginNeeded(capture(identityCheck)) } just Runs
+        val foreground = async { purchases.internalCheckpointForegrounds.first() }
+        runCurrent()
+        assertThat(foreground.isCompleted).isFalse()
+
+        identityCheck.captured(false)
+        runCurrent()
+        assertThat(foreground.isCompleted).isFalse()
+
+        CurrentActivityTracker.onActivityStarted(activity)
+        try {
+            val resolution = purchases.internalResolveStandardCheckpoint(
+                StandardCheckpointIdentifier.APP_FOREGROUNDED, foreground.await(), traceId = "invocation-trace",
+            )
+            assertThat(resolution).isEqualTo(
+                CheckpointResolution.NoAction(
+                    CheckpointResolution.NoAction.Reason.UNKNOWN_CHECKPOINT,
+                    traceId = "invocation-trace",
+                ),
+            )
+            assertThat(event.captured.traceId).isEqualTo("invocation-trace")
+            assertThat(event.captured.identifier).isEqualTo("\$app_foregrounded")
+            assertThat(event.captured.checkpointType).isEqualTo(CheckpointType.STANDARD)
+            assertThat(event.captured.result).isEqualTo(CheckpointHitResult.UNKNOWN_CHECKPOINT)
+            verify(exactly = 1) { mockEventsManager.track(any<CheckpointEvent>()) }
+        } finally {
+            CurrentActivityTracker.onActivityStopped(activity)
+        }
+    }
+
     @OptIn(InternalRevenueCatAPI::class)
     @Test
     fun `resolving an unconfigured checkpoint with an explicit type tracks a standard hit`() = runTest {
-        val identifier = "standard_checkpoint"
+        val identifier = "\$app_foregrounded"
         val event = slot<CheckpointEvent>()
         every { mockEventsManager.track(capture(event)) } just Runs
         coEvery { mockCheckpointsConfigProvider.resolveCheckpoint(identifier) } returns
@@ -1681,6 +1834,82 @@ internal class PurchasesTest : BasePurchasesTest() {
             .contains("\"type\":\"checkpoint_hit\"")
             .contains("\"checkpoint_type\":\"standard\"")
         verify(exactly = 1) { mockEventsManager.track(any<CheckpointEvent>()) }
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `manual and automatic foreground checkpoints resolve different rules from the same config`() = runTest {
+        val events = mutableListOf<CheckpointEvent>()
+        every { mockEventsManager.track(any<FeatureEvent>()) } just Runs
+        every { mockEventsManager.track(capture(events)) } just Runs
+        every { mockCheckpointsConfigProvider.isCurrent(any()) } returns true
+        coEvery { mockUiConfigProvider.getUiConfig() } returns mockk()
+        coEvery { mockAudiencesConfigProvider.getAudiences() } returns mapOf("all" to Audience("all", "true"))
+
+        val ruleByIdentifier = mapOf(
+            "app_foregrounded" to CheckpointRule("custom-rule", "all", "custom-flow"),
+            "\$app_foregrounded" to CheckpointRule("standard-rule", "all", "standard-flow"),
+        )
+        coEvery { mockCheckpointsConfigProvider.resolveCheckpoint(any()) } answers {
+            CheckpointRulesResolution.Found(CheckpointResponse(listOf(ruleByIdentifier.getValue(firstArg()))), 0)
+        }
+        for (rule in ruleByIdentifier.values) {
+            val step = WorkflowStep(
+                id = "ad",
+                type = "ad",
+                paramValues = mapOf(
+                    "ad_identifier" to JsonPrimitive("ca-app-pub-1/2"),
+                    "mediator" to JsonPrimitive("admob"),
+                    "ad_format" to JsonPrimitive("rewarded"),
+                ),
+            )
+            coEvery { mockWorkflowManager.getWorkflowBody(rule.workflowId) } returns
+                PublishedWorkflow(
+                    id = rule.workflowId,
+                    displayName = rule.workflowId,
+                    initialStepId = step.id,
+                    steps = mapOf(step.id to step),
+                    screens = emptyMap(),
+                )
+        }
+
+        val manual = purchases.internalResolveCheckpoint("app_foregrounded", emptyMap(), "custom-trace")
+        val automatic = purchases.purchasesOrchestrator.resolveCheckpoint(
+            StandardCheckpointIdentifier.APP_FOREGROUNDED, "standard-trace",
+        )
+
+        assertThat((manual as CheckpointResolution.MatchedAd).checkpointRuleId).isEqualTo("custom-rule")
+        assertThat((automatic as CheckpointResolution.MatchedAd).checkpointRuleId).isEqualTo("standard-rule")
+        assertThat(events.map { it.identifier to it.checkpointType }).containsExactly(
+            "app_foregrounded" to CheckpointType.CUSTOM,
+            "\$app_foregrounded" to CheckpointType.STANDARD,
+        )
+        val request = EventsRequest(events.map { it.toBackendStoredEvent(appUserId, "session").event })
+        val encoded = JsonProvider.defaultJson.encodeToString(request)
+        assertThat(encoded)
+            .contains("\"identifier\":\"app_foregrounded\",\"checkpoint_type\":\"custom\"")
+            .contains("\"identifier\":\"\$app_foregrounded\",\"checkpoint_type\":\"standard\"")
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `invalid checkpoint identifier and type pairs never look up rules or track a hit`() = runTest {
+        val invalidPairs = listOf(
+            "\$app_foregrounded" to CheckpointType.CUSTOM,
+            "\$unknown" to CheckpointType.CUSTOM,
+            "\$unknown" to CheckpointType.STANDARD,
+            "app_foregrounded" to CheckpointType.STANDARD,
+            "invalid.name" to CheckpointType.CUSTOM,
+        )
+        for ((identifier, type) in invalidPairs) {
+            val error = runCatching {
+                purchases.internalResolveCheckpoint(identifier, emptyMap(), "invalid-trace", type)
+            }.exceptionOrNull()
+            assertThat(error).isInstanceOf(PurchasesException::class.java)
+            assertThat((error as PurchasesException).code).isEqualTo(PurchasesErrorCode.ConfigurationError)
+        }
+        coVerify(exactly = 0) { mockCheckpointsConfigProvider.resolveCheckpoint(any()) }
+        verify(exactly = 0) { mockEventsManager.track(any<CheckpointEvent>()) }
     }
 
     @OptIn(InternalRevenueCatAPI::class)

@@ -2502,6 +2502,22 @@ internal class PurchasesCommonTest: BasePurchasesTest() {
     }
 
     @Test
+    fun `standard checkpoint foreground stays inactive when remote config is disabled`() {
+        every { mockRemoteConfigManager.isDisabled } returns true
+        buildPurchases(anonymous = false, customEntitlementComputation = true)
+        mockSynchronizeSubscriberAttributesForAllUsers()
+        mockOfferingsManagerAppForeground()
+        val orchestrator = Purchases.sharedInstance.purchasesOrchestrator
+
+        orchestrator.onAppForegrounded()
+        assertThat(orchestrator.isCurrentCheckpointForeground(1L)).isFalse()
+
+        orchestrator.onAppBackgrounded()
+        orchestrator.onAppForegrounded()
+        assertThat(orchestrator.isCurrentCheckpointForeground(1L)).isFalse()
+    }
+
+    @Test
     fun `checks promotional entitlement expirations on foregrounded`() {
         mockOfferingsManagerAppForeground()
         Purchases.sharedInstance.purchasesOrchestrator.onAppForegrounded()

@@ -1608,9 +1608,16 @@ class BackendTest {
     }
 
     @Test
-    fun `postReceipt passes presented_checkpoint_identifier in body`() {
+    fun `postReceipt passes a custom presented_checkpoint_identifier in body`() =
+        assertPostedCheckpointIdentifier("onboarding_paywall")
+
+    @Test
+    fun `postReceipt passes a standard presented_checkpoint_identifier in body`() =
+        assertPostedCheckpointIdentifier("\$app_foregrounded")
+
+    private fun assertPostedCheckpointIdentifier(identifier: String) {
         val context = PresentedOfferingContext("offering_a")
-            .copyWithCheckpointIdentifier("onboarding_paywall")
+            .copyWithCheckpointIdentifier(identifier)
         val receiptInfo = createReceiptInfoFromProduct(
             productIDs = productIDs,
             storeProduct = storeProduct,
@@ -1631,7 +1638,7 @@ class BackendTest {
 
         assertThat(requestBodySlot.isCaptured).isTrue
         assertThat(requestBodySlot.captured["presented_checkpoint_identifier"])
-            .isEqualTo("onboarding_paywall")
+            .isEqualTo(identifier)
     }
 
     @Test

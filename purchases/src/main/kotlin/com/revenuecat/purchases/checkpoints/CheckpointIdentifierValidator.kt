@@ -1,8 +1,11 @@
-package com.revenuecat.purchases.ui.revenuecatui.checkpoints
+package com.revenuecat.purchases.checkpoints
 
-internal object CheckpointIdentifierValidator {
+import com.revenuecat.purchases.InternalRevenueCatAPI
 
-    fun isValid(identifier: String): Boolean {
+@InternalRevenueCatAPI
+public object CheckpointIdentifierValidator {
+
+    public fun isValid(identifier: String): Boolean {
         if (identifier.length > MAX_IDENTIFIER_LENGTH || identifier.firstOrNull()?.isAsciiLetter() != true) {
             return false
         }
@@ -10,7 +13,7 @@ internal object CheckpointIdentifierValidator {
         return identifier.drop(1).all { it.isAllowedCharacter() }
     }
 
-    fun invalidIdentifierLogMessage(identifier: String): String =
+    public fun invalidIdentifierLogMessage(identifier: String): String =
         "Dropping invalid checkpoint identifier '$identifier'. Identifiers must start with a letter, " +
             "contain only ASCII letters, numbers, underscores, and hyphens, and be no more than " +
             "$MAX_IDENTIFIER_LENGTH characters."

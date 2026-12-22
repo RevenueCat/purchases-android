@@ -1,5 +1,9 @@
+@file:OptIn(InternalRevenueCatAPI::class)
+
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
+import com.revenuecat.purchases.InternalRevenueCatAPI
+import com.revenuecat.purchases.checkpoints.CheckpointIdentifierValidator
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
 

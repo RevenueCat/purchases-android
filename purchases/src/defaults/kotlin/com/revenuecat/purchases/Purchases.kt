@@ -25,6 +25,7 @@ import com.revenuecat.purchases.ads.rewardverification.VerifiedReward
 import com.revenuecat.purchases.ads.rewardverification.toResult
 import com.revenuecat.purchases.checkpoints.CheckpointResolution
 import com.revenuecat.purchases.checkpoints.CheckpointType
+import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier
 import com.revenuecat.purchases.common.LogIntent
 import com.revenuecat.purchases.common.PlatformInfo
 import com.revenuecat.purchases.common.errorLog
@@ -74,6 +75,7 @@ import com.revenuecat.purchases.strings.ConfigureStrings
 import com.revenuecat.purchases.utils.DefaultIsDebugBuildProvider
 import com.revenuecat.purchases.virtualcurrencies.VirtualCurrencies
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 import java.net.URL
 import java.util.Locale
@@ -262,6 +264,38 @@ public class Purchases internal constructor(
         checkpointType: CheckpointType,
     ): CheckpointResolution =
         purchasesOrchestrator.resolveCheckpoint(checkpointIdentifier, customVariables, traceId, checkpointType)
+
+    /**
+     * Foreground transitions ready for automatic checkpoints after identity settles and a host Activity is available.
+     */
+    @get:JvmSynthetic
+    @InternalRevenueCatAPI
+    public val internalCheckpointForegrounds: Flow<Long>
+        get() = purchasesOrchestrator.checkpointForegrounds
+
+    /**
+     * Waits for a usable host [Activity] to present the checkpoint. Returns whether the Activity is
+     * available while [foreground] is still current.
+     *
+     * @param foreground The token emitted by [internalCheckpointForegrounds] for this checkpoint invocation.
+     */
+    @JvmSynthetic
+    @InternalRevenueCatAPI
+    public suspend fun internalAwaitStandardCheckpointActivity(foreground: Long): Boolean =
+        purchasesOrchestrator.awaitStandardCheckpointActivity(foreground)
+
+    /** Resolves and tracks an SDK-owned checkpoint for a current foreground transition. */
+    @JvmSynthetic
+    @InternalRevenueCatAPI
+    public suspend fun internalResolveStandardCheckpoint(
+        checkpointIdentifier: StandardCheckpointIdentifier,
+        foreground: Long,
+        traceId: String,
+    ): CheckpointResolution? = if (purchasesOrchestrator.isCurrentCheckpointForeground(foreground)) {
+        purchasesOrchestrator.resolveCheckpoint(checkpointIdentifier, traceId)
+    } else {
+        null
+    }
 
     /**
      * The product-entitlement mapping cached by the SDK, or null when it has not been fetched yet: it is only

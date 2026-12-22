@@ -8,7 +8,9 @@ import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.PurchasesException
+import com.revenuecat.purchases.checkpoints.CheckpointIdentifierValidator
 import com.revenuecat.purchases.checkpoints.CheckpointResolution
+import com.revenuecat.purchases.checkpoints.StandardCheckpointIdentifier
 import com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback
 import com.revenuecat.purchases.models.StoreTransaction
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
@@ -224,6 +226,26 @@ internal class CheckpointsManager(
         return params?.errorPresenter ?: factoryPresenter ?: errorPresenter
     }
 
+    suspend fun runCheckpoint(
+        purchases: Purchases,
+        identifier: String,
+        params: CheckpointParams?,
+        invocation: Invocation = Invocation(null),
+    ): CheckpointRun = runCheckpoint(purchases, identifier, params, invocation, null, null)
+
+    suspend fun runCheckpoint(
+        purchases: Purchases,
+        identifier: StandardCheckpointIdentifier,
+        standardForegroundToken: Long,
+    ): CheckpointRun = runCheckpoint(
+        purchases,
+        identifier.value,
+        null,
+        invocation = null,
+        standardForegroundToken,
+        identifier,
+    )
+
     /**
      * Runs a checkpoint hit: resolves the checkpoint and presents whatever it resolved to, suspending until the
      * presented flow finishes. Never throws: a failure to resolve or present is logged, handed to the error
@@ -235,18 +257,22 @@ internal class CheckpointsManager(
      * resolution that fails. It comes after resolving so the checkpoint hit is tracked either way, and so the
      * resolver's own read has already warmed the cache for a configured checkpoint.
      */
-    @Suppress("LongMethod", "CyclomaticComplexMethod")
-    suspend fun runCheckpoint(
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
+    private suspend fun runCheckpoint(
         purchases: Purchases,
         identifier: String,
         params: CheckpointParams?,
-        invocation: Invocation = Invocation(null),
+        invocation: Invocation?,
+        standardForegroundToken: Long?,
+        standardIdentifier: StandardCheckpointIdentifier?,
     ): CheckpointRun = withContext(Dispatchers.Main) {
         val traceId = UUID.randomUUID().toString()
         val customVariables = (params ?: CheckpointParams {}).customVariables
-        val context = CheckpointContext(identifier, traceId, Collections.unmodifiableMap(HashMap(customVariables)))
-        invocation.context = context
-        dispatch(invocation.listener) { it.onCheckpointHit(CheckpointListenerEvent.CheckpointHit(context)) }
+        if (invocation != null) {
+            val context = CheckpointContext(identifier, traceId, Collections.unmodifiableMap(HashMap(customVariables)))
+            invocation.context = context
+            dispatch(invocation.listener) { it.onCheckpointHit(CheckpointListenerEvent.CheckpointHit(context)) }
+        }
         val presenter = params?.paywallPresenter ?: paywallPresenter
         // Resolved lazily: an app paywall presenter owns its own errors and may never need one. Whichever presenter
         // it is, the queue hands it one error at a time, and the SDK's own stands in for an app presenter that throws.
@@ -258,12 +284,12 @@ internal class CheckpointsManager(
         val errorPresenter = {
             val delegate = queuedErrorPresenter()
             ErrorPresenter { errorParams, completion ->
-                invocation.error(errorParams.error, errorParams.kind)
+                invocation?.error(errorParams.error, errorParams.kind)
                 delegate.present(errorParams, completion)
             }
         }
         val presentationMode = resolvePresentationMode(params?.presentationMode)
-        if (!CheckpointIdentifierValidator.isValid(identifier)) {
+        if (standardIdentifier == null && !CheckpointIdentifierValidator.isValid(identifier)) {
             val message = CheckpointIdentifierValidator.invalidIdentifierLogMessage(identifier)
             Logger.e(message)
             return@withContext presentFailure(
@@ -276,7 +302,11 @@ internal class CheckpointsManager(
         }
         val checkpointId = identifier.lowercase()
         suspend fun presentFailure(error: PurchasesError, presenter: ErrorPresenter = errorPresenter()): CheckpointRun =
-            presentFailure(presenter, checkpointId, customVariables, error, traceId)
+            if (standardForegroundToken == null) {
+                presentFailure(presenter, checkpointId, customVariables, error, traceId)
+            } else {
+                CheckpointRun(null, backedOut = false, traceId = traceId, failed = true)
+            }
         val generationBeforeResolution = presentationGeneration
         val appUserID = purchases.appUserID
         // The run ends without a callback, an error, a listener event or a presentation: a login or logout is not
@@ -285,18 +315,22 @@ internal class CheckpointsManager(
             Logger.d("Checkpoint '$checkpointId' was dropped because the App User ID changed while it was resolving.")
             CheckpointRun(flowOutcome = null, backedOut = false, traceId = traceId, failed = true)
         }
+        val checkpointAppUserID = if (standardForegroundToken != null) appUserID else null
         val resolution = try {
-            purchases.internalResolveCheckpoint(
+            purchases.resolveCheckpointForInvocation(
                 checkpointId,
-                customVariables.mapValues { (_, value) -> value.asRulesDimensionValue },
+                customVariables,
                 traceId,
+                standardForegroundToken,
+                standardIdentifier,
             )
         } catch (e: PurchasesException) {
             Logger.e("Checkpoint '$checkpointId' could not be resolved: ${e.error}")
-            invocation.error(e.error, CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN, e)
+            invocation?.error(e.error, CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN, e)
             return@withContext presentFailure(e.error, queuedErrorPresenter())
         }
         if (appUserID != purchases.appUserID) return@withContext droppedForUserChange()
+        if (resolution == null) return@withContext CheckpointRun(null, backedOut = false, traceId = traceId)
         val outcome = when (resolution) {
             is CheckpointResolution.MatchedOffering ->
                 CheckpointListenerEvent.CheckpointResolved.Outcome.MATCHED_OFFERING
@@ -310,14 +344,20 @@ internal class CheckpointsManager(
                 CheckpointResolution.NoAction.Reason.CONFIGURATION_UNAVAILABLE -> null
             }
         }
-        if (outcome != null) {
+        if (invocation != null && outcome != null) {
             dispatch(invocation.listener) {
-                it.onCheckpointResolved(CheckpointListenerEvent.CheckpointResolved(context, outcome))
+                it.onCheckpointResolved(CheckpointListenerEvent.CheckpointResolved(invocation.context, outcome))
             }
+        }
+        if (standardForegroundToken != null && resolution is CheckpointResolution.NoAction) {
+            return@withContext CheckpointRun(null, backedOut = false, traceId = traceId)
         }
         val customerInfoBefore = purchases.customerInfo(CacheFetchPolicy.CACHED_OR_FETCHED).getOrElse { error ->
             Logger.e("Checkpoint '$checkpointId': the customer's information could not be read: $error")
             return@withContext presentFailure(error)
+        }
+        if (!purchases.awaitCheckpointPresentation(standardForegroundToken, checkpointAppUserID)) {
+            return@withContext CheckpointRun(null, backedOut = false, traceId = traceId, failed = true)
         }
         if (appUserID != purchases.appUserID) return@withContext droppedForUserChange()
         if (resolution !is CheckpointResolution.NoAction && generationBeforeResolution != presentationGeneration) {
@@ -375,7 +415,7 @@ internal class CheckpointsManager(
         } catch (e: PurchasesException) {
             // Already logged by presentationError.
             val listenerException = (e as? PaywallPresenterException)?.original ?: e
-            invocation.error(listenerException.error, CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN, listenerException)
+            invocation?.error(listenerException.error, CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN, listenerException)
             presentFailure(e.error, queuedErrorPresenter())
         }
         run.withPresentedOfferings(resolution.presentedOfferings)
@@ -985,3 +1025,30 @@ internal fun FlowEvent.countsAsCheckpointPresentation(): Boolean =
         FlowEvent.EventTypes.PAYWALL_IMPRESSION, FlowEvent.EventTypes.FLOW_STEP_STARTED -> true
         else -> false
     }
+
+@OptIn(InternalRevenueCatAPI::class)
+private suspend fun Purchases.awaitCheckpointPresentation(
+    standardForegroundToken: Long?,
+    checkpointAppUserID: String?,
+): Boolean = standardForegroundToken == null || (
+    checkpointAppUserID == appUserID &&
+        internalAwaitStandardCheckpointActivity(standardForegroundToken) &&
+        checkpointAppUserID == appUserID
+    )
+
+@OptIn(InternalRevenueCatAPI::class)
+private suspend fun Purchases.resolveCheckpointForInvocation(
+    identifier: String,
+    customVariables: Map<String, CustomVariableValue>,
+    traceId: String,
+    standardForegroundToken: Long?,
+    standardIdentifier: StandardCheckpointIdentifier?,
+): CheckpointResolution? = if (standardIdentifier == null) {
+    internalResolveCheckpoint(
+        identifier,
+        customVariables.mapValues { (_, value) -> value.asRulesDimensionValue },
+        traceId,
+    )
+} else {
+    internalResolveStandardCheckpoint(standardIdentifier, checkNotNull(standardForegroundToken), traceId)
+}
