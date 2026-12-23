@@ -45,6 +45,25 @@ public class GoogleOneTimePurchaseOption internal constructor(
     public val productDetails: ProductDetails,
 ) : OneTimePurchaseOption() {
 
+    internal constructor(
+        oneTimePurchaseOption: GoogleOneTimePurchaseOption,
+        presentedOfferingContext: PresentedOfferingContext?,
+    ) :
+        this(
+            price = oneTimePurchaseOption.price,
+            fullPrice = oneTimePurchaseOption.fullPrice,
+            discount = oneTimePurchaseOption.discount,
+            validTimeWindow = oneTimePurchaseOption.validTimeWindow,
+            limitedQuantity = oneTimePurchaseOption.limitedQuantity,
+            tags = oneTimePurchaseOption.tags,
+            presentedOfferingContext = presentedOfferingContext,
+            productId = oneTimePurchaseOption.productId,
+            purchaseOptionId = oneTimePurchaseOption.purchaseOptionId,
+            offerId = oneTimePurchaseOption.offerId,
+            offerToken = oneTimePurchaseOption.offerToken,
+            productDetails = oneTimePurchaseOption.productDetails,
+        )
+
     override val id: String
         get() = purchaseOptionId + if (offerId.isNullOrBlank()) "" else ":$offerId"
 

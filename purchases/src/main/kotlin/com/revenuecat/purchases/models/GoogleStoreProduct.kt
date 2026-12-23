@@ -1,6 +1,7 @@
 package com.revenuecat.purchases.models
 
 import com.android.billingclient.api.ProductDetails
+import com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.PresentedOfferingContext
 import com.revenuecat.purchases.ProductType
@@ -9,16 +10,8 @@ import java.util.Locale
 
 @Poko
 public class GoogleStoreProduct
-@JvmOverloads
-@Deprecated(
-    "Replaced with constructor that takes a presentedOfferingContext",
-    ReplaceWith(
-        "GoogleStoreProduct(productId, basePlanId, type, price, name, title, description, " +
-            "period, subscriptionOptions, defaultOption, productDetails, " +
-            "PresentedOfferingContext(presentedOfferingIdentifier))",
-    ),
-)
-constructor(
+@OptIn(ExperimentalPreviewRevenueCatPurchasesAPI::class)
+private constructor(
 
     /**
      * The productId.
@@ -90,6 +83,26 @@ constructor(
     override val defaultOption: SubscriptionOption?,
 
     /**
+     * The [OneTimePurchaseOption]s of the product's default purchase option: its full-price entry and any
+     * discount offers.
+     * Null for subscriptions, if the default entry is a pre-order, or if Google returned no option data.
+     *
+     * These come from the first purchase option Google returns, which can be Buy or Rent.
+     * Discount offers are included for both Buy and Rent. Pre-order offers are excluded.
+     */
+    @ExperimentalPreviewRevenueCatPurchasesAPI
+    @get:JvmSynthetic
+    override val oneTimePurchaseOptions: OneTimePurchaseOptions?,
+
+    /**
+     * The full-price entry of the product's default purchase option, which is what purchasing this product buys.
+     * Null for subscriptions, if the default entry is a pre-order, or if Google returned no option data.
+     */
+    @ExperimentalPreviewRevenueCatPurchasesAPI
+    @get:JvmSynthetic
+    override val defaultOneTimePurchaseOption: OneTimePurchaseOption?,
+
+    /**
      * The [ProductDetails] object returned from BillingClient that was used to construct this product.
      */
     public val productDetails: ProductDetails,
@@ -103,17 +116,29 @@ constructor(
         "Use presentedOfferingContext instead",
         ReplaceWith("presentedOfferingContext.offeringIdentifier"),
     )
-    override val presentedOfferingIdentifier: String? = null,
+    override val presentedOfferingIdentifier: String?,
 
     /**
      * The context from which this product was obtained.
      *
      * Null if not using RevenueCat offerings system, or if fetched directly via `Purchases.getProducts`
      */
-    override val presentedOfferingContext: PresentedOfferingContext? = null,
+    override val presentedOfferingContext: PresentedOfferingContext?,
 ) : StoreProduct {
 
-    internal constructor(
+    // Preserve the existing public constructor signatures for binary compatibility.
+    @Suppress("ForbiddenPublicConstructor")
+    @OptIn(ExperimentalPreviewRevenueCatPurchasesAPI::class)
+    @JvmOverloads
+    @Deprecated(
+        "Replaced with constructor that takes a presentedOfferingContext",
+        ReplaceWith(
+            "GoogleStoreProduct(productId, basePlanId, type, price, name, title, description, " +
+                "period, subscriptionOptions, defaultOption, productDetails, " +
+                "PresentedOfferingContext(presentedOfferingIdentifier))",
+        ),
+    )
+    public constructor(
         productId: String,
         basePlanId: String?,
         type: ProductType,
@@ -125,6 +150,7 @@ constructor(
         subscriptionOptions: SubscriptionOptions?,
         defaultOption: SubscriptionOption?,
         productDetails: ProductDetails,
+        presentedOfferingIdentifier: String? = null,
         presentedOfferingContext: PresentedOfferingContext? = null,
     ) : this(
         productId,
@@ -137,11 +163,49 @@ constructor(
         period,
         subscriptionOptions,
         defaultOption,
+        oneTimePurchaseOptions = null,
+        defaultOneTimePurchaseOption = null,
+        productDetails,
+        presentedOfferingIdentifier,
+        presentedOfferingContext,
+    )
+
+    @ExperimentalPreviewRevenueCatPurchasesAPI
+    internal constructor(
+        productId: String,
+        basePlanId: String?,
+        type: ProductType,
+        price: Price,
+        name: String,
+        title: String,
+        description: String,
+        period: Period?,
+        subscriptionOptions: SubscriptionOptions?,
+        defaultOption: SubscriptionOption?,
+        oneTimePurchaseOptions: OneTimePurchaseOptions?,
+        defaultOneTimePurchaseOption: OneTimePurchaseOption?,
+        productDetails: ProductDetails,
+        presentedOfferingContext: PresentedOfferingContext?,
+    ) : this(
+        productId,
+        basePlanId,
+        type,
+        price,
+        name,
+        title,
+        description,
+        period,
+        subscriptionOptions,
+        defaultOption,
+        oneTimePurchaseOptions,
+        defaultOneTimePurchaseOption,
         productDetails,
         presentedOfferingContext?.offeringIdentifier,
         presentedOfferingContext,
     )
 
+    @Suppress("ForbiddenPublicConstructor")
+    @OptIn(ExperimentalPreviewRevenueCatPurchasesAPI::class)
     @Deprecated(
         "Replaced with constructor that takes a name",
         ReplaceWith(
@@ -172,14 +236,19 @@ constructor(
         period,
         subscriptionOptions,
         defaultOption,
+        oneTimePurchaseOptions = null,
+        defaultOneTimePurchaseOption = null,
         productDetails,
         presentedOfferingIdentifier?.let { PresentedOfferingContext(it) },
     )
 
+    @OptIn(ExperimentalPreviewRevenueCatPurchasesAPI::class)
     private constructor(
         otherProduct: GoogleStoreProduct,
         defaultOption: SubscriptionOption?,
         subscriptionOptionsWithOfferingId: SubscriptionOptions?,
+        defaultOneTimePurchaseOption: OneTimePurchaseOption?,
+        oneTimePurchaseOptions: OneTimePurchaseOptions?,
         presentedOfferingContext: PresentedOfferingContext?,
     ) :
         this(
@@ -193,6 +262,8 @@ constructor(
             otherProduct.period,
             subscriptionOptionsWithOfferingId,
             defaultOption,
+            oneTimePurchaseOptions,
+            defaultOneTimePurchaseOption,
             otherProduct.productDetails,
             presentedOfferingContext,
         )
@@ -253,6 +324,7 @@ constructor(
      * Creates a copy of this `GoogleStoreProduct` with the specified `presentedOfferingContext` set on itself and its
      * `defaultOption`/`subscriptionOptions`.
      */
+    @OptIn(ExperimentalPreviewRevenueCatPurchasesAPI::class)
     override fun copyWithPresentedOfferingContext(presentedOfferingContext: PresentedOfferingContext?): StoreProduct {
         val subscriptionOptionsWithContext = subscriptionOptions?.mapNotNull {
             (it as? GoogleSubscriptionOption)?.let { googleOption ->
@@ -267,10 +339,26 @@ constructor(
             )
         }
 
+        val oneTimePurchaseOptionsWithContext = oneTimePurchaseOptions?.mapNotNull {
+            (it as? GoogleOneTimePurchaseOption)?.let { googleOption ->
+                GoogleOneTimePurchaseOption(googleOption, presentedOfferingContext)
+            }
+        }
+
+        val defaultOneTimePurchaseOptionWithContext =
+            (defaultOneTimePurchaseOption as? GoogleOneTimePurchaseOption)?.let {
+                GoogleOneTimePurchaseOption(
+                    it,
+                    presentedOfferingContext,
+                )
+            }
+
         return GoogleStoreProduct(
             this,
             defaultOptionWithOfferingId,
             subscriptionOptionsWithContext?.let { SubscriptionOptions(it) },
+            defaultOneTimePurchaseOptionWithContext,
+            oneTimePurchaseOptionsWithContext?.let { OneTimePurchaseOptions(it) },
             presentedOfferingContext,
         )
     }

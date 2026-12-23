@@ -1,5 +1,6 @@
 package com.revenuecat.purchases.models
 
+import com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI
 import com.revenuecat.purchases.PresentedOfferingContext
 import com.revenuecat.purchases.ProductType
 import com.revenuecat.purchases.utils.pricePerDay
@@ -83,6 +84,34 @@ public interface StoreProduct {
      * Null for INAPP products.
      */
     public val defaultOption: SubscriptionOption?
+
+    /**
+     * The [OneTimePurchaseOption]s of the product's default purchase option: its full-price entry and any
+     * discount offers.
+     * Null for subscriptions, for Amazon, Galaxy and Test Store products, if the default entry is a pre-order,
+     * or if the store returned no option data.
+     *
+     * For Google, these come from the first purchase option Google returns, which can be Buy or Rent.
+     * Discount offers are included for both Buy and Rent. Pre-order offers are excluded.
+     */
+    // Marked with @get:JvmSynthetic because the synthesized getter doesn't get the experimental annotation.
+    // Remove it when the experimental annotation is removed.
+    @ExperimentalPreviewRevenueCatPurchasesAPI
+    @get:JvmSynthetic
+    public val oneTimePurchaseOptions: OneTimePurchaseOptions?
+        get() = null
+
+    /**
+     * The full-price entry of the product's default purchase option, which is what purchasing this product buys.
+     * Null for subscriptions, for Amazon, Galaxy and Test Store products, if the default entry is a pre-order,
+     * or if the store returned no option data.
+     */
+    // Marked with @get:JvmSynthetic because the synthesized getter doesn't get the experimental annotation.
+    // Remove it when the experimental annotation is removed.
+    @ExperimentalPreviewRevenueCatPurchasesAPI
+    @get:JvmSynthetic
+    public val defaultOneTimePurchaseOption: OneTimePurchaseOption?
+        get() = null
 
     /**
      * Contains only data that is required to make the purchase.

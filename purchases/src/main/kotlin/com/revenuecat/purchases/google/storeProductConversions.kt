@@ -1,6 +1,7 @@
 package com.revenuecat.purchases.google
 
 import com.android.billingclient.api.ProductDetails
+import com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.ProductType
 import com.revenuecat.purchases.common.LogIntent
@@ -11,9 +12,9 @@ import com.revenuecat.purchases.models.StoreProduct
 import com.revenuecat.purchases.models.SubscriptionOptions
 import com.revenuecat.purchases.strings.PurchaseStrings
 
-// In-apps don't have base plan nor offers
 internal fun ProductDetails.toInAppStoreProduct(): StoreProduct? = this.toStoreProduct(emptyList())
 
+@OptIn(ExperimentalPreviewRevenueCatPurchasesAPI::class)
 internal fun ProductDetails.toStoreProduct(
     offerDetails: List<ProductDetails.SubscriptionOfferDetails>,
 ): GoogleStoreProduct? {
@@ -21,6 +22,12 @@ internal fun ProductDetails.toStoreProduct(
         SubscriptionOptions(
             offerDetails.map { it.toSubscriptionOption(productId, this) },
         )
+    } else {
+        null
+    }
+
+    val oneTimePurchaseOptions = if (productType.toRevenueCatProductType() == ProductType.INAPP) {
+        toOneTimePurchaseOptions(presentedOfferingContext = null)
     } else {
         null
     }
@@ -40,6 +47,8 @@ internal fun ProductDetails.toStoreProduct(
         period = basePlan?.billingPeriod,
         subscriptionOptions = subscriptionOptions,
         defaultOption = subscriptionOptions?.defaultOffer,
+        oneTimePurchaseOptions = oneTimePurchaseOptions,
+        defaultOneTimePurchaseOption = oneTimePurchaseOptions?.base,
         productDetails = this,
         presentedOfferingContext = null,
     )

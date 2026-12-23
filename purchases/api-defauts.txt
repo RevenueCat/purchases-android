@@ -1449,8 +1449,8 @@ package com.revenuecat.purchases.models {
   @dev.drewhamilton.poko.Poko public final class GoogleStoreProduct implements com.revenuecat.purchases.models.StoreProduct {
     ctor @Deprecated public GoogleStoreProduct(String productId, String? basePlanId, com.revenuecat.purchases.ProductType type, com.revenuecat.purchases.models.Price price, String title, String description, com.revenuecat.purchases.models.Period? period, com.revenuecat.purchases.models.SubscriptionOptions? subscriptionOptions, com.revenuecat.purchases.models.SubscriptionOption? defaultOption, com.android.billingclient.api.ProductDetails productDetails, optional String? presentedOfferingIdentifier);
     ctor @Deprecated public GoogleStoreProduct(String productId, String? basePlanId, com.revenuecat.purchases.ProductType type, com.revenuecat.purchases.models.Price price, String name, String title, String description, com.revenuecat.purchases.models.Period? period, com.revenuecat.purchases.models.SubscriptionOptions? subscriptionOptions, com.revenuecat.purchases.models.SubscriptionOption? defaultOption, com.android.billingclient.api.ProductDetails productDetails);
-    ctor @Deprecated public GoogleStoreProduct(String productId, String? basePlanId, com.revenuecat.purchases.ProductType type, com.revenuecat.purchases.models.Price price, String name, String title, String description, com.revenuecat.purchases.models.Period? period, com.revenuecat.purchases.models.SubscriptionOptions? subscriptionOptions, com.revenuecat.purchases.models.SubscriptionOption? defaultOption, com.android.billingclient.api.ProductDetails productDetails, optional @Deprecated String? presentedOfferingIdentifier);
-    ctor @Deprecated public GoogleStoreProduct(String productId, String? basePlanId, com.revenuecat.purchases.ProductType type, com.revenuecat.purchases.models.Price price, String name, String title, String description, com.revenuecat.purchases.models.Period? period, com.revenuecat.purchases.models.SubscriptionOptions? subscriptionOptions, com.revenuecat.purchases.models.SubscriptionOption? defaultOption, com.android.billingclient.api.ProductDetails productDetails, optional @Deprecated String? presentedOfferingIdentifier, optional com.revenuecat.purchases.PresentedOfferingContext? presentedOfferingContext);
+    ctor @Deprecated public GoogleStoreProduct(String productId, String? basePlanId, com.revenuecat.purchases.ProductType type, com.revenuecat.purchases.models.Price price, String name, String title, String description, com.revenuecat.purchases.models.Period? period, com.revenuecat.purchases.models.SubscriptionOptions? subscriptionOptions, com.revenuecat.purchases.models.SubscriptionOption? defaultOption, com.android.billingclient.api.ProductDetails productDetails, optional String? presentedOfferingIdentifier);
+    ctor @Deprecated public GoogleStoreProduct(String productId, String? basePlanId, com.revenuecat.purchases.ProductType type, com.revenuecat.purchases.models.Price price, String name, String title, String description, com.revenuecat.purchases.models.Period? period, com.revenuecat.purchases.models.SubscriptionOptions? subscriptionOptions, com.revenuecat.purchases.models.SubscriptionOption? defaultOption, com.android.billingclient.api.ProductDetails productDetails, optional String? presentedOfferingIdentifier, optional com.revenuecat.purchases.PresentedOfferingContext? presentedOfferingContext);
     method @Deprecated public com.revenuecat.purchases.models.StoreProduct copyWithOfferingId(String offeringId);
     method public com.revenuecat.purchases.models.StoreProduct copyWithPresentedOfferingContext(com.revenuecat.purchases.PresentedOfferingContext? presentedOfferingContext);
     method @InaccessibleFromKotlin public String? getBasePlanId();
@@ -1470,10 +1470,12 @@ package com.revenuecat.purchases.models {
     method @InaccessibleFromKotlin public String getTitle();
     method @InaccessibleFromKotlin public com.revenuecat.purchases.ProductType getType();
     property public String? basePlanId;
+    property @com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI public com.revenuecat.purchases.models.OneTimePurchaseOption? defaultOneTimePurchaseOption;
     property public com.revenuecat.purchases.models.SubscriptionOption? defaultOption;
     property public String description;
     property public String id;
     property public String name;
+    property @com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI public com.revenuecat.purchases.models.OneTimePurchaseOptions? oneTimePurchaseOptions;
     property public com.revenuecat.purchases.models.Period? period;
     property public com.revenuecat.purchases.PresentedOfferingContext? presentedOfferingContext;
     property @Deprecated public String? presentedOfferingIdentifier;
@@ -1708,10 +1710,12 @@ package com.revenuecat.purchases.models {
     method public default com.revenuecat.purchases.models.Price? pricePerMonth(optional java.util.Locale locale);
     method public default com.revenuecat.purchases.models.Price? pricePerWeek(optional java.util.Locale locale);
     method public default com.revenuecat.purchases.models.Price? pricePerYear(optional java.util.Locale locale);
+    property @com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI public default com.revenuecat.purchases.models.OneTimePurchaseOption? defaultOneTimePurchaseOption;
     property public abstract com.revenuecat.purchases.models.SubscriptionOption? defaultOption;
     property public abstract String description;
     property public abstract String id;
     property public abstract String name;
+    property @com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI public default com.revenuecat.purchases.models.OneTimePurchaseOptions? oneTimePurchaseOptions;
     property public abstract com.revenuecat.purchases.models.Period? period;
     property public abstract com.revenuecat.purchases.PresentedOfferingContext? presentedOfferingContext;
     property @Deprecated public abstract String? presentedOfferingIdentifier;

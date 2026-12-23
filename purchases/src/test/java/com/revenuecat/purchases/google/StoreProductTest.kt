@@ -1,7 +1,12 @@
 package com.revenuecat.purchases.google
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.android.billingclient.api.BillingClient
+import com.android.billingclient.api.ProductDetails
+import com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI
+import com.revenuecat.purchases.PresentedOfferingContext
 import com.revenuecat.purchases.ProductType
+import com.revenuecat.purchases.models.GooglePurchasingData
 import com.revenuecat.purchases.models.GoogleStoreProduct
 import com.revenuecat.purchases.models.GoogleSubscriptionOption
 import com.revenuecat.purchases.models.Period
@@ -9,12 +14,16 @@ import com.revenuecat.purchases.models.Price
 import com.revenuecat.purchases.models.PricingPhase
 import com.revenuecat.purchases.models.RecurrenceMode
 import com.revenuecat.purchases.models.SubscriptionOptions
+import com.revenuecat.purchases.utils.mockDiscountDisplayInfo
+import com.revenuecat.purchases.utils.mockOneTimePurchaseOfferDetails
 import com.revenuecat.purchases.utils.mockProductDetails
+import com.revenuecat.purchases.utils.mockSubscriptionOfferDetails
 import org.assertj.core.api.AssertionsForInterfaceTypes.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Locale
 
+@OptIn(ExperimentalPreviewRevenueCatPurchasesAPI::class)
 @RunWith(AndroidJUnit4::class)
 class StoreProductTest {
 
@@ -351,6 +360,69 @@ class StoreProductTest {
             product.price.currencyCode,
         ))
         assertThat(product.formattedPricePerMonth(Locale.US)).isEqualTo("$0.08")
+    }
+
+    @Test
+    fun `INAPP GoogleStoreProduct exposes one-time purchase options with the base option as default`() {
+        val storeProduct = createInAppStoreProductWithDiscount()
+
+        val options = storeProduct.oneTimePurchaseOptions!!
+        assertThat(options.map { it.id }).containsExactly("buy", "buy:black-friday")
+        assertThat(storeProduct.defaultOneTimePurchaseOption).isEqualTo(options.base)
+        assertThat(storeProduct.defaultOneTimePurchaseOption!!.isBase).isTrue
+    }
+
+    @Test
+    fun `SUBS GoogleStoreProduct has no one-time purchase options`() {
+        val storeProduct = mockProductDetails().toStoreProduct(listOf(mockSubscriptionOfferDetails()))!!
+
+        assertThat(storeProduct.oneTimePurchaseOptions).isNull()
+        assertThat(storeProduct.defaultOneTimePurchaseOption).isNull()
+    }
+
+    @Test
+    fun `copyWithPresentedOfferingContext applies the context to one-time purchase options`() {
+        val storeProduct = createInAppStoreProductWithDiscount()
+        val presentedOfferingContext = PresentedOfferingContext(offeringIdentifier = "offering")
+
+        val copiedStoreProduct = storeProduct.copyWithPresentedOfferingContext(presentedOfferingContext)
+
+        assertThat(storeProduct.oneTimePurchaseOptions!!.map { it.presentedOfferingContext }).containsOnlyNulls()
+        assertThat(copiedStoreProduct.oneTimePurchaseOptions!!.map { it.presentedOfferingContext })
+            .containsOnly(presentedOfferingContext)
+        assertThat(copiedStoreProduct.defaultOneTimePurchaseOption!!.presentedOfferingContext)
+            .isEqualTo(presentedOfferingContext)
+        assertThat(copiedStoreProduct.defaultOneTimePurchaseOption)
+            .isEqualTo(copiedStoreProduct.oneTimePurchaseOptions!!.base)
+        assertThat(storeProduct.defaultOneTimePurchaseOption!!.presentedOfferingContext).isNull()
+    }
+
+    @Test
+    fun `INAPP GoogleStoreProduct purchasingData is unchanged when it has discount options`() {
+        val storeProduct = createInAppStoreProductWithDiscount()
+
+        val purchasingData = storeProduct.purchasingData as GooglePurchasingData.InAppProduct
+        assertThat(purchasingData.productId).isEqualTo(storeProduct.id)
+        assertThat(purchasingData.productDetails).isEqualTo(storeProduct.productDetails)
+    }
+
+    private fun createInAppStoreProductWithDiscount(): GoogleStoreProduct {
+        val productDetails: ProductDetails = mockProductDetails(
+            productId = productId,
+            type = BillingClient.ProductType.INAPP,
+            oneTimePurchaseOfferDetails = mockOneTimePurchaseOfferDetails(),
+            oneTimePurchaseOfferDetailsList = listOf(
+                mockOneTimePurchaseOfferDetails(),
+                mockOneTimePurchaseOfferDetails(
+                    price = 2.99,
+                    offerTokenProvided = "discountOfferToken",
+                    offerIdProvided = "black-friday",
+                    discountDisplayInfoProvided = mockDiscountDisplayInfo(percentageDiscountProvided = 40),
+                ),
+            ),
+            subscriptionOfferDetails = null,
+        )
+        return productDetails.toInAppStoreProduct() as GoogleStoreProduct
     }
 
     private fun createSubscriptionStoreProduct(

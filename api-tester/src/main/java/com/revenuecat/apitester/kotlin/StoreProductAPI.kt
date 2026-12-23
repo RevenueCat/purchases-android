@@ -1,11 +1,14 @@
 package com.revenuecat.apitester.kotlin
 
 import com.android.billingclient.api.ProductDetails
+import com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI
 import com.revenuecat.purchases.PresentedOfferingContext
 import com.revenuecat.purchases.ProductType
 import com.revenuecat.purchases.amazon.AmazonStoreProduct
 import com.revenuecat.purchases.amazon.amazonProduct
 import com.revenuecat.purchases.models.GoogleStoreProduct
+import com.revenuecat.purchases.models.OneTimePurchaseOption
+import com.revenuecat.purchases.models.OneTimePurchaseOptions
 import com.revenuecat.purchases.models.Period
 import com.revenuecat.purchases.models.Price
 import com.revenuecat.purchases.models.StoreProduct
@@ -51,6 +54,12 @@ private class StoreProductAPI {
                 ),
             )
         }
+    }
+
+    @OptIn(ExperimentalPreviewRevenueCatPurchasesAPI::class)
+    fun checkOneTimePurchaseOptions(product: StoreProduct) {
+        val oneTimePurchaseOptions: OneTimePurchaseOptions? = product.oneTimePurchaseOptions
+        val defaultOneTimePurchaseOption: OneTimePurchaseOption? = product.defaultOneTimePurchaseOption
     }
 
     fun check(type: ProductType) {
