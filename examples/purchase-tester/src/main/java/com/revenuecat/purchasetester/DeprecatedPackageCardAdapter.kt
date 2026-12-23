@@ -62,8 +62,8 @@ class DeprecatedPackageCardAdapter(
             binding.isUpgradeCheckbox.isVisible = false
             binding.isPersonalizedCheckbox.visibility = View.GONE
             binding.optionBuyButton.visibility = View.INVISIBLE
-            binding.packageSubscriptionOptionGroup.visibility = View.INVISIBLE
-            binding.packageSubscriptionOptionTitle.visibility = View.GONE
+            binding.packageOptionGroup.visibility = View.INVISIBLE
+            binding.packageOptionTitle.visibility = View.GONE
             binding.buyOptionCheckbox.visibility = View.GONE
             binding.baseProductCheckbox.visibility = View.GONE
 

@@ -19,6 +19,7 @@
     <string name="amazon_store_is_unavailable">Amazon Store is unavailable in this build. Download a version from LAT or build locally to enable it.</string>
     <string name="galaxy_store_warning">To use the Galaxy Store sandbox, please use a physical Samsung device.</string>
     <string name="subscription_options">Subscription Options:</string>
+    <string name="one_time_purchase_options">One-Time Purchase Options:</string>
     <string name="proxy_settings">Proxy settings</string>
     <string name="proxy_disabled">Disabled (Will hit production)</string>
     <string name="proxy_entitlement_override">Entitlement override (Will grant entitlements)</string>

@@ -9,6 +9,7 @@ import androidx.core.net.toUri
 import androidx.core.view.children
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI
 import com.revenuecat.purchases.Package
 import com.revenuecat.purchases.PackageType
 import com.revenuecat.purchases.ProductType
@@ -16,6 +17,7 @@ import com.revenuecat.purchases.amazon.amazonProduct
 import com.revenuecat.purchases.models.StoreProduct
 import com.revenuecat.purchases.models.SubscriptionOption
 import com.revenuecat.purchases.models.googleProduct
+import com.revenuecat.purchases_sample.R
 import com.revenuecat.purchases_sample.databinding.PackageCardBinding
 import com.revenuecat.purchases_sample.databinding.RowViewBinding
 
@@ -81,6 +83,7 @@ class PackageCardAdapter(
 
         private val nothingCheckedIndex = -1
 
+        @OptIn(ExperimentalPreviewRevenueCatPurchasesAPI::class)
         @Suppress("CyclomaticComplexMethod", "LongMethod")
         fun bind(currentPackage: Package, store: Store, isAddOnMode: Boolean, isSelected: Boolean) {
             val isPlayStore = store == Store.GOOGLE
@@ -110,10 +113,11 @@ class PackageCardAdapter(
                 binding.packageOneTimePrice.updateRowView("One Time Price:", product.price.formatted)
             }
 
-            binding.packageSubscriptionOptionTitle.visibility =
-                if (isSubscription && isPlayStore) View.VISIBLE else View.GONE
-            binding.packageSubscriptionOptionGroup.visibility =
-                if (isSubscription && isPlayStore) View.VISIBLE else View.GONE
+            binding.packageOptionTitle.setText(
+                if (isSubscription) R.string.subscription_options else R.string.one_time_purchase_options,
+            )
+            binding.packageOptionTitle.visibility = if (isPlayStore) View.VISIBLE else View.GONE
+            binding.packageOptionGroup.visibility = if (isPlayStore) View.VISIBLE else View.GONE
 
             binding.buyOptionCheckbox.visibility = if (isAddOnMode) View.VISIBLE else View.GONE
             binding.baseProductCheckbox.visibility = if (isAddOnMode) View.VISIBLE else View.GONE
@@ -202,6 +206,7 @@ class PackageCardAdapter(
             )
 
             bindSubscriptionOptions(currentPackage)
+            bindOneTimePurchaseOptions(product)
 
             binding.root.setOnClickListener {
                 with(binding.packageDetailsContainer) {
@@ -212,8 +217,8 @@ class PackageCardAdapter(
 
         private fun bindSubscriptionOptions(currentPackage: Package) {
             val product = currentPackage.product
-            binding.packageSubscriptionOptionGroup.setOnCheckedChangeListener(null)
-            binding.packageSubscriptionOptionGroup.removeAllViews()
+            binding.packageOptionGroup.setOnCheckedChangeListener(null)
+            binding.packageOptionGroup.removeAllViews()
             val numberOfSubscriptionOptions = product.subscriptionOptions?.size ?: 0
             val defaultOption = product.defaultOption
             product.subscriptionOptions?.forEach { subscriptionOption ->
@@ -221,7 +226,7 @@ class PackageCardAdapter(
                     text = subscriptionOption.toButtonString(subscriptionOption == defaultOption)
                     tag = subscriptionOption
                 }
-                binding.packageSubscriptionOptionGroup.addView(radioButton)
+                binding.packageOptionGroup.addView(radioButton)
             }
 
             val existingSelection = selectedSubscriptionOptionsForPackageID[currentPackage.identifier]
@@ -232,7 +237,7 @@ class PackageCardAdapter(
             }
 
             optionToSelect?.let { subscriptionOption ->
-                val radioButton = binding.packageSubscriptionOptionGroup.children
+                val radioButton = binding.packageOptionGroup.children
                     .mapNotNull { it as? RadioButton }
                     .firstOrNull { (it.tag as? SubscriptionOption) == subscriptionOption }
                 radioButton?.let {
@@ -245,8 +250,8 @@ class PackageCardAdapter(
                 }
             }
 
-            binding.packageSubscriptionOptionGroup.setOnCheckedChangeListener { _, checkedId ->
-                val selectedButton = binding.packageSubscriptionOptionGroup.children
+            binding.packageOptionGroup.setOnCheckedChangeListener { _, checkedId ->
+                val selectedButton = binding.packageOptionGroup.children
                     .firstOrNull { it.id == checkedId } as? RadioButton
                 val subscriptionOption = selectedButton?.tag as? SubscriptionOption
                 if (subscriptionOption != null) {
@@ -257,9 +262,22 @@ class PackageCardAdapter(
             }
         }
 
+        @OptIn(ExperimentalPreviewRevenueCatPurchasesAPI::class)
+        private fun bindOneTimePurchaseOptions(product: StoreProduct) {
+            val defaultOption = product.defaultOneTimePurchaseOption
+            product.oneTimePurchaseOptions?.forEach { option ->
+                val radioButton = RadioButton(binding.root.context).apply {
+                    text = option.toButtonString(option == defaultOption)
+                    tag = option
+                    isEnabled = false
+                }
+                binding.packageOptionGroup.addView(radioButton)
+            }
+        }
+
         private fun getSelectedSubscriptionOption(): SubscriptionOption? {
-            val selectedButtonId = binding.packageSubscriptionOptionGroup.checkedRadioButtonId
-            return binding.packageSubscriptionOptionGroup.children
+            val selectedButtonId = binding.packageOptionGroup.checkedRadioButtonId
+            return binding.packageOptionGroup.children
                 .filter { it.id == selectedButtonId }
                 .firstOrNull()
                 ?.tag as? SubscriptionOption
@@ -267,7 +285,7 @@ class PackageCardAdapter(
 
         private fun validateStartPurchase(product: StoreProduct): String? {
             if (product.type == ProductType.SUBS &&
-                binding.packageSubscriptionOptionGroup.checkedRadioButtonId == nothingCheckedIndex
+                binding.packageOptionGroup.checkedRadioButtonId == nothingCheckedIndex
             ) {
                 return "Please choose subscription option first"
             }
