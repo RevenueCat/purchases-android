@@ -1347,12 +1347,56 @@ package com.revenuecat.purchases.models {
     enum_constant public static final com.revenuecat.purchases.models.BillingFeature SUBSCRIPTIONS_UPDATE;
   }
 
+  @com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI public abstract class DiscountInfo {
+  }
+
+  @dev.drewhamilton.poko.Poko public static final class DiscountInfo.FixedAmount extends com.revenuecat.purchases.models.DiscountInfo {
+    method @InaccessibleFromKotlin public com.revenuecat.purchases.models.Price getAmount();
+    property public com.revenuecat.purchases.models.Price amount;
+  }
+
+  @dev.drewhamilton.poko.Poko public static final class DiscountInfo.Percentage extends com.revenuecat.purchases.models.DiscountInfo {
+    method @InaccessibleFromKotlin public int getPercentage();
+    property public int percentage;
+  }
+
   @dev.drewhamilton.poko.Poko public final class GoogleInstallmentsInfo implements com.revenuecat.purchases.models.InstallmentsInfo {
     ctor public GoogleInstallmentsInfo(int commitmentPaymentsCount, int renewalCommitmentPaymentsCount);
     method @InaccessibleFromKotlin public int getCommitmentPaymentsCount();
     method @InaccessibleFromKotlin public int getRenewalCommitmentPaymentsCount();
     property public int commitmentPaymentsCount;
     property public int renewalCommitmentPaymentsCount;
+  }
+
+  @com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI @dev.drewhamilton.poko.Poko public final class GoogleOneTimePurchaseOption extends com.revenuecat.purchases.models.OneTimePurchaseOption {
+    method @InaccessibleFromKotlin public com.revenuecat.purchases.models.DiscountInfo? getDiscount();
+    method @InaccessibleFromKotlin public com.revenuecat.purchases.models.Price getFullPrice();
+    method @InaccessibleFromKotlin public String getId();
+    method @InaccessibleFromKotlin public com.revenuecat.purchases.models.LimitedQuantityInfo? getLimitedQuantity();
+    method @InaccessibleFromKotlin public String? getOfferId();
+    method @InaccessibleFromKotlin public String? getOfferToken();
+    method @InaccessibleFromKotlin public com.revenuecat.purchases.PresentedOfferingContext? getPresentedOfferingContext();
+    method @InaccessibleFromKotlin public com.revenuecat.purchases.models.Price getPrice();
+    method @InaccessibleFromKotlin public com.android.billingclient.api.ProductDetails getProductDetails();
+    method @InaccessibleFromKotlin public String getProductId();
+    method @InaccessibleFromKotlin public String getPurchaseOptionId();
+    method @InaccessibleFromKotlin public java.util.List<java.lang.String> getTags();
+    method @InaccessibleFromKotlin public com.revenuecat.purchases.models.ValidTimeWindow? getValidTimeWindow();
+    method @InaccessibleFromKotlin public boolean isBase();
+    property public com.revenuecat.purchases.models.DiscountInfo? discount;
+    property public com.revenuecat.purchases.models.Price fullPrice;
+    property public String id;
+    property public boolean isBase;
+    property public com.revenuecat.purchases.models.LimitedQuantityInfo? limitedQuantity;
+    property public String? offerId;
+    property public String? offerToken;
+    property public com.revenuecat.purchases.PresentedOfferingContext? presentedOfferingContext;
+    property public com.revenuecat.purchases.models.Price price;
+    property public com.android.billingclient.api.ProductDetails productDetails;
+    property public String productId;
+    property public String purchaseOptionId;
+    property public java.util.List<java.lang.String> tags;
+    property public com.revenuecat.purchases.models.ValidTimeWindow? validTimeWindow;
   }
 
   public abstract sealed exhaustive class GooglePurchasingData implements com.revenuecat.purchases.models.PurchasingData {
@@ -1490,10 +1534,60 @@ package com.revenuecat.purchases.models {
     property public abstract int renewalCommitmentPaymentsCount;
   }
 
+  @com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI @dev.drewhamilton.poko.Poko public final class LimitedQuantityInfo {
+    method @InaccessibleFromKotlin public int getMaximumQuantity();
+    method @InaccessibleFromKotlin public int getRemainingQuantity();
+    property public int maximumQuantity;
+    property public int remainingQuantity;
+  }
+
   public enum OfferPaymentMode {
     enum_constant public static final com.revenuecat.purchases.models.OfferPaymentMode DISCOUNTED_RECURRING_PAYMENT;
     enum_constant public static final com.revenuecat.purchases.models.OfferPaymentMode FREE_TRIAL;
     enum_constant public static final com.revenuecat.purchases.models.OfferPaymentMode SINGLE_PAYMENT;
+  }
+
+  @com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI public abstract class OneTimePurchaseOption {
+    method @InaccessibleFromKotlin public abstract com.revenuecat.purchases.models.DiscountInfo? getDiscount();
+    method @InaccessibleFromKotlin public abstract com.revenuecat.purchases.models.Price getFullPrice();
+    method @InaccessibleFromKotlin public abstract String getId();
+    method @InaccessibleFromKotlin public abstract com.revenuecat.purchases.models.LimitedQuantityInfo? getLimitedQuantity();
+    method @InaccessibleFromKotlin public abstract com.revenuecat.purchases.PresentedOfferingContext? getPresentedOfferingContext();
+    method @InaccessibleFromKotlin public abstract com.revenuecat.purchases.models.Price getPrice();
+    method @InaccessibleFromKotlin public abstract java.util.List<java.lang.String> getTags();
+    method @InaccessibleFromKotlin public abstract com.revenuecat.purchases.models.ValidTimeWindow? getValidTimeWindow();
+    method @InaccessibleFromKotlin public abstract boolean isBase();
+    property public abstract com.revenuecat.purchases.models.DiscountInfo? discount;
+    property public abstract com.revenuecat.purchases.models.Price fullPrice;
+    property public abstract String id;
+    property public abstract boolean isBase;
+    property public abstract com.revenuecat.purchases.models.LimitedQuantityInfo? limitedQuantity;
+    property public abstract com.revenuecat.purchases.PresentedOfferingContext? presentedOfferingContext;
+    property public abstract com.revenuecat.purchases.models.Price price;
+    property public abstract java.util.List<java.lang.String> tags;
+    property public abstract com.revenuecat.purchases.models.ValidTimeWindow? validTimeWindow;
+  }
+
+  @com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI public final class OneTimePurchaseOptions implements kotlin.jvm.internal.markers.KMappedMarker java.util.List<com.revenuecat.purchases.models.OneTimePurchaseOption> {
+    method public operator boolean contains(com.revenuecat.purchases.models.OneTimePurchaseOption element);
+    method public boolean containsAll(java.util.Collection<com.revenuecat.purchases.models.OneTimePurchaseOption> elements);
+    method public operator com.revenuecat.purchases.models.OneTimePurchaseOption get(int index);
+    method @InaccessibleFromKotlin public com.revenuecat.purchases.models.OneTimePurchaseOption? getBase();
+    method @InaccessibleFromKotlin public java.util.List<com.revenuecat.purchases.models.OneTimePurchaseOption> getDiscounts();
+    method @InaccessibleFromKotlin public com.revenuecat.purchases.models.OneTimePurchaseOption? getLowestPrice();
+    method public int indexOf(com.revenuecat.purchases.models.OneTimePurchaseOption element);
+    method public boolean isEmpty();
+    method public operator java.util.Iterator<com.revenuecat.purchases.models.OneTimePurchaseOption> iterator();
+    method public int lastIndexOf(com.revenuecat.purchases.models.OneTimePurchaseOption element);
+    method public java.util.ListIterator<com.revenuecat.purchases.models.OneTimePurchaseOption> listIterator();
+    method public java.util.ListIterator<com.revenuecat.purchases.models.OneTimePurchaseOption> listIterator(int index);
+    method public java.util.List<com.revenuecat.purchases.models.OneTimePurchaseOption> subList(int fromIndex, int toIndex);
+    method public java.util.List<com.revenuecat.purchases.models.OneTimePurchaseOption> withTag(String tag);
+    property public com.revenuecat.purchases.models.OneTimePurchaseOption? base;
+    property public java.util.List<com.revenuecat.purchases.models.OneTimePurchaseOption> discounts;
+    property public com.revenuecat.purchases.models.OneTimePurchaseOption? lowestPrice;
+    property public int size;
+    field public static final String RC_IGNORE_OFFER_TAG = "rc-ignore-offer";
   }
 
   @dev.drewhamilton.poko.Poko @kotlinx.parcelize.Parcelize public final class Period implements android.os.Parcelable {
@@ -1806,6 +1900,13 @@ package com.revenuecat.purchases.models {
     property public com.revenuecat.purchases.Store store;
     property public String? storeTransactionId;
     property public String transactionIdentifier;
+  }
+
+  @com.revenuecat.purchases.ExperimentalPreviewRevenueCatPurchasesAPI @dev.drewhamilton.poko.Poko public final class ValidTimeWindow {
+    method @InaccessibleFromKotlin public java.util.Date? getEndDate();
+    method @InaccessibleFromKotlin public java.util.Date? getStartDate();
+    property public java.util.Date? endDate;
+    property public java.util.Date? startDate;
   }
 
 }
