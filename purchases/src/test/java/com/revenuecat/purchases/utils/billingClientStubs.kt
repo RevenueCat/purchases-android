@@ -30,6 +30,7 @@ fun mockProductDetails(
     productId: String = "sample_product_id",
     @BillingClient.ProductType type: String = BillingClient.ProductType.SUBS,
     oneTimePurchaseOfferDetails: OneTimePurchaseOfferDetails? = null,
+    oneTimePurchaseOfferDetailsList: List<OneTimePurchaseOfferDetails>? = null,
     subscriptionOfferDetails: List<SubscriptionOfferDetails>? = listOf(mockSubscriptionOfferDetails()),
     name: String = "subscription_mock_name",
     description: String = "subscription_mock_description",
@@ -41,6 +42,7 @@ fun mockProductDetails(
     every { getDescription() } returns description
     every { getTitle() } returns title
     every { getOneTimePurchaseOfferDetails() } returns oneTimePurchaseOfferDetails
+    every { getOneTimePurchaseOfferDetailsList() } returns oneTimePurchaseOfferDetailsList
     every { getSubscriptionOfferDetails() } returns subscriptionOfferDetails
     every { getPackageName() } returns "mock-package-name"
 }
