@@ -1,5 +1,6 @@
 package com.revenuecat.purchases.common.uiconfig
 
+import com.revenuecat.purchases.ColorAlias
 import com.revenuecat.purchases.FontAlias
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.LogHandler
@@ -187,6 +188,15 @@ internal class UiConfigProviderTest {
         val uiConfig = provider.getUiConfig()
 
         assertThat(uiConfig).isNull()
+    }
+
+    @Test
+    fun `resolveUiConfig returns Unavailable when a custom variable is not an object`() = runTest {
+        coEvery { manager.committedTopicOrNull(RemoteConfigTopic.UiConfig) } returns uiConfigTopic()
+        val variables = buildJsonObject { put("headline", "invalid") }
+        stubMergedRead(JsonObject(minimalUiConfigJson() + ("custom_variables" to variables)))
+
+        assertThat(provider.resolveUiConfig()).isEqualTo(UiConfigResolution.Unavailable)
     }
 
     @Test
@@ -404,6 +414,34 @@ internal class UiConfigProviderTest {
         provider.warm(generation = 2)
 
         assertThat(provider.getUiConfig()).isSameAs(higher)
+    }
+
+    @Test
+    fun `a presentation reads the new color alias before the commit warm runs`() = runTest {
+        val ui = UiConfigProvider(manager, scope = this)
+        stubMergedRead(minimalUiConfigJson())
+        assertThat(requireNotNull(ui.getUiConfig()).app.colors).isEmpty()
+
+        val app = buildJsonObject {
+            putJsonObject("colors") {
+                putJsonObject("new_accent") {
+                    putJsonObject("light") {
+                        put("type", "hex")
+                        put("value", "#ffcc00")
+                    }
+                }
+            }
+            putJsonObject("fonts") {}
+        }
+        stubMergedRead(JsonObject(minimalUiConfigJson() + ("app" to app)))
+        coEvery { manager.committedTopicOrNull(RemoteConfigTopic.UiConfig) } returns uiConfigTopic()
+        every { manager.configGeneration } returns 1
+        ui.onConfigCommitted(generation = 1)
+
+        // The commit listener is queued on the test dispatcher. Present before it runs.
+        val presented = requireNotNull(ui.getUiConfig())
+        assertThat(presented.app.colors).containsKey(ColorAlias("new_accent"))
+        assertThat(ui.getUiConfig()).isSameAs(presented)
     }
 
     @Test

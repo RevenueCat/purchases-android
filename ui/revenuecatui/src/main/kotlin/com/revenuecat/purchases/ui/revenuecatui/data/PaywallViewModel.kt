@@ -1096,7 +1096,7 @@ internal class PaywallViewModelImpl(
         preloadedOfferings: Offerings?,
         developerProvidedOffering: Offering?,
     ): WorkflowOutcome {
-        when (val resolution = purchases.resolveWorkflow(workflowOffering.identifier)) {
+        when (val resolution = purchases.resolveWorkflowForPresentation(workflowOffering)) {
             is WorkflowResolution.Found -> {
                 try {
                     return presentWorkflow(

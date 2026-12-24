@@ -52,17 +52,21 @@ internal class RemoteConfigDiskCache(
     private val json = JsonProvider.defaultJson
     private val lock = Any()
 
-    // In-memory snapshot of the persisted state. `snapshotLoaded` distinguishes "not read yet" from
-    // "read: nothing usable on disk (null)", so a missing/corrupt file is not re-read on every call.
-    private var snapshot: PersistedRemoteConfigurationState? = null
-    private var snapshotLoaded = false
+    // A loaded snapshot can itself contain null (no usable config). Publish both facts together.
+    private class Snapshot(val state: PersistedRemoteConfigurationState?)
+
+    @Volatile
+    private var snapshot: Snapshot? = null
+
+    /** A presentation can use the last durable snapshot even while a writer holds the lock. */
+    suspend fun readForPresentation(ensureLoaded: suspend () -> Unit): PersistedRemoteConfigurationState? {
+        if (snapshot == null) ensureLoaded()
+        return snapshot?.state
+    }
 
     fun read(): PersistedRemoteConfigurationState? = synchronized(lock) {
-        if (!snapshotLoaded) {
-            snapshot = readFromDisk()
-            snapshotLoaded = true
-        }
-        snapshot
+        snapshot?.let { return it.state }
+        readFromDisk().also { snapshot = Snapshot(it) }
     }
 
     /** Returns `true` once the state is durably persisted, `false` if serialization or IO failed. */
@@ -70,8 +74,7 @@ internal class RemoteConfigDiskCache(
         writeToDisk(config).also { persisted ->
             if (persisted) {
                 // Only mirror a durable write; on failure the previous state is still what is on disk.
-                snapshot = config
-                snapshotLoaded = true
+                snapshot = Snapshot(config)
             }
         }
     }
@@ -131,8 +134,7 @@ internal class RemoteConfigDiskCache(
      */
     fun clear() {
         synchronized(lock) {
-            snapshot = null
-            snapshotLoaded = true
+            snapshot = Snapshot(null)
             try {
                 AtomicFile(targetFile()).delete()
             } catch (e: SecurityException) {

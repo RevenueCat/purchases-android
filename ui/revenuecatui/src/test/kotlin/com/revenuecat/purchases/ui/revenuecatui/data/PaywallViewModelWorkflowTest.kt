@@ -504,7 +504,9 @@ class PaywallViewModelWorkflowTest {
     @Test
     fun `presenting the same offering from another checkpoint updates the branch`() = runTest {
         val branch = WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = step1.id)
-        coEvery { purchases.resolveWorkflow(offeringId) } returns WorkflowResolution.Found(workflow.id)
+        coEvery {
+            purchases.resolveWorkflowForPresentation(match { it.identifier == offeringId })
+        } returns WorkflowResolution.Found(workflow.id)
         coEvery { purchases.awaitGetWorkflow(workflow.id) } returns workflow.copy(initialTrigger = branch)
         coEvery { purchases.awaitGetUiConfig() } returns uiConfig
         coEvery { purchases.awaitOfferings() } returns testOfferings
@@ -2670,7 +2672,9 @@ class PaywallViewModelWorkflowTest {
     fun `Unavailable workflow resolution falls back to the default paywall instead of erroring`() = runTest {
         // This models a workflow offering whose paywall data was skipped during the workflows-enabled parse,
         // with no cached workflows topic available.
-        coEvery { purchases.resolveWorkflow(offeringId) } returns WorkflowResolution.Unavailable
+        coEvery {
+            purchases.resolveWorkflowForPresentation(match { it.identifier == offeringId })
+        } returns WorkflowResolution.Unavailable
 
         val vm = createVm()
         advanceUntilIdle()
@@ -2695,7 +2699,9 @@ class PaywallViewModelWorkflowTest {
             metadata = emptyMap(),
             singleStepFallbackId = null,
         )
-        coEvery { purchases.resolveWorkflow(offeringId) } returns WorkflowResolution.Found(offeringWorkflow.id)
+        coEvery {
+            purchases.resolveWorkflowForPresentation(match { it.identifier == offeringId })
+        } returns WorkflowResolution.Found(offeringWorkflow.id)
         coEvery { purchases.awaitGetWorkflow(offeringWorkflow.id) } returns offeringWorkflow
         // Fetched alongside the workflow body; the fallback decision cancels them.
         coEvery { purchases.awaitGetUiConfig() } returns uiConfig
@@ -2718,7 +2724,9 @@ class PaywallViewModelWorkflowTest {
         val immediateMain = UnconfinedTestDispatcher()
         Dispatchers.setMain(immediateMain)
         try {
-            coEvery { purchases.resolveWorkflow(offeringId) } returns WorkflowResolution.Found(workflow.id)
+            coEvery {
+                purchases.resolveWorkflowForPresentation(match { it.identifier == offeringId })
+            } returns WorkflowResolution.Found(workflow.id)
             coEvery { purchases.awaitGetWorkflow(workflow.id) } returns fetchResult
             coEvery { purchases.awaitGetUiConfig() } returns uiConfig
             coEvery { purchases.awaitOfferings() } returns testOfferings
@@ -2744,7 +2752,9 @@ class PaywallViewModelWorkflowTest {
         mainThread.uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, e -> uncaught += e }
         val backgroundDispatcher = FinishBeforeReturnDispatcher()
         try {
-            coEvery { purchases.resolveWorkflow(offeringId) } returns WorkflowResolution.Found(workflow.id)
+            coEvery {
+                purchases.resolveWorkflowForPresentation(match { it.identifier == offeringId })
+            } returns WorkflowResolution.Found(workflow.id)
             coEvery { purchases.awaitGetWorkflow(workflow.id) } returns fetchResult
             coEvery { purchases.awaitGetUiConfig() } returns uiConfig
 
@@ -2778,7 +2788,7 @@ class PaywallViewModelWorkflowTest {
     fun `a cold cache shows Loading then the loaded workflow after the async read`() = runTest {
         // A cold read really suspends; the same single path shows Loading until it resolves.
         val gate = CompletableDeferred<Unit>()
-        coEvery { purchases.resolveWorkflow(any()) } returns WorkflowResolution.Found(workflow.id)
+        coEvery { purchases.resolveWorkflowForPresentation(any()) } returns WorkflowResolution.Found(workflow.id)
         coEvery { purchases.awaitGetWorkflow(any()) } coAnswers { gate.await(); fetchResult }
         coEvery { purchases.awaitGetUiConfig() } returns uiConfig
         coEvery { purchases.awaitOfferings() } returns testOfferings
@@ -3450,7 +3460,9 @@ class PaywallViewModelWorkflowTest {
 
     @Test
     fun `dismissed retained ViewModel resets to Loading then reopens at initial step`() = runTest {
-        coEvery { purchases.resolveWorkflow(offeringId) } returns WorkflowResolution.Found(workflow.id)
+        coEvery {
+            purchases.resolveWorkflowForPresentation(match { it.identifier == offeringId })
+        } returns WorkflowResolution.Found(workflow.id)
         coEvery { purchases.awaitGetWorkflow(workflow.id) } returns workflow
         coEvery { purchases.awaitGetUiConfig() } returns uiConfig
 
@@ -4463,7 +4475,7 @@ class PaywallViewModelWorkflowTest {
             webCheckoutURL = null,
         )
         coEvery {
-            purchases.resolveWorkflow(standaloneOffering.identifier)
+            purchases.resolveWorkflowForPresentation(standaloneOffering)
         } returns WorkflowResolution.NoWorkflow
         vm.onPaywallPresented()
         vm.updateOptions(

@@ -3,6 +3,7 @@ package com.revenuecat.purchases.ui.revenuecatui.data
 import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.CreateSupportTicketResult
 import com.revenuecat.purchases.CustomerInfo
+import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.PurchaseParams
 import com.revenuecat.purchases.PurchaseResult
@@ -81,7 +82,8 @@ internal class MockPurchasesType(
         throw NotImplementedError("Mock implementation")
     }
 
-    override suspend fun resolveWorkflow(offeringId: String): WorkflowResolution = WorkflowResolution.NoWorkflow
+    override suspend fun resolveWorkflowForPresentation(offering: Offering): WorkflowResolution =
+        WorkflowResolution.NoWorkflow
 
     override suspend fun awaitWorkflowBlobRef(workflowId: String): String? = null
 

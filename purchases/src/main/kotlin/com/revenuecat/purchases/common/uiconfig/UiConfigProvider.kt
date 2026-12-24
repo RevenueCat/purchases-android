@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
  * synchronously (the suspend fn never suspends, so it resumes on the caller's thread with no dispatch) and only
  * a miss touches the config layer. The in-memory copy is re-warmed on every config commit and dropped on
  * identity change / disable (via [RemoteConfigCommitListener]); a [RemoteConfigManager.configGeneration] guard
- * makes sure a slower disk warm never clobbers a fresher network commit (store-if-newer). Cold reads are
+ * makes sure a slower disk warm never clobbers a fresher network commit (store-if-newer). Reads are
  * guarded by [readConsistent], so a read superseded mid-resolve re-resolves against the new state instead of
  * serving it.
  */
@@ -63,8 +63,9 @@ internal class UiConfigProvider(
      * [UiConfigResolution] for what each outcome means.
      */
     suspend fun resolveUiConfig(): UiConfigResolution {
-        cache.cached?.let { return UiConfigResolution.Found(it) }
         val resolution = manager.readConsistent(what = { "ui_config" }) { generation ->
+            // A new workflow can be presented before the corresponding UI config finishes warming.
+            cache.cachedAtOrAbove(generation)?.let { return@readConsistent UiConfigResolution.Found(it) }
             when (val resolved = resolve()) {
                 null -> classifyUnresolved()
                 else -> {
@@ -87,9 +88,7 @@ internal class UiConfigProvider(
      *
      * If the topic **is** committed but its body can't be resolved right now (e.g. a transient blob read),
      * the previous snapshot is dropped (store-if-newer [GenerationGuardedCache.invalidate]) rather than left
-     * behind tagged with an older generation. Otherwise, since [getUiConfig] is memory-first and never falls
-     * through on a hit, it would keep serving the outdated config after the generation advanced; dropping it
-     * makes the next [getUiConfig] re-resolve the committed config instead.
+     * behind tagged with an older generation. The next [getUiConfig] re-resolves the committed config.
      */
     suspend fun warm(generation: Int) {
         // Already warm for this (or a newer) generation — nothing to do.

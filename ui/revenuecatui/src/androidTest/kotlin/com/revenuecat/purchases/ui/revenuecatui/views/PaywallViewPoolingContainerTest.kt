@@ -62,7 +62,7 @@ class PaywallViewPoolingContainerTest {
         every { mockPurchases.getOfferings(any()) } answers {
             firstArg<ReceiveOfferingsCallback>().onReceived(offerings)
         }
-        coEvery { mockPurchases.resolveWorkflow(any()) } returns WorkflowResolution.NoWorkflow
+        coEvery { mockPurchases.resolveWorkflowForPresentation(any()) } returns WorkflowResolution.NoWorkflow
     }
 
     @After

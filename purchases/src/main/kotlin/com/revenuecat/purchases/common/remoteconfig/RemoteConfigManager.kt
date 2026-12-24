@@ -129,6 +129,9 @@ internal class RemoteConfigManager(
     @Volatile
     private var refreshCompletion: CompletableDeferred<Unit>? = null
 
+    val hasInFlightRefresh: Boolean get() = refreshCompletion != null
+    val cacheEpoch: Int get() = epoch.get()
+
     /**
      * Whether `/v1/config` is disabled for this SDK configuration (the customEntitlementComputation flavor
      * constructs the manager with `enabled = false`). While disabled, no config request is issued — and, since
@@ -147,6 +150,21 @@ internal class RemoteConfigManager(
     /** The current commit generation; see [generation]. */
     val configGeneration: Int
         get() = generation.get()
+
+    // A replacement index may be visible before its files are ready. Never block presentation on cacheLock.
+    @Volatile
+    private var persistingGeneration: Int? = null
+
+    fun isPersisting(generation: Int): Boolean = persistingGeneration == generation
+
+    // A blocking disk read can outlive a presentation. Share the first load and let each caller
+    // cancel its own wait. The job holds no config data, so a clear or write always wins.
+    private val initialDiskRead by lazy { scope.launch(ioDispatcher) { diskCache.read() } }
+
+    suspend fun presentationTopic(topic: RemoteConfigTopic): ConfigTopic? {
+        if (isDisabled) return null
+        return diskCache.readForPresentation { initialDiskRead.join() }?.topics?.get(topic.wireName)
+    }
 
     private val listeners = CopyOnWriteArrayList<RemoteConfigCommitListener>()
 
@@ -555,6 +573,18 @@ internal class RemoteConfigManager(
     }
 
     /**
+     * Presentation can run on the main thread while a disk write holds [cacheLock]. Capture the volatile
+     * handle first, then check the generation so we never join a replacement refresh after a commit or
+     * identity change. If the refresh finishes after capture, awaiting its completed handle is safe.
+     */
+    suspend fun awaitInFlightRefresh(expectedGeneration: Int): Boolean {
+        val completion = refreshCompletion
+        if (completion == null || generation.get() != expectedGeneration) return false
+        completion.await()
+        return true
+    }
+
+    /**
      * A topic's persisted item index (metadata only — inline `metadata` + `blob_ref`, no blob bytes), or `null`
      * when nothing is cached for [topic] even after a refresh, or when the endpoint is [isDisabled].
      *
@@ -732,7 +762,8 @@ internal class RemoteConfigManager(
         mergeItemsBlobData(topic, itemKeys) { merged ->
             try {
                 JsonTools.json.decodeFromJsonElement<T>(merged)
-            } catch (e: SerializationException) {
+            } catch (e: IllegalArgumentException) {
+                // Custom serializers can throw a plain IllegalArgumentException for an unexpected JSON shape.
                 errorLog(e) { "Failed to decode merged remote config blobs from topic '${topic.wireName}' as JSON." }
                 null
             }
@@ -866,20 +897,21 @@ internal class RemoteConfigManager(
         // manifest the server diffs against is the source of truth, and persisting it IS the entire commit (the
         // manifest advances unconditionally). Inline blobs are recoverable over the network, so only touch the
         // blob store once the state is durably committed — a failed persist never orphans or evicts blobs.
-        val persisted = diskCache.write(
-            PersistedRemoteConfigurationState(
-                domain = response.domain,
-                manifest = response.manifest,
-                activeTopics = response.activeTopics,
-                prefetchBlobs = response.prefetchBlobs,
-                topics = mergedTopics,
-                // Server time only: a response without it carries the last server-supplied value forward rather
-                // than substituting a device-clock reading the server cannot compare against its own.
-                lastRefreshTime = requestDate?.time ?: previous?.lastRefreshTime,
-            ),
+        val state = PersistedRemoteConfigurationState(
+            domain = response.domain,
+            manifest = response.manifest,
+            activeTopics = response.activeTopics,
+            prefetchBlobs = response.prefetchBlobs,
+            topics = mergedTopics,
+            // Only carry forward server time, never substitute a device-clock reading.
+            lastRefreshTime = requestDate?.time ?: previous?.lastRefreshTime,
         )
-
-        if (persisted) {
+        persistingGeneration = configGeneration
+        try {
+            if (!diskCache.write(state)) {
+                errorLog { "Skipping remote config blob sync: failed to persist the configuration." }
+                return
+            }
             // The staleness gate measures elapsed *local* time (isCacheStale subtracts from dateProvider.now), so
             // it stays on the device clock and is deliberately not the value persisted above.
             lastRefreshedAt = dateProvider.now
@@ -897,8 +929,8 @@ internal class RemoteConfigManager(
             // against clearCache()'s bump+notify.
             val committedGeneration = generation.incrementAndGet()
             listeners.forEach { it.onConfigCommitted(committedGeneration) }
-        } else {
-            errorLog { "Skipping remote config blob sync: failed to persist the configuration." }
+        } finally {
+            persistingGeneration = null
         }
     }
 

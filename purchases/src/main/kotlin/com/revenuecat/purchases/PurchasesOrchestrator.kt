@@ -994,6 +994,14 @@ internal class PurchasesOrchestrator(
     suspend fun resolveWorkflow(offeringId: String): WorkflowResolution =
         workflowManager.resolveWorkflow(offeringId)
 
+    suspend fun resolveWorkflowForPresentation(offering: Offering): WorkflowResolution {
+        // A workflow can exist without a paywall marker. Only an inline paywall can render immediately on a miss.
+        return workflowManager.resolveWorkflowForPresentation(
+            offering.identifier,
+            waitForRefreshOnMiss = offering.paywall == null && offering.paywallComponents == null,
+        )
+    }
+
     suspend fun workflowIds(): List<String> = workflowManager.workflowIds()
 
     suspend fun checkpointIds(): List<String> = checkpointsConfigProvider.checkpointIds()

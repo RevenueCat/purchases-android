@@ -4,6 +4,7 @@ import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.CreateSupportTicketResult
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.InternalRevenueCatAPI
+import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.PurchaseParams
 import com.revenuecat.purchases.PurchaseResult
@@ -99,7 +100,7 @@ internal interface PurchasesType {
     @Throws(PurchasesException::class)
     suspend fun awaitGetUiConfig(): UiConfig
 
-    suspend fun resolveWorkflow(offeringId: String): WorkflowResolution
+    suspend fun resolveWorkflowForPresentation(offering: Offering): WorkflowResolution
 
     suspend fun awaitWorkflowBlobRef(workflowId: String): String?
 
@@ -222,8 +223,8 @@ internal class PurchasesImpl(
     override suspend fun awaitGetUiConfig(): UiConfig = purchases.awaitGetUiConfig()
 
     @OptIn(InternalRevenueCatAPI::class)
-    override suspend fun resolveWorkflow(offeringId: String): WorkflowResolution =
-        purchases.resolveWorkflow(offeringId)
+    override suspend fun resolveWorkflowForPresentation(offering: Offering): WorkflowResolution =
+        purchases.resolveWorkflowForPresentation(offering)
 
     @OptIn(InternalRevenueCatAPI::class)
     override suspend fun resolveBranches(

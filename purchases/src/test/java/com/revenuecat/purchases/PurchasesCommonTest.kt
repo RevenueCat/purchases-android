@@ -20,6 +20,7 @@ import com.revenuecat.purchases.common.remoteconfig.RemoteConfigFetchContext
 import com.revenuecat.purchases.common.sdksettings.DiagnosticsSettings
 import com.revenuecat.purchases.common.sdksettings.SdkSettings
 import com.revenuecat.purchases.common.workflows.PublishedWorkflow
+import com.revenuecat.purchases.common.workflows.WorkflowResolution
 import com.revenuecat.purchases.google.billingResponseToPurchasesError
 import com.revenuecat.purchases.google.toInAppStoreProduct
 import com.revenuecat.purchases.google.toStoreProduct
@@ -3183,6 +3184,37 @@ internal class PurchasesCommonTest: BasePurchasesTest() {
     // endregion
 
     // region getWorkflow
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `presentation allows waiting for a refresh on a miss even without a paywall marker`() {
+        val offering = Offering("launch", "Launch", emptyMap(), emptyList())
+        assertThat(offering.hasPaywall).isFalse()
+        coEvery {
+            mockWorkflowManager.resolveWorkflowForPresentation("launch", any())
+        } returns WorkflowResolution.NoWorkflow
+
+        runBlocking { purchases.purchasesOrchestrator.resolveWorkflowForPresentation(offering) }
+
+        coVerify(exactly = 1) {
+            mockWorkflowManager.resolveWorkflowForPresentation("launch", waitForRefreshOnMiss = true)
+        }
+    }
+
+    @OptIn(InternalRevenueCatAPI::class)
+    @Test
+    fun `renderable preview components skip the refresh wait on a miss`() {
+        val offering = Offering("preview", "Preview", emptyMap(), emptyList(), paywallComponents = mockk())
+        coEvery {
+            mockWorkflowManager.resolveWorkflowForPresentation("preview", any())
+        } returns WorkflowResolution.NoWorkflow
+
+        runBlocking { purchases.purchasesOrchestrator.resolveWorkflowForPresentation(offering) }
+
+        coVerify(exactly = 1) {
+            mockWorkflowManager.resolveWorkflowForPresentation("preview", waitForRefreshOnMiss = false)
+        }
+    }
 
     @OptIn(InternalRevenueCatAPI::class)
     @Test

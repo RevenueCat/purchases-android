@@ -41,6 +41,7 @@ internal class WorkflowsConfigProviderTest {
     fun setUp() {
         // Default: remote config enabled. Tests exercising the disabled manager override this to true.
         every { manager.isDisabled } returns false
+        every { manager.configGeneration } returns 0
         currentLogHandler = object : LogHandler {
             override fun v(tag: String, msg: String) {}
             override fun d(tag: String, msg: String) {}
@@ -71,20 +72,27 @@ internal class WorkflowsConfigProviderTest {
     }
 
     @Test
-    fun `workflowBlobRef pairs a cached body with the ref captured alongside it`() = runTest {
+    fun `workflowBlobRef uses the cached ref while the generation is unchanged`() = runTest {
         stubTopic()
         stubWorkflowBody(WF_PREFETCH)
         stubWorkflowBody(WF_CURRENT)
         provider.warm(generation = 0)
         val warmedRef = configItem(prefetch = false, offeringId = CURRENT_OFFERING).blobRef
 
-        // The live topic moves to a new ref while the warmed body stays in memory.
-        coEvery { manager.topic(RemoteConfigTopic.Workflows) } returns topicWith(
-            WF_CURRENT to RemoteConfiguration.ConfigItem(blobRef = "ref-moved", prefetch = false),
-        )
-
         assertThat(provider.getWorkflow(WF_CURRENT)).isNotNull
         assertThat(provider.workflowBlobRef(WF_CURRENT)).isEqualTo(warmedRef)
+        coVerify(exactly = 0) { manager.topic(RemoteConfigTopic.Workflows) }
+    }
+
+    @Test
+    fun `workflowBlobRef retries when the same workflow is republished during the read`() = runTest {
+        every { manager.configGeneration } returnsMany listOf(0, 1)
+        coEvery { manager.topic(RemoteConfigTopic.Workflows) } returnsMany listOf(
+            topicWith(WF_CURRENT to RemoteConfiguration.ConfigItem(blobRef = "original", prefetch = false)),
+            topicWith(WF_CURRENT to RemoteConfiguration.ConfigItem(blobRef = "republished", prefetch = false)),
+        )
+
+        assertThat(provider.workflowBlobRef(WF_CURRENT)).isEqualTo("republished")
     }
 
     @Test
@@ -354,6 +362,21 @@ internal class WorkflowsConfigProviderTest {
         }
 
         assertThat(provider.workflowIdForOfferingId(CURRENT_OFFERING)).isNull()
+    }
+
+    @Test
+    fun `presentation rechecks disk when a write fails before the lookup can join the refresh`() = runTest {
+        every { manager.cacheEpoch } returns 0
+        every { manager.isPersisting(0) } returnsMany listOf(true, false)
+        coEvery { manager.awaitInFlightRefresh(0) } returns false
+        coEvery { manager.presentationTopic(RemoteConfigTopic.Workflows) } returns topicWith(
+            WF_CURRENT to configItem(prefetch = false, offeringId = CURRENT_OFFERING),
+        )
+
+        val result = provider.resolveWorkflowForPresentation(CURRENT_OFFERING, waitForRefreshOnMiss = true)
+
+        assertThat(result).isEqualTo(WorkflowResolution.Found(WF_CURRENT))
+        coVerify(exactly = 1) { manager.presentationTopic(RemoteConfigTopic.Workflows) }
     }
 
     @Test

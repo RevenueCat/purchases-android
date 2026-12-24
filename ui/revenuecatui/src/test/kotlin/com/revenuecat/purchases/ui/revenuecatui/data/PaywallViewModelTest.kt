@@ -109,6 +109,7 @@ import io.mockk.verifyOrder
 import junit.framework.TestCase.fail
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -314,7 +315,7 @@ class PaywallViewModelTest {
         every { purchases.track(any()) } just Runs
         coEvery { purchases.awaitSyncPurchases() } returns customerInfo
         every { purchases.preferredUILocaleOverride } returns null
-        coEvery { purchases.resolveWorkflow(any()) } returns WorkflowResolution.NoWorkflow
+        coEvery { purchases.resolveWorkflowForPresentation(any()) } returns WorkflowResolution.NoWorkflow
         coEvery { purchases.awaitGetUiConfig() } returns UiConfig()
 
         every { listener.onPurchaseStarted(any()) } just runs
@@ -1582,7 +1583,9 @@ class PaywallViewModelTest {
             steps = mapOf("step-1" to stepOne, "step-2" to stepTwo),
             screens = mapOf("screen-1" to workflowScreen),
         )
-        coEvery { purchases.resolveWorkflow(offeringWithWPL.identifier) } returns WorkflowResolution.Found("wfl-test")
+        coEvery {
+            purchases.resolveWorkflowForPresentation(offeringWithWPL)
+        } returns WorkflowResolution.Found("wfl-test")
         coEvery { purchases.awaitGetWorkflow("wfl-test") } returns workflow
 
         val model = PaywallViewModelImpl(
@@ -1664,7 +1667,9 @@ class PaywallViewModelTest {
     }
 
     private fun createWorkflowModel(passedOffering: Offering, workflow: PublishedWorkflow): PaywallViewModelImpl {
-        coEvery { purchases.resolveWorkflow(passedOffering.identifier) } returns WorkflowResolution.Found(workflow.id)
+        coEvery {
+            purchases.resolveWorkflowForPresentation(passedOffering)
+        } returns WorkflowResolution.Found(workflow.id)
         coEvery { purchases.awaitGetWorkflow(workflow.id) } returns workflow
         return PaywallViewModelImpl(
             MockResourceProvider(),
@@ -1821,7 +1826,9 @@ class PaywallViewModelTest {
             steps = mapOf("step-1" to stepOne),
             screens = mapOf("screen-1" to workflowScreen),
         )
-        coEvery { purchases.resolveWorkflow(offeringWithWPL.identifier) } returns WorkflowResolution.Found("wfl-test")
+        coEvery {
+            purchases.resolveWorkflowForPresentation(offeringWithWPL)
+        } returns WorkflowResolution.Found("wfl-test")
         coEvery { purchases.awaitGetWorkflow("wfl-test") } returns workflow
 
         val model = PaywallViewModelImpl(
@@ -1874,7 +1881,9 @@ class PaywallViewModelTest {
         )
         var preferredLocale = "en_US"
         every { purchases.preferredUILocaleOverride } answers { preferredLocale }
-        coEvery { purchases.resolveWorkflow(offeringWithWPL.identifier) } returns WorkflowResolution.Found("wfl-test")
+        coEvery {
+            purchases.resolveWorkflowForPresentation(offeringWithWPL)
+        } returns WorkflowResolution.Found("wfl-test")
         coEvery { purchases.awaitGetWorkflow("wfl-test") } returns workflow
         val model = create(offering = offeringWithWPL)
         assertThat(model.state.value).isInstanceOf(PaywallState.Loaded.Components::class.java)
@@ -3970,7 +3979,9 @@ class PaywallViewModelTest {
         // offeringWithWPL has no legacy paywall (offering.paywall == null), so it is served through
         // the workflows endpoint. With a mapped workflow id, that id (not the offering id) is used.
         val workflowId = "wfl-real-id"
-        coEvery { purchases.resolveWorkflow(offeringWithWPL.identifier) } returns WorkflowResolution.Found(workflowId)
+        coEvery {
+            purchases.resolveWorkflowForPresentation(offeringWithWPL)
+        } returns WorkflowResolution.Found(workflowId)
         val workflowScreen = WorkflowScreen(
             templateName = "template",
             revision = 0,
@@ -4018,7 +4029,7 @@ class PaywallViewModelTest {
     fun `when offering has no mapped workflow, skips fetch and falls back`() {
         // The config endpoint cannot lazily convert an offering id into a workflow. A workflowless offering
         // should therefore fall back immediately to the components paywall already delivered by offerings.
-        coEvery { purchases.resolveWorkflow(offeringWithWPL.identifier) } returns WorkflowResolution.NoWorkflow
+        coEvery { purchases.resolveWorkflowForPresentation(offeringWithWPL) } returns WorkflowResolution.NoWorkflow
 
         val model = PaywallViewModelImpl(
             MockResourceProvider(),
@@ -4037,13 +4048,26 @@ class PaywallViewModelTest {
     }
 
     @Test
+    fun `cancelling a pending workflow lookup does not surface a paywall error`() {
+        val pending = CompletableDeferred<WorkflowResolution>()
+        coEvery { purchases.resolveWorkflowForPresentation(offeringWithWPL) } coAnswers { pending.await() }
+        val model = create(offering = offeringWithWPL)
+        coVerify(exactly = 1) { purchases.resolveWorkflowForPresentation(offeringWithWPL) }
+        pending.cancel(CancellationException("Paywall dismissed"))
+        assertThat(model.state.value).isNotInstanceOf(PaywallState.Error::class.java)
+        coVerify(exactly = 0) { purchases.awaitGetWorkflow(any()) }
+    }
+
+    @Test
     fun `when the workflow fetch fails, surfaces the error`() {
         // The workflow id resolved but its body or ui config could not be served. Reloading offerings would only
         // yield the offering's skipped-away components, so the paywall surfaces the error instead of silently
         // degrading to a different paywall.
         val workflowId = "wfl-unavailable"
         val offeringWithoutComponents = offeringWithWPL.copy(paywallComponents = null)
-        coEvery { purchases.resolveWorkflow(offeringWithWPL.identifier) } returns WorkflowResolution.Found(workflowId)
+        coEvery {
+            purchases.resolveWorkflowForPresentation(offeringWithoutComponents)
+        } returns WorkflowResolution.Found(workflowId)
         coEvery { purchases.awaitGetWorkflow(workflowId) } throws PurchasesException(
             PurchasesError(PurchasesErrorCode.UnknownError, "Workflow is unavailable from remote config."),
         )
@@ -4074,7 +4098,9 @@ class PaywallViewModelTest {
             paywallComponents = null,
             webCheckoutURL = null,
         )
-        coEvery { purchases.resolveWorkflow(offeringWithoutPaywallData.identifier) } returns WorkflowResolution.NoWorkflow
+        coEvery {
+            purchases.resolveWorkflowForPresentation(offeringWithoutPaywallData)
+        } returns WorkflowResolution.NoWorkflow
 
         val model = PaywallViewModelImpl(
             MockResourceProvider(),
@@ -4127,7 +4153,9 @@ class PaywallViewModelTest {
             ),
             screens = mapOf("screen-1" to workflowScreen),
         )
-        coEvery { purchases.resolveWorkflow(offeringWithWPL.identifier) } returns WorkflowResolution.Found("wfl-test")
+        coEvery {
+            purchases.resolveWorkflowForPresentation(offeringWithWPL)
+        } returns WorkflowResolution.Found("wfl-test")
         coEvery { purchases.awaitGetWorkflow("wfl-test") } returns workflow
 
         val model = PaywallViewModelImpl(
@@ -4154,7 +4182,7 @@ class PaywallViewModelTest {
             paywallComponents = Offering.PaywallComponents(UiConfig(), emptyPaywallComponentsData),
             webCheckoutURL = null,
         )
-        coEvery { purchases.resolveWorkflow(fallbackOffering.identifier) } returns WorkflowResolution.NoWorkflow
+        coEvery { purchases.resolveWorkflowForPresentation(fallbackOffering) } returns WorkflowResolution.NoWorkflow
 
         model.updateOptions(
             PaywallOptions.Builder(dismissRequest = { dismissInvoked = true })

@@ -7,6 +7,7 @@ package com.revenuecat.purchases.ui.revenuecatui.customercenter
 import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.InternalRevenueCatAPI
+import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.PurchaseParams
 import com.revenuecat.purchases.PurchasesAreCompletedBy
 import com.revenuecat.purchases.Store
@@ -48,7 +49,8 @@ internal class CustomerCenterPreviewPurchases(private val provider: CustomerCent
     override fun track(event: FeatureEvent) = Unit
     override suspend fun awaitGetWorkflow(workflowId: String): Nothing = unsupportedWorkflow()
     override suspend fun awaitGetUiConfig(): Nothing = unsupportedWorkflow()
-    override suspend fun resolveWorkflow(offeringId: String): WorkflowResolution = WorkflowResolution.NoWorkflow
+    override suspend fun resolveWorkflowForPresentation(offering: Offering): WorkflowResolution =
+        WorkflowResolution.NoWorkflow
     override suspend fun awaitWorkflowBlobRef(workflowId: String): Nothing = unsupportedWorkflow()
 
     // A preview has no audiences to evaluate, so every branch takes its fallback.

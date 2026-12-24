@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.assertj.core.api.Assertions.assertThat
@@ -45,6 +46,19 @@ class RemoteConfigDiskCacheTest {
     @Test
     fun `read returns null when nothing has been persisted`() {
         assertThat(diskCache.read()).isNull()
+    }
+
+    @Test
+    fun `presentation loads a cold disk snapshot and observes subsequent writes and clears`() = runTest {
+        val old = PersistedRemoteConfigurationState(domain = "app", manifest = "old")
+        val replacement = old.copy(manifest = "replacement")
+        assertThat(diskCache.write(old)).isTrue()
+        val cold = RemoteConfigDiskCache(applicationContext)
+        assertThat(cold.readForPresentation { cold.read() }).isEqualTo(old)
+        assertThat(cold.write(replacement)).isTrue()
+        assertThat(cold.readForPresentation { error("Snapshot already loaded") }).isEqualTo(replacement)
+        cold.clear()
+        assertThat(cold.readForPresentation { error("Snapshot already loaded") }).isNull()
     }
 
     @Test

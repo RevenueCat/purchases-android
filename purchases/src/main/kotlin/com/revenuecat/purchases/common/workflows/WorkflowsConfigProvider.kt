@@ -5,6 +5,7 @@ package com.revenuecat.purchases.common.workflows
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.common.debugLog
 import com.revenuecat.purchases.common.errorLog
+import com.revenuecat.purchases.common.remoteconfig.ConfigTopic
 import com.revenuecat.purchases.common.remoteconfig.GenerationGuardedCache
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigCommitListener
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigManager
@@ -22,8 +23,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The topic-specific front door for workflows — the config-endpoint replacement for `WorkflowManager`'s read
@@ -107,33 +110,72 @@ internal class WorkflowsConfigProvider(
         // user, and there is nothing trustworthy to serve. Callers treat Unavailable as "fall back to the
         // offering's default paywall".
         return manager.readConsistent(what = { "the workflow for offering '$offeringId'" }) { _ ->
-            val topic = manager.topic(RemoteConfigTopic.Workflows)
-            verboseLog { "workflows topic ${if (topic == null) "is absent" else "has ${topic.size} item(s)"}" }
-            // A null topic means it could not be read (a failed or not-yet-run sync). The caller should fall
-            // back to the offering's default paywall; this is not the same as a genuinely workflowless offering.
-            if (topic == null) {
-                verboseLog { "Workflows topic unavailable resolving offering '$offeringId'" }
-                WorkflowResolution.Unavailable
-            } else {
-                val matches = topic.entries
-                    .filter { (_, item) -> item.metadata.stringOrNull(KEY_OFFERING_IDENTIFIER) == offeringId }
-                if (matches.size > 1) {
-                    warnLog {
-                        "Duplicate offering_identifier '$offeringId' in workflows topic: ${matches.map { it.key }}"
-                    }
-                }
-                // Last entry wins on duplicates.
-                val workflowId = matches.lastOrNull()?.key
-                verboseLog {
-                    if (workflowId != null) {
-                        "Resolved offering '$offeringId' to workflow '$workflowId'"
-                    } else {
-                        "No workflow found for offering '$offeringId'"
-                    }
-                }
-                workflowId?.let { WorkflowResolution.Found(it) } ?: WorkflowResolution.NoWorkflow
-            }
+            resolveMapping(offeringId, manager.topic(RemoteConfigTopic.Workflows))
         } ?: WorkflowResolution.Unavailable
+    }
+
+    /**
+     * If no workflow is found and [waitForRefreshOnMiss] is true, wait for an in-flight config refresh
+     * within the presentation timeout. This lookup never starts a refresh.
+     */
+    suspend fun resolveWorkflowForPresentation(offeringId: String, waitForRefreshOnMiss: Boolean): WorkflowResolution {
+        if (manager.isDisabled) return WorkflowResolution.Unavailable
+        val epoch = manager.cacheEpoch
+        val generation = manager.configGeneration
+        // A timeout ends this presentation's lookup, even if a replacement is already partly on disk.
+        val result = withTimeoutOrNull(PRESENTATION_TIMEOUT) {
+            val initial = committedMapping(offeringId, generation)
+            if (waitForRefreshOnMiss && initial !is WorkflowResolution.Found) {
+                manager.awaitInFlightRefresh(generation)
+            }
+            // A failed write leaves the generation unchanged. If the write blocked the first read,
+            // read the saved mapping now, within the original presentation timeout.
+            if (generation == manager.configGeneration && initial != null) {
+                initial
+            } else {
+                // A commit can precede its asynchronous memory warm.
+                manager.readConsistent(what = { "the refreshed workflow for '$offeringId'" }) {
+                    committedMapping(offeringId, it)
+                }
+            }
+        }
+        return result?.takeIf { epoch == manager.cacheEpoch } ?: WorkflowResolution.Unavailable
+    }
+
+    /** Null means a write prevented a stable read. An absent topic resolves to [WorkflowResolution.Unavailable]. */
+    private suspend fun committedMapping(offeringId: String, generation: Int): WorkflowResolution? {
+        if (manager.isPersisting(generation)) return null
+        val cached = cache.cachedAtOrAbove(generation)
+        val saved = if (cached == null) manager.presentationTopic(RemoteConfigTopic.Workflows) else null
+        // A write can start during a cold read. Wait for the commit before using either mapping.
+        return when {
+            manager.isPersisting(generation) -> null
+            cached != null -> cached.offeringToWorkflowId[offeringId]?.let { WorkflowResolution.Found(it) }
+                ?: WorkflowResolution.NoWorkflow
+            else -> resolveMapping(offeringId, saved)
+        }
+    }
+
+    private fun resolveMapping(offeringId: String, topic: ConfigTopic?): WorkflowResolution {
+        if (topic == null) {
+            verboseLog { "Workflows topic unavailable resolving offering '$offeringId'" }
+            return WorkflowResolution.Unavailable
+        }
+        val matches = topic.entries.filter { (_, item) ->
+            item.metadata.stringOrNull(KEY_OFFERING_IDENTIFIER) == offeringId
+        }
+        if (matches.size > 1) {
+            warnLog { "Duplicate offering_identifier '$offeringId' in workflows topic: ${matches.map { it.key }}" }
+        }
+        val id = matches.lastOrNull()?.key
+        verboseLog {
+            if (id == null) {
+                "No workflow found for offering '$offeringId'"
+            } else {
+                "Resolved offering '$offeringId' to workflow '$id'"
+            }
+        }
+        return id?.let { WorkflowResolution.Found(it) } ?: WorkflowResolution.NoWorkflow
     }
 
     /** The resolved workflow id for [offeringId], or `null` when none is mapped or the topic is unavailable. */
@@ -148,8 +190,10 @@ internal class WorkflowsConfigProvider(
         manager.topic(RemoteConfigTopic.Workflows)?.keys?.sorted().orEmpty()
 
     suspend fun workflowBlobRef(workflowId: String): String? =
-        cache.cached?.workflowBlobRefs?.get(workflowId)
-            ?: manager.topic(RemoteConfigTopic.Workflows)?.get(workflowId)?.blobRef
+        manager.readConsistent(what = { "blob reference for workflow '$workflowId'" }) { generation ->
+            cache.cachedAtOrAbove(generation)?.workflowBlobRefs?.get(workflowId)
+                ?: manager.topic(RemoteConfigTopic.Workflows)?.get(workflowId)?.blobRef
+        }
 
     /**
      * Resolves [workflowId] into a [PublishedWorkflow], or `null` when the item is unknown, its body can be
@@ -157,14 +201,14 @@ internal class WorkflowsConfigProvider(
      * synchronously — the body bytes are already in memory, so the [Lazy] decode runs on this (caller) thread
      * without suspending. Only a miss reads through [RemoteConfigManager] (disk/network + JSON parse).
      */
-    suspend fun getWorkflow(workflowId: String): PublishedWorkflow? {
-        cache.cached?.workflows?.get(workflowId)?.let { return it.value }
-        // A body resolved against a generation that moved may belong to the previous user; readConsistent
-        // re-resolves it once against the new state instead of serving it.
-        return manager.readConsistent(what = { "workflow '$workflowId'" }) { _ ->
+    suspend fun getWorkflow(workflowId: String): PublishedWorkflow? =
+        manager.readConsistent(what = { "workflow '$workflowId'" }) { generation ->
+            // A republish can keep the same ID while the previous body is still in memory.
+            cache.cachedAtOrAbove(generation)?.workflows?.get(workflowId)?.let {
+                return@readConsistent it.value
+            }
             resolveWorkflowBody(workflowId)
         }
-    }
 
     /** Reads + parses a workflow body straight from the config layer, bypassing the in-memory cache. */
     private suspend fun resolveWorkflowBody(workflowId: String): PublishedWorkflow? {
@@ -302,6 +346,7 @@ internal class WorkflowsConfigProvider(
         cache.isAtOrAbove(generation) && isWarmForCurrentOffering()
 
     private companion object {
+        private val PRESENTATION_TIMEOUT = 5.seconds
         private const val KEY_OFFERING_IDENTIFIER = "offering_identifier"
         private const val MAX_CONCURRENT_PREWARM_LOADS = 4
 

@@ -141,7 +141,7 @@ class PaywallViewExitOfferTest {
         every { mockPurchases.getOfferings(any()) } answers {
             firstArg<ReceiveOfferingsCallback>().onReceived(offerings)
         }
-        coEvery { mockPurchases.resolveWorkflow(any()) } returns WorkflowResolution.NoWorkflow
+        coEvery { mockPurchases.resolveWorkflowForPresentation(any()) } returns WorkflowResolution.NoWorkflow
     }
 
     @After
@@ -613,7 +613,9 @@ class PaywallViewExitOfferTest {
         assertThat(model.state.value).isInstanceOf(PaywallState.Loaded::class.java)
 
         val workflow = workflowWithExitOffer()
-        coEvery { mockPurchases.resolveWorkflow(offeringWithExitOffer.identifier) } returns WorkflowResolution.Found(workflow.id)
+        coEvery {
+            mockPurchases.resolveWorkflowForPresentation(offeringWithExitOffer)
+        } returns WorkflowResolution.Found(workflow.id)
         coEvery { mockPurchases.awaitGetWorkflow(workflow.id) } returns workflow
         coEvery { mockPurchases.awaitGetUiConfig() } returns UiConfig()
         coEvery { mockPurchases.awaitWorkflowBlobRef(workflow.id) } returns null

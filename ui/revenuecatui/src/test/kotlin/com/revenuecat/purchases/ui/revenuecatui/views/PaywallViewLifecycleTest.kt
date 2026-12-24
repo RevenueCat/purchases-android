@@ -82,7 +82,7 @@ class PaywallViewLifecycleTest {
         every { mockPurchases.getOfferings(any()) } answers {
             firstArg<ReceiveOfferingsCallback>().onReceived(offerings)
         }
-        coEvery { mockPurchases.resolveWorkflow(any()) } returns WorkflowResolution.NoWorkflow
+        coEvery { mockPurchases.resolveWorkflowForPresentation(any()) } returns WorkflowResolution.NoWorkflow
     }
 
     @After
@@ -266,7 +266,7 @@ class PaywallViewLifecycleTest {
             id = "workflow", displayName = "Test", initialStepId = first.id,
             steps = mapOf(first.id to first, second.id to second), screens = mapOf("screen" to screen),
         )
-        coEvery { mockPurchases.resolveWorkflow(any()) } returns WorkflowResolution.Found(workflow.id)
+        coEvery { mockPurchases.resolveWorkflowForPresentation(any()) } returns WorkflowResolution.Found(workflow.id)
         every { mockPurchases.appUserID } returns "user"
         coEvery { mockPurchases.awaitWorkflowBlobRef(workflow.id) } returns null
         coEvery { mockPurchases.awaitGetWorkflow(workflow.id) } returns workflow

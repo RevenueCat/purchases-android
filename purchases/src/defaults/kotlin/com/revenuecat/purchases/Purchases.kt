@@ -629,6 +629,11 @@ public class Purchases internal constructor(
 
     @InternalRevenueCatAPI
     @JvmSynthetic
+    public suspend fun resolveWorkflowForPresentation(offering: Offering): WorkflowResolution =
+        purchasesOrchestrator.resolveWorkflowForPresentation(offering)
+
+    @InternalRevenueCatAPI
+    @JvmSynthetic
     public suspend fun resolveBranches(
         step: WorkflowStep,
         customVariables: Map<String, RulesDimensionValue> = emptyMap(),
