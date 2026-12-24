@@ -1450,6 +1450,31 @@ class WorkflowsConfigIntegrationTest {
         verifyConfigRequests(2)
     }
 
+    @Test
+    fun `a recovered placement without a prefetch flag preloads its assets once after the refresh`() =
+        runTest(testDispatcher) {
+            sync(NO_PAYWALLS_CONFIG)
+            val warmed = mutableListOf<String>()
+            val placements = WorkflowsConfigProvider(
+                manager,
+                currentOfferingIdProvider = { "current" },
+                prewarmOfferingIdsProvider = { setOf("current", "launch") },
+                onWorkflowLoaded = { id, decode -> decode(id)?.let { warmed += it.id } },
+                scope = testScope,
+            )
+            manager.registerListener(placements)
+            placements.warm()
+            val workflows = workflowManagerWith(placements)
+            var delivered = false
+            workflows.onWorkflowOfferingsReady(setOf("launch"), true, true, { true }) { delivered = true }
+            assertThat(delivered).isTrue()
+            assertThat(warmed).isEmpty()
+            finishPlacementRefresh()
+            runCurrent()
+            assertThat(warmed).containsExactly("wf-launch")
+            verifyConfigRequests(2)
+        }
+
     private fun finishPlacementRefresh() {
         val body = JsonTools.json.encodeToString(PublishedWorkflow.serializer(), minimalWorkflow("wf-launch"))
         val config = """

@@ -318,9 +318,9 @@ internal class WorkflowsConfigProvider(
             "Warmed workflows cache: ${workflows.size} eligible workflow(s), " +
                 "${offeringToWorkflowId.size} offering mapping(s)."
         }
-        cache.store(generation, Cached(workflows, offeringToWorkflowId, workflowBlobRefs))
-
-        announceWorkflowsToPrewarm(offeringToWorkflowId)
+        if (cache.store(generation, Cached(workflows, offeringToWorkflowId, workflowBlobRefs))) {
+            announceWorkflowsToPrewarm(offeringToWorkflowId)
+        }
     }
 
     /** For callers that learn the current offerings after [warm]. */
@@ -337,9 +337,22 @@ internal class WorkflowsConfigProvider(
         }
         if (workflowIds.isNullOrEmpty()) return
         workflowIds.forEach { workflowId ->
-            scope.launch { prewarmPermits.withPermit { notify(workflowId, ::resolveWorkflowBody) } }
+            scope.launch {
+                prewarmPermits.withPermit {
+                    notify(workflowId) { id ->
+                        // Skip unnecessary downloads, then recheck before preloading assets because the placement
+                        // or config can change while the workflow body is loading.
+                        if (!isStillTargeted(id, offeringToWorkflowId)) return@notify null
+                        resolveWorkflowBody(id)?.takeIf { isStillTargeted(id, offeringToWorkflowId) }
+                    }
+                }
+            }
         }
     }
+
+    private fun isStillTargeted(workflowId: String, mapping: Map<String, String>?): Boolean =
+        mapping != null && cache.cachedAtOrAbove(manager.configGeneration)?.offeringToWorkflowId === mapping &&
+            prewarmOfferingIdsProvider().any { mapping[it] == workflowId }
 
     /** Warms at the current config generation; used by the offerings readiness gate. */
     suspend fun warm() {

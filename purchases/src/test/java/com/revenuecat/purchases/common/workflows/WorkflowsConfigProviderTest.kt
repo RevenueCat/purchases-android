@@ -14,11 +14,13 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -544,6 +546,62 @@ internal class WorkflowsConfigProviderTest {
         providerWithListener.warm(generation = 0)
 
         assertThat(announced).containsExactlyInAnyOrder(WF_CURRENT, WF_OTHER)
+    }
+
+    @Test
+    fun `a queued preload skips a placement that has been removed since the refresh`() = runTest {
+        var targets = setOf(OTHER_OFFERING)
+        var load: (suspend () -> PublishedWorkflow?)? = null
+        val placements = WorkflowsConfigProvider(
+            manager,
+            currentOfferingIdProvider = { currentOfferingId },
+            prewarmOfferingIdsProvider = { targets },
+            onWorkflowLoaded = { id, decode -> load = { decode(id) } },
+            scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
+        )
+        stubTopic()
+        stubWorkflowBody(WF_PREFETCH)
+        stubWorkflowBody(WF_CURRENT)
+        stubWorkflowBody(WF_OTHER)
+        placements.warm(generation = 0)
+        targets = emptySet()
+        assertThat(requireNotNull(load).invoke()).isNull()
+        coVerify(exactly = 0) {
+            manager.blobData(RemoteConfigTopic.Workflows, WF_OTHER, any<(ByteArray) -> ByteArray?>())
+        }
+    }
+
+    @Test
+    fun `a placement change while the workflow body loads skips preloading its assets`() = runTest {
+        var targets = setOf(OTHER_OFFERING)
+        val body = CompletableDeferred<ByteArray>()
+        val result = CompletableDeferred<PublishedWorkflow?>()
+        val placements = WorkflowsConfigProvider(
+            manager,
+            currentOfferingIdProvider = { currentOfferingId },
+            prewarmOfferingIdsProvider = { targets },
+            onWorkflowLoaded = { id, decode -> result.complete(decode(id)) },
+            scope = this,
+        )
+        stubTopic()
+        stubWorkflowBody(WF_PREFETCH)
+        stubWorkflowBody(WF_CURRENT)
+        coEvery {
+            manager.blobData(RemoteConfigTopic.Workflows, WF_OTHER, any<(ByteArray) -> ByteArray?>())
+        } coAnswers {
+            thirdArg<(ByteArray) -> ByteArray?>().invoke(body.await())
+        }
+
+        placements.warm(generation = 0)
+        runCurrent()
+        coVerify(exactly = 1) {
+            manager.blobData(RemoteConfigTopic.Workflows, WF_OTHER, any<(ByteArray) -> ByteArray?>())
+        }
+        assertThat(result.isCompleted).isFalse()
+
+        targets = setOf(CURRENT_OFFERING)
+        body.complete(workflowJson(WF_OTHER).toByteArray())
+        assertThat(result.await()).isNull()
     }
 
     @Test
