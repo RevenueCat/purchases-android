@@ -35,7 +35,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import java.util.Date
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -63,8 +62,8 @@ import kotlin.time.Duration.Companion.minutes
  * change never fetches for the previous user (the cached app user ID the [appUserIDProvider] reads can still
  * lag the change for a window).
  *
- * Overlapping refreshes are deduped: only one [refreshRemoteConfig] runs at a time. A call made while one is
- * already in flight is skipped (the backend collapses concurrent requests but still fires every callback, which
+ * Overlapping refreshes share the active request. A workflow miss never queues another download.
+ * Only one request runs at a time (the backend collapses concurrent requests but still fires every callback, which
  * would otherwise parse and persist the same response more than once).
  *
  * Consumers read through the facade: [topic] for a topic's committed item index (metadata only) and [blobData]
@@ -91,8 +90,6 @@ internal class RemoteConfigManager(
     private val cacheDurationProvider: (Boolean) -> Duration = ::cacheDuration,
     private val enabled: Boolean = true,
 ) {
-    private val isRefreshing = AtomicBoolean(false)
-
     // Bumped by clearCache() on every identity change. A request captures the epoch when it starts; once it
     // changes, the in-flight request's callbacks drop their result (the /v1/config request itself cannot be
     // socket-cancelled), so an old user's response can never persist over the wiped cache.
@@ -122,14 +119,10 @@ internal class RemoteConfigManager(
     @Volatile
     private var currentAppUserID: String? = null
 
-    // Completion signal for the single in-flight refresh, so a read that finds no cached data can wait for the
-    // refresh already in progress instead of failing. Created under [cacheLock] when a refresh starts, completed
-    // (never cancelled, so waiting reads never throw) at every terminal point and by clearCache(); null when no
-    // refresh is in flight. isRefreshing keeps its skip semantics; this only adds an awaitable handle.
     @Volatile
-    private var refreshCompletion: CompletableDeferred<Unit>? = null
+    private var activeRefresh: CompletableDeferred<Unit>? = null
 
-    val hasInFlightRefresh: Boolean get() = refreshCompletion != null
+    val hasInFlightRefresh: Boolean get() = activeRefresh != null
     val cacheEpoch: Int get() = epoch.get()
 
     /**
@@ -179,7 +172,7 @@ internal class RemoteConfigManager(
         fetchContext: RemoteConfigFetchContext,
     ) {
         if (lastRefreshedAt.isCacheStale(appInBackground, dateProvider, cacheDurationProvider)) {
-            refreshRemoteConfig(appInBackground, appUserID, fetchContext, staleGated = true)
+            refreshRemoteConfig(appInBackground, appUserID, fetchContext, staleGated = true, expectedGeneration = null)
         } else {
             verboseLog {
                 "Committed remote configuration is still fresh; skipping the ${fetchContext.wireName} refresh."
@@ -192,7 +185,19 @@ internal class RemoteConfigManager(
         appUserID: String,
         fetchContext: RemoteConfigFetchContext,
     ) {
-        refreshRemoteConfig(appInBackground, appUserID, fetchContext, staleGated = false)
+        refreshRemoteConfig(appInBackground, appUserID, fetchContext, staleGated = false, expectedGeneration = null)
+    }
+
+    /** A fresh offering can reference a workflow published after the last successful config read. */
+    fun refreshIfUnchanged(appInBackground: Boolean, expectedGeneration: Int) {
+        val user = (currentAppUserID ?: appUserIDProvider())?.takeIf { it.isNotBlank() } ?: return
+        refreshRemoteConfig(
+            appInBackground,
+            user,
+            RemoteConfigFetchContext.Read,
+            staleGated = false,
+            expectedGeneration = expectedGeneration,
+        )
     }
 
     private fun refreshRemoteConfig(
@@ -200,6 +205,7 @@ internal class RemoteConfigManager(
         appUserID: String,
         fetchContext: RemoteConfigFetchContext,
         staleGated: Boolean,
+        expectedGeneration: Int?,
     ) {
         if (isDisabled) {
             debugLog { "Remote config is disabled for this SDK configuration. Skipping refresh." }
@@ -208,23 +214,14 @@ internal class RemoteConfigManager(
         var requestEpoch = 0
         var requestAppUserID = appUserID
         var requestFetchContext = fetchContext
-        // Acquire the in-flight guard and capture the epoch together under the lock that also guards
-        // clearCache()'s epoch bump + guard release. Otherwise an identity change could slip its bump
-        // between getAndSet(true) and epoch.get(), stranding this request with a stale epoch: its
-        // callbacks would drop on the mismatch and never release the guard, freezing all future syncs.
-        // The user is snapshotted here too, so the (user, epoch) pair the request carries is consistent:
-        // any clearCache() that would change the user also bumps the epoch under this same lock, so it
-        // either lands fully before this capture (we see its new user) or after (the epoch mismatch drops
-        // our response) — never a stale user paired with the post-clear epoch. currentAppUserID (bound by
-        // clearCache) wins; the passed appUserID is only the pre-first-identity-change bootstrap fallback.
+        // Capture the active refresh, user and epoch atomically with respect to clearCache().
+        // After an identity change, the user bound by clearCache() wins over the bootstrap user.
         // Read only in-memory state under the lock — never appUserIDProvider(), which can re-enter clearCache().
         val shouldRefresh = synchronized(cacheLock) {
             val now = dateProvider.now
             when {
-                isRefreshing.get() -> {
-                    debugLog { "Remote config refresh already in progress. Skipping." }
-                    false
-                }
+                expectedGeneration != null && generation.get() != expectedGeneration -> false
+                activeRefresh != null -> false
                 staleGated && !isRefreshAttemptCooldownElapsed(now) -> {
                     debugLog { "Remote config refresh was attempted recently. Skipping stale-gated refresh." }
                     false
@@ -233,11 +230,10 @@ internal class RemoteConfigManager(
                     if (staleGated) {
                         lastRefreshAttemptAt = now
                     }
-                    isRefreshing.set(true)
                     requestEpoch = epoch.get()
                     requestAppUserID = currentAppUserID ?: appUserID
                     requestFetchContext = fetchContextForRequest(fetchContext)
-                    refreshCompletion = CompletableDeferred()
+                    activeRefresh = CompletableDeferred()
                     true
                 }
             }
@@ -261,6 +257,7 @@ internal class RemoteConfigManager(
     ) {
         val persisted = diskCache.read()
         val storedBlobs = blobStore.cachedRefs()
+        if (epoch.get() != requestEpoch) return
         val domain = persisted?.domain ?: DEFAULT_DOMAIN
         logRefreshStart(persisted, appInBackground)
         backend.getRemoteConfig(
@@ -316,7 +313,7 @@ internal class RemoteConfigManager(
     ) {
         if (epoch.get() != requestEpoch) {
             // The cache was cleared (identity change) after this request started. Drop the stale
-            // response and leave isRefreshing alone: clearCache() reset it, or a newer refresh owns it.
+            // response and leave the current refresh alone: clearCache() reset it, or a newer refresh owns it.
             return
         }
         if (requestDate == null) {
@@ -476,13 +473,13 @@ internal class RemoteConfigManager(
      */
     fun clearCache(appUserID: String) {
         scope.coroutineContext.cancelChildren()
-        synchronized(cacheLock) {
+        val previous = synchronized(cacheLock) {
             epoch.incrementAndGet()
             currentAppUserID = appUserID
-            isRefreshing.set(false)
             lastRefreshedAt = null
             lastRefreshAttemptAt = null
-            completeRefresh()
+            val refresh = activeRefresh
+            activeRefresh = null
             diskCache.clear()
             blobStore.clear()
             sourceProvider.clear()
@@ -490,36 +487,24 @@ internal class RemoteConfigManager(
             // their in-memory caches. A warm started for an older generation is rejected by store-if-newer.
             val invalidatedGeneration = generation.incrementAndGet()
             listeners.forEach { it.onConfigInvalidated(invalidatedGeneration) }
+            refresh
         }
+        previous?.complete(Unit)
     }
 
     fun close() {
         scope.cancel()
-        synchronized(cacheLock) {
-            isRefreshing.set(false)
-            completeRefresh()
-        }
+        val previous = synchronized(cacheLock) { activeRefresh.also { activeRefresh = null } }
+        previous?.complete(Unit)
     }
 
-    /**
-     * Atomically releases the in-flight guard iff this request still owns the sync (its captured
-     * [requestEpoch] is still current), under [cacheLock] so the epoch check and the release happen as one
-     * step — paired with clearCache()'s bump+release and a refresh's acquire+capture. Prevents releasing the
-     * guard out from under a newer owner (clearCache() or a newer refresh), which would let a duplicate
-     * refresh start. Returns true if this call released the guard (it still owned the sync).
-     */
-    private fun releaseGuardIfOwned(requestEpoch: Int): Boolean = synchronized(cacheLock) {
-        val owned = epoch.get() == requestEpoch
-        if (owned) {
-            isRefreshing.set(false)
-            completeRefresh()
+    private fun releaseGuardIfOwned(requestEpoch: Int): Boolean {
+        val finished = synchronized(cacheLock) {
+            if (epoch.get() != requestEpoch) return false
+            activeRefresh.also { activeRefresh = null }
         }
-        owned
-    }
-
-    private fun completeRefresh() {
-        refreshCompletion?.complete(Unit)
-        refreshCompletion = null
+        // Resuming a waiter may run its callback immediately. Release the lock first.
+        return finished?.complete(Unit) == true
     }
 
     /**
@@ -567,7 +552,7 @@ internal class RemoteConfigManager(
      * holds the lock across suspension.
      */
     private suspend fun awaitInFlightRefresh(): Boolean {
-        val completion = synchronized(cacheLock) { refreshCompletion } ?: return false
+        val completion = synchronized(cacheLock) { activeRefresh } ?: return false
         completion.await()
         return true
     }
@@ -578,7 +563,7 @@ internal class RemoteConfigManager(
      * identity change. If the refresh finishes after capture, awaiting its completed handle is safe.
      */
     suspend fun awaitInFlightRefresh(expectedGeneration: Int): Boolean {
-        val completion = refreshCompletion
+        val completion = activeRefresh
         if (completion == null || generation.get() != expectedGeneration) return false
         completion.await()
         return true

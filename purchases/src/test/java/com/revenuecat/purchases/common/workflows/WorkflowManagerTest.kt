@@ -281,6 +281,33 @@ class WorkflowManagerTest {
         }
     }
 
+    @Test
+    fun `a superseded check only prewarms saved assets after delivery`() {
+        coEvery { mockProvider.checkWorkflowMappings(any()) } returns WorkflowMappingCheck.Superseded
+        var delivered = false
+        every { mockProvider.prewarmOfferingAssets() } answers {
+            assertThat(delivered).isTrue()
+            Unit
+        }
+
+        workflowManager.onWorkflowOfferingsReady(setOf("launch"), true, false, { true }) { delivered = true }
+
+        verify(exactly = 1) { mockProvider.prewarmOfferingAssets() }
+        coVerify(exactly = 0) { mockUiConfigProvider.resolveUiConfig() }
+        coVerify(exactly = 0) { mockProvider.warm() }
+    }
+
+    @Test
+    fun `a user switch during delivery skips prewarming after a superseded check`() {
+        coEvery { mockProvider.checkWorkflowMappings(any()) } returns WorkflowMappingCheck.Superseded
+        var sameUser = true
+
+        workflowManager.onWorkflowOfferingsReady(setOf("launch"), true, false, { sameUser }) { sameUser = false }
+
+        assertThat(sameUser).isFalse()
+        verify(exactly = 0) { mockProvider.prewarmOfferingAssets() }
+    }
+
     // The fast path returns before warm(), so the prewarm must not sit behind it.
     @Test
     fun `onPaywallConfigReady prewarms the current offering's assets even on the warm fast path`() {

@@ -57,6 +57,83 @@ internal class WorkflowsConfigProviderTest {
     }
 
     @Test
+    fun `a fresh offering refreshes from a stable miss after one overlapping commit`() = runTest {
+        var generation = 0
+        every { manager.cacheEpoch } returns 0
+        every { manager.configGeneration } answers { generation }
+        coEvery { manager.committedTopicOrNull(RemoteConfigTopic.Workflows) } answers {
+            if (generation == 0) generation++
+            topicWith()
+        }
+        every { manager.refreshIfUnchanged(any(), any()) } returns Unit
+        val workflows = WorkflowManager(provider, mockk(relaxed = true), mockk(), scope = this)
+        val results = mutableListOf<WorkflowMappingCheck>()
+
+        workflows.onWorkflowOfferingsReady(setOf(CURRENT_OFFERING), true, false, { true }) { results += it }
+        advanceUntilIdle()
+
+        verify(exactly = 1) { manager.refreshIfUnchanged(false, 1) }
+        assertThat(results).containsExactly(WorkflowMappingCheck.Missing(1))
+    }
+
+    @Test
+    fun `a retry that finds the mapping skips the repair`() = runTest {
+        var generation = 0
+        every { manager.cacheEpoch } returns 0
+        every { manager.configGeneration } answers { generation }
+        coEvery { manager.committedTopicOrNull(RemoteConfigTopic.Workflows) } answers {
+            if (generation == 0) {
+                generation++
+                topicWith()
+            } else {
+                topicWith(WF_CURRENT to configItem(prefetch = false, offeringId = CURRENT_OFFERING))
+            }
+        }
+
+        val result = provider.checkWorkflowMappings(setOf(CURRENT_OFFERING))
+
+        assertThat(result).isEqualTo(WorkflowMappingCheck.UseReadinessGate)
+        coVerify(exactly = 2) { manager.committedTopicOrNull(RemoteConfigTopic.Workflows) }
+    }
+
+    @Test
+    fun `two interrupted reads release offerings without a third read or refresh`() = runTest {
+        var generation = 0
+        every { manager.cacheEpoch } returns 0
+        every { manager.configGeneration } answers { generation }
+        coEvery { manager.committedTopicOrNull(RemoteConfigTopic.Workflows) } answers {
+            generation++
+            topicWith()
+        }
+        val workflows = WorkflowManager(provider, mockk(relaxed = true), mockk(), scope = this)
+        var delivered = 0
+
+        workflows.onWorkflowOfferingsReady(setOf(CURRENT_OFFERING), true, false, { true }) { delivered++ }
+        advanceUntilIdle()
+
+        assertThat(delivered).isEqualTo(1)
+        coVerify(exactly = 2) { manager.committedTopicOrNull(RemoteConfigTopic.Workflows) }
+        coVerify(exactly = 0) { manager.awaitTopicAndPrefetchBlobsReady(any()) }
+        verify(exactly = 0) { manager.refreshIfUnchanged(any(), any()) }
+    }
+
+    @Test
+    fun `a retry after an account switch does not read the new user's mappings`() = runTest {
+        var generation = 0
+        every { manager.cacheEpoch } answers { generation }
+        every { manager.configGeneration } answers { generation }
+        coEvery { manager.committedTopicOrNull(RemoteConfigTopic.Workflows) } answers {
+            generation++
+            topicWith()
+        }
+
+        val result = provider.checkWorkflowMappings(setOf(CURRENT_OFFERING))
+
+        assertThat(result).isEqualTo(WorkflowMappingCheck.Superseded)
+        coVerify(exactly = 1) { manager.committedTopicOrNull(RemoteConfigTopic.Workflows) }
+    }
+
+    @Test
     fun `warm resolves only prefetch and current-offering workflow bodies`() = runTest {
         stubTopic()
         stubWorkflowBody(WF_PREFETCH)

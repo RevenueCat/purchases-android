@@ -137,6 +137,42 @@ internal class WorkflowManager(
     suspend fun resolveWorkflowForPresentation(offeringId: String, waitForRefreshOnMiss: Boolean): WorkflowResolution =
         workflowsConfigProvider.resolveWorkflowForPresentation(offeringId, waitForRefreshOnMiss)
 
+    /** Check the saved mappings before readiness can join a config download. Commit listeners warm the new assets. */
+    fun onWorkflowOfferingsReady(
+        expectedIds: Set<String>,
+        fresh: Boolean,
+        appInBackground: Boolean,
+        isSameUser: () -> Boolean,
+        onComplete: (WorkflowMappingCheck) -> Unit,
+    ) {
+        if (!enabled || (!fresh && !workflowsConfigProvider.hasInFlightRefresh)) {
+            onPaywallConfigReady { onComplete(WorkflowMappingCheck.UseReadinessGate) }
+            return
+        }
+        scope.launch {
+            var check: WorkflowMappingCheck = WorkflowMappingCheck.UseReadinessGate
+            awaitBestEffort("workflow mappings") {
+                val result = workflowsConfigProvider.checkWorkflowMappings(expectedIds)
+                check = result
+                if (result is WorkflowMappingCheck.Missing && fresh && isSameUser()) {
+                    workflowsConfigProvider.refreshIfUnchanged(appInBackground, result.generation)
+                }
+            }
+            val deliver = { onComplete(check) }
+            when (check) {
+                WorkflowMappingCheck.UseReadinessGate -> onPaywallConfigReady(deliver)
+                WorkflowMappingCheck.InitialSync -> {
+                    if (fresh) deliver() else onPaywallConfigReady(deliver)
+                }
+                is WorkflowMappingCheck.Missing, WorkflowMappingCheck.Superseded -> {
+                    // Commit listeners warm the new config. Only prewarm assets we can already resolve.
+                    deliver()
+                    if (isSameUser()) workflowsConfigProvider.prewarmOfferingAssets()
+                }
+            }
+        }
+    }
+
     /**
      * Invokes [onComplete] once the config-endpoint paywall data `getOfferings` depends on is ready — the
      * config-topic replacement for the old `getWorkflowsList(onComplete=)` gate `OfferingsManager` used to

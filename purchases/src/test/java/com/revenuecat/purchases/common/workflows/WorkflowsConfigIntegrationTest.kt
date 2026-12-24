@@ -8,15 +8,25 @@ import com.revenuecat.purchases.ColorAlias
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.JsonTools
 import com.revenuecat.purchases.LogHandler
+import com.revenuecat.purchases.Offering
+import com.revenuecat.purchases.Offerings
 import com.revenuecat.purchases.PurchasesError
+import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.UiConfig
 import com.revenuecat.purchases.common.verification.SignatureVerificationResult
 import com.revenuecat.purchases.emptyUiConfig
 import com.revenuecat.purchases.common.Backend
 import com.revenuecat.purchases.common.DateProvider
+import com.revenuecat.purchases.common.DefaultLocaleProvider
+import com.revenuecat.purchases.common.GetRemoteConfigErrorHandlingBehavior
+import com.revenuecat.purchases.common.HTTPResponseOriginalSource
 import com.revenuecat.purchases.common.currentLogHandler
 import com.revenuecat.purchases.common.networking.RCContainer
 import com.revenuecat.purchases.common.networking.RCElement
+import com.revenuecat.purchases.common.offerings.OfferingsCache
+import com.revenuecat.purchases.common.offerings.OfferingsFactory
+import com.revenuecat.purchases.common.offerings.OfferingsManager
+import com.revenuecat.purchases.common.offerings.OfferingsResultData
 import com.revenuecat.purchases.common.remoteconfig.PersistedRemoteConfigurationState
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigBlobFetcher
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigBlobStore
@@ -30,12 +40,14 @@ import com.revenuecat.purchases.common.remoteconfig.RemoteConfigTopic
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigTopicStore
 import com.revenuecat.purchases.common.uiconfig.UiConfigProvider
 import com.revenuecat.purchases.common.uiconfig.UiConfigResolution
+import com.revenuecat.purchases.utils.SyncDispatcher
 import com.revenuecat.purchases.utils.UrlConnection
 import com.revenuecat.purchases.utils.UrlConnectionFactory
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,6 +61,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
+import org.json.JSONObject
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,10 +69,12 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
 import java.security.MessageDigest
+import java.util.ArrayDeque
 import java.util.Date
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlin.coroutines.CoroutineContext
 
 /**
  * End-to-end: drives a fake `/v1/config` sync through the **real** [RemoteConfigManager] (the single read
@@ -78,6 +93,7 @@ class WorkflowsConfigIntegrationTest {
     private lateinit var provider: WorkflowsConfigProvider
     private lateinit var manager: RemoteConfigManager
 
+    private lateinit var onError: (PurchasesError, GetRemoteConfigErrorHandlingBehavior) -> Unit
     private lateinit var onSuccess: (RCContainer?, Date?, SignatureVerificationResult) -> Unit
 
     /** Stateful stand-in for the persisted config file: write stashes, read returns the latest. */
@@ -112,25 +128,7 @@ class WorkflowsConfigIntegrationTest {
         every { diskCache.write(any()) } answers { persistedState = firstArg(); true }
         blobStore = RemoteConfigBlobStore(context)
         blobStore.retainOnly(emptySet()) // start from a clean blob dir between runs
-        val fetcher = RemoteConfigBlobFetcher(
-            blobStore = blobStore,
-            sourceProvider = FakeBlobSourceProvider,
-            timeoutManager = mockk(relaxed = true),
-            urlConnectionFactory = fakeUrlConnectionFactory(),
-            scope = testScope,
-        )
-        manager = RemoteConfigManager(
-            backend,
-            diskCache,
-            blobStore,
-            dateProvider = dateProvider,
-            blobFetcher = fetcher,
-            scope = testScope,
-            ioDispatcher = testDispatcher,
-            topicStore = RemoteConfigTopicStore { diskCache.read()?.topics?.get(it.wireName) },
-            sourceProvider = FakeBlobSourceProvider,
-            appUserIDProvider = { appUserID },
-        )
+        manager = createManager(testDispatcher)
         // Same scheduler as the manager, so a commit-driven re-warm also runs inline under runTest.
         provider = WorkflowsConfigProvider(manager, scope = testScope)
 
@@ -138,7 +136,30 @@ class WorkflowsConfigIntegrationTest {
             backend.getRemoteConfig(any(), any(), any(), any(), any(), any(), any(), any(), any())
         } answers {
             onSuccess = arg(7)
+            onError = arg(8)
         }
+    }
+
+    private fun createManager(ioDispatcher: CoroutineDispatcher): RemoteConfigManager {
+        val fetcher = RemoteConfigBlobFetcher(
+            blobStore = blobStore,
+            sourceProvider = FakeBlobSourceProvider,
+            timeoutManager = mockk(relaxed = true),
+            urlConnectionFactory = fakeUrlConnectionFactory(),
+            scope = testScope,
+        )
+        return RemoteConfigManager(
+            backend,
+            diskCache,
+            blobStore,
+            dateProvider = dateProvider,
+            blobFetcher = fetcher,
+            scope = testScope,
+            ioDispatcher = ioDispatcher,
+            topicStore = RemoteConfigTopicStore { diskCache.read()?.topics?.get(it.wireName) },
+            sourceProvider = FakeBlobSourceProvider,
+            appUserIDProvider = { appUserID },
+        )
     }
 
     @Test
@@ -538,6 +559,168 @@ class WorkflowsConfigIntegrationTest {
     }
 
     @Test
+    fun `commit listeners warm the new paywall when both mapping reads are interrupted`() =
+        runTest(testDispatcher) {
+            val io = StandardTestDispatcher(testScheduler)
+            manager = createManager(io)
+            manager.refreshRemoteConfig(false, "user-1", RemoteConfigFetchContext.AppStart)
+            finishPlacementRefresh()
+            val listeners = CoroutineScope(io)
+            val prewarmed = mutableListOf<String>()
+            provider = WorkflowsConfigProvider(
+                manager,
+                currentOfferingIdProvider = { "launch" },
+                onWorkflowLoaded = { id, _ -> prewarmed += id },
+                scope = listeners,
+            )
+            val uiConfig = UiConfigProvider(manager, scope = listeners)
+            manager.registerListener(uiConfig)
+            manager.registerListener(provider)
+            val checks = QueuedChecks()
+            val workflows = WorkflowManager(provider, uiConfig, mockk(), scope = CoroutineScope(checks))
+            var delivered = 0
+            workflows.onWorkflowOfferingsReady(setOf("launch"), true, false, { true }) { delivered++ }
+
+            // Commit a new config after each disk read but before its result reaches the mapping check.
+            checks.runNext()
+            runCurrent()
+            sync(NO_PAYWALLS_CONFIG)
+            checks.runNext()
+            runCurrent()
+            manager.refreshRemoteConfig(false, "user-1", RemoteConfigFetchContext.Foreground)
+            onSuccess(placementContainer("wf-launch"), Date(), SignatureVerificationResult.Verified)
+            checks.drain()
+
+            assertThat(delivered).isEqualTo(1)
+            assertThat(uiConfig.isWarm()).isFalse()
+            assertThat(prewarmed).isEmpty()
+            runCurrent()
+
+            assertThat(uiConfig.isWarm()).isTrue()
+            assertThat(provider.isWarmForCurrentOffering()).isTrue()
+            assertThat(prewarmed).containsExactly("wf-launch")
+            verifyConfigRequests(3)
+        }
+
+    @Test
+    fun `cached or disk offerings wait for the first sync without requesting a repair`() = runTest(testDispatcher) {
+        manager.refreshRemoteConfig(false, "user-1", RemoteConfigFetchContext.AppStart)
+        val workflows = workflowManagerWithRealUiConfig()
+        var delivered = 0
+        workflows.onWorkflowOfferingsReady(setOf("launch"), false, false, { true }) { delivered++ }
+        runCurrent()
+        assertThat(delivered).isZero()
+        verifyConfigRequests(1)
+
+        onSuccess(containerWith(NO_PAYWALLS_CONFIG), Date(), SignatureVerificationResult.Verified)
+        runCurrent()
+        assertThat(delivered).isEqualTo(1)
+        verifyConfigRequests(1)
+    }
+
+    @Test
+    fun `cached read joining a fresh check still waits for the first sync`() = runTest(testDispatcher) {
+        manager.refreshRemoteConfig(false, "user-1", RemoteConfigFetchContext.AppStart)
+        val checks = QueuedChecks()
+        val (offerings, _) = placementManagers(checks, "launch")
+        val delivered = mutableListOf<String>()
+        offerings.getOfferings("user-1", false, onSuccess = { delivered += "fresh" })
+        offerings.getOfferings("user-1", false, onSuccess = { delivered += "cached" })
+        checks.drain()
+        assertThat(delivered).containsExactly("fresh")
+        verifyConfigRequests(1)
+
+        finishPlacementRefresh()
+        checks.drain()
+        assertThat(delivered).containsExactly("fresh", "cached")
+        verifyConfigRequests(1)
+    }
+
+    @Test
+    fun `cached join still prepares UI config when first sync commits before readiness runs`() =
+        runTest(testDispatcher) {
+            val listeners = QueuedChecks()
+            val uiConfig = UiConfigProvider(manager, scope = CoroutineScope(listeners))
+            provider = WorkflowsConfigProvider(manager, scope = CoroutineScope(listeners))
+            manager.registerListener(uiConfig)
+            manager.registerListener(provider)
+            manager.refreshRemoteConfig(false, "user-1", RemoteConfigFetchContext.AppStart)
+            val checks = QueuedChecks()
+            val (offerings, _) = placementManagers(checks, "launch", uiConfig = uiConfig)
+            val delivered = mutableListOf<String>()
+            var uiReadyAtDelivery: Boolean? = null
+            offerings.getOfferings("user-1", false, onSuccess = { delivered += "fresh" })
+            offerings.getOfferings("user-1", false, onSuccess = {
+                uiReadyAtDelivery = uiConfig.isWarm()
+                delivered += "cached"
+            })
+
+            checks.runNext()
+            assertThat(delivered).containsExactly("fresh")
+            // Commit between the shared mapping check and cached delivery. Keep both listeners queued.
+            onSuccess(placementContainer("wf-launch"), Date(), SignatureVerificationResult.Verified)
+            assertThat(manager.hasInFlightRefresh).isFalse()
+            assertThat(uiConfig.isWarm()).isFalse()
+            checks.drain()
+            assertThat(delivered).containsExactly("fresh", "cached")
+            assertThat(uiReadyAtDelivery).isTrue()
+            listeners.drain()
+            verifyConfigRequests(1)
+        }
+
+    @Test
+    fun `cold start delivers cached offerings after the first response even if the workflow is missing`() =
+        runTest(testDispatcher) {
+            manager.refreshRemoteConfig(false, "user-1", RemoteConfigFetchContext.AppStart)
+            val workflows = workflowManagerWithRealUiConfig()
+            val delivered = mutableListOf<String>()
+            workflows.onWorkflowOfferingsReady(setOf("launch"), true, false, { true }) { delivered += "fresh" }
+            workflows.onWorkflowOfferingsReady(setOf("launch"), false, false, { true }) { delivered += "cached" }
+            val presented = async { workflows.resolveWorkflowForPresentation("launch", true) }
+            runCurrent()
+            assertThat(delivered).containsExactly("fresh")
+            assertThat(presented.isCompleted).isFalse()
+
+            onSuccess(containerWith(NO_PAYWALLS_CONFIG), Date(), SignatureVerificationResult.Verified)
+            runCurrent()
+            assertThat(delivered).containsExactly("fresh", "cached")
+            assertThat(presented.await()).isEqualTo(WorkflowResolution.NoWorkflow)
+            assertThat(manager.hasInFlightRefresh).isFalse()
+            verifyConfigRequests(1)
+        }
+
+    @Test
+    fun `cold start skips repair when the older request contains the workflow`() = runTest(testDispatcher) {
+        manager.refreshRemoteConfig(false, "user-1", RemoteConfigFetchContext.AppStart)
+        val workflows = workflowManagerWithRealUiConfig()
+        var delivered = 0
+        workflows.onWorkflowOfferingsReady(setOf("launch"), true, false, { true }) { delivered++ }
+        runCurrent()
+        assertThat(delivered).isEqualTo(1)
+        finishPlacementRefresh()
+        runCurrent()
+        assertThat(workflows.resolveWorkflowForPresentation("launch", true))
+            .isEqualTo(WorkflowResolution.Found("wf-launch"))
+        verifyConfigRequests(1)
+    }
+
+    @Test
+    fun `a first launch with no saved config still primes a single readiness request`() = runTest(testDispatcher) {
+        val workflows = workflowManagerWithRealUiConfig()
+        var delivered = 0
+        workflows.onWorkflowOfferingsReady(setOf("launch"), true, false, { true }) { delivered++ }
+        runCurrent()
+        assertThat(delivered).isZero()
+        verifyConfigRequests(1)
+        finishPlacementRefresh()
+        runCurrent()
+        assertThat(delivered).isEqualTo(1)
+        assertThat(workflows.resolveWorkflowForPresentation("launch", true))
+            .isEqualTo(WorkflowResolution.Found("wf-launch"))
+        verifyConfigRequests(1)
+    }
+
+    @Test
     fun `changing users releases a waiting presentation without serving the old workflow map`() =
         runTest(testDispatcher) {
             sync(NO_PAYWALLS_CONFIG)
@@ -551,6 +734,278 @@ class WorkflowsConfigIntegrationTest {
             runCurrent()
             assertThat(presented.isCompleted).isTrue()
             assertThat(presented.await()).isEqualTo(WorkflowResolution.Unavailable)
+            verifyConfigRequests(2)
+        }
+
+    @Test
+    fun `a disk miss starts one refresh and cached offerings return before presentation waits`() =
+        runTest(testDispatcher) {
+            sync(NO_PAYWALLS_CONFIG)
+            val workflows = workflowManagerWithRealUiConfig()
+            var delivered = 0
+            for (fresh in listOf(true, false)) {
+                workflows.onWorkflowOfferingsReady(setOf("launch", "fallback"), fresh, false, { true }) {
+                    delivered++
+                }
+            }
+            assertThat(delivered).isEqualTo(2)
+            verify(exactly = 1) {
+                backend.getRemoteConfig(false, "user-1", RemoteConfigFetchContext.Read, any(), any(), any(), any(), any(), any())
+            }
+            val presented = async { workflows.resolveWorkflowForPresentation("launch", waitForRefreshOnMiss = true) }
+            runCurrent()
+            assertThat(presented.isCompleted).isFalse()
+            finishPlacementRefresh()
+            assertThat(presented.await()).isEqualTo(WorkflowResolution.Found("wf-launch"))
+            verifyConfigRequests(2)
+        }
+
+    @Test
+    fun `presentation bypasses a stale memory map while the commit listener is still warming`() =
+        runTest(testDispatcher) {
+            sync(NO_PAYWALLS_CONFIG)
+            provider.warm()
+            manager.refreshRemoteConfig(false, "user-1", RemoteConfigFetchContext.AppStart)
+            val workflows = workflowManagerWithRealUiConfig()
+            var delivered = false
+            workflows.onWorkflowOfferingsReady(setOf("launch"), true, false, { true }) { delivered = true }
+            assertThat(delivered).isTrue()
+            val presented = async { workflows.resolveWorkflowForPresentation("launch", waitForRefreshOnMiss = true) }
+            runCurrent()
+            assertThat(presented.isCompleted).isFalse()
+            // Deliberately leave the provider unregistered so the cache still holds the old generation.
+            finishPlacementRefresh()
+            assertThat(presented.await()).isEqualTo(WorkflowResolution.Found("wf-launch"))
+            verifyConfigRequests(2)
+        }
+
+    @Test
+    fun `an older check cannot release a cached placement before its own refresh starts`() =
+        runTest(testDispatcher) {
+            sync(
+                """
+                {
+                  "domain":"app", "manifest":"v1.workflows:old", "active_topics":["workflows","ui_config"],
+                  "topics":{"workflows":{"wf-old":{"offering_identifier":"old"}},"ui_config":{}}
+                }
+                """.trimIndent(),
+            )
+            provider.warm()
+            val checks = QueuedChecks()
+            val (offerings, workflows) = placementManagers(checks, "old", "launch")
+            val delivered = mutableListOf<String>()
+            offerings.getOfferings("user-1", false, onSuccess = { delivered += "old" })
+            offerings.getOfferings("user-1", false, fetchCurrent = true, onSuccess = { delivered += "fresh" })
+            checks.runNext()
+            assertThat(delivered).containsExactly("old")
+
+            var cached: Offerings? = null
+            offerings.getOfferings("user-1", false, onSuccess = {
+                cached = it
+                delivered += "cached"
+            })
+            assertThat(delivered).containsExactly("old")
+            assertThat(manager.hasInFlightRefresh).isFalse()
+            checks.runNext()
+            assertThat(delivered).containsExactlyInAnyOrder("old", "fresh", "cached")
+            assertThat(manager.hasInFlightRefresh).isTrue()
+            val placement = requireNotNull(cached?.getCurrentOfferingForPlacement("app_launch"))
+            val presented = async { workflows.resolveWorkflowForPresentation(placement.identifier, true) }
+            runCurrent()
+            assertThat(presented.isCompleted).isFalse()
+            finishPlacementRefresh()
+            assertThat(presented.await()).isEqualTo(WorkflowResolution.Found("wf-launch"))
+            verifyConfigRequests(2)
+            verify(exactly = 2) { backend.getOfferings(any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `cached callers share one check even when a 204 finishes before another check could run`() =
+        runTest(testDispatcher) {
+            sync(NO_PAYWALLS_CONFIG)
+            val checks = QueuedChecks()
+            val (offerings, _) = placementManagers(checks, "launch")
+            var deliveries = 0
+            repeat(3) {
+                offerings.getOfferings("user-1", false, onSuccess = { deliveries++ })
+            }
+            assertThat(deliveries).isZero()
+            // If a cached caller started a separate check, let it win and finish before the fresh one.
+            // The mapping is on disk only. Joined readers should reuse the result without another disk read.
+            checks.runLast()
+            assertThat(manager.hasInFlightRefresh).isTrue()
+            val deliveredBeforeResponse = deliveries
+            onSuccess(null, Date(), SignatureVerificationResult.Verified)
+            runCurrent()
+            assertThat(manager.hasInFlightRefresh).isFalse()
+            checks.drain()
+            verifyConfigRequests(2)
+            assertThat(deliveredBeforeResponse).isEqualTo(3)
+            provider.warm()
+            offerings.getOfferings("user-1", false, onSuccess = { deliveries++ })
+            assertThat(deliveries).isEqualTo(4)
+            verifyConfigRequests(2)
+            verify(exactly = 1) { backend.getOfferings(any(), any(), any(), any()) }
+        }
+
+    // Run one workflow check at a time so the test controls which response wins.
+    private class QueuedChecks : CoroutineDispatcher() {
+        private val tasks = ArrayDeque<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            tasks.addLast(block)
+        }
+
+        fun runNext() = tasks.removeFirst().run()
+
+        fun runLast() = tasks.removeLast().run()
+
+        fun drain() {
+            while (tasks.isNotEmpty()) runNext()
+        }
+    }
+
+    private fun placementManagers(
+        dispatcher: CoroutineDispatcher,
+        vararg placementIds: String,
+        uiConfig: UiConfigProvider = mockk { every { isWarm() } returns true },
+    ): Pair<OfferingsManager, WorkflowManager> {
+        val workflows = WorkflowManager(
+            workflowsConfigProvider = provider,
+            uiConfigProvider = uiConfig,
+            workflowAssetPrewarmer = mockk(relaxed = true),
+            scope = CoroutineScope(dispatcher),
+        )
+        val ids = placementIds.iterator()
+        val factory = mockk<OfferingsFactory>()
+        every { factory.createOfferings(any(), any(), any(), any(), any()) } answers {
+            val id = ids.next()
+            val target = Offering(id, "Test", emptyMap(), emptyList()).apply { hasPaywallComponents = true }
+            val response = Offerings(
+                current = null,
+                all = mapOf(id to target),
+                placements = Offerings.Placements(null, mapOf("app_launch" to id)),
+            )
+            arg<(OfferingsResultData) -> Unit>(4)(OfferingsResultData(response, emptySet(), emptySet()))
+        }
+        every { backend.getOfferings(any(), any(), any(), any()) } answers {
+            thirdArg<(JSONObject, HTTPResponseOriginalSource, String) -> Unit>()(
+                JSONObject(), HTTPResponseOriginalSource.MAIN, "payload",
+            )
+        }
+        val cache = OfferingsCache(
+            deviceCache = mockk(relaxed = true),
+            responseStore = mockk(relaxed = true),
+            ioDispatcher = SyncDispatcher(),
+            localeProvider = DefaultLocaleProvider(),
+        )
+        val offerings = OfferingsManager(
+            offeringsCache = cache,
+            backend = backend,
+            offeringsFactory = factory,
+            offeringImagePreDownloader = mockk(relaxed = true),
+            diagnosticsTrackerIfEnabled = null,
+            offeringFontPreDownloader = mockk(relaxed = true),
+            offeringWebViewPrewarmer = mockk(relaxed = true),
+            dispatcher = SyncDispatcher(),
+            workflowManager = workflows,
+        )
+        return offerings to workflows
+    }
+
+    @Test
+    fun `fresh misses during an app start refresh share its 204 without another request`() =
+        runTest(testDispatcher) {
+            sync(NO_PAYWALLS_CONFIG)
+            manager.refreshRemoteConfig(false, "user-1", RemoteConfigFetchContext.AppStart)
+            val workflows = workflowManagerWithRealUiConfig()
+            repeat(2) { workflows.onWorkflowOfferingsReady(setOf("launch"), true, false, { true }) {} }
+            val presenters = List(2) { async { workflows.resolveWorkflowForPresentation("launch", true) } }
+            advanceTimeBy(4_000)
+            assertThat(presenters.all { it.isActive }).isTrue()
+            onSuccess(null, Date(), SignatureVerificationResult.Verified)
+            runCurrent()
+
+            assertThat(presenters.all { it.isCompleted }).isTrue()
+            presenters.forEach { assertThat(it.await()).isEqualTo(WorkflowResolution.NoWorkflow) }
+            assertThat(manager.hasInFlightRefresh).isFalse()
+            verifyConfigRequests(2)
+        }
+
+    @Test
+    fun `a running refresh resolves available placements and leaves later misses for the next fresh offering`() =
+        runTest(testDispatcher) {
+            sync(NO_PAYWALLS_CONFIG)
+            val workflows = workflowManagerWithRealUiConfig()
+            workflows.onWorkflowOfferingsReady(setOf("launch"), true, false, { true }) {}
+            workflows.onWorkflowOfferingsReady(setOf("second"), true, false, { true }) {}
+            val launch = async { workflows.resolveWorkflowForPresentation("launch", true) }
+            val second = async { workflows.resolveWorkflowForPresentation("second", true) }
+            runCurrent()
+            finishPlacementRefresh()
+            runCurrent()
+
+            assertThat(launch.await()).isEqualTo(WorkflowResolution.Found("wf-launch"))
+            assertThat(second.await()).isEqualTo(WorkflowResolution.NoWorkflow)
+            assertThat(manager.hasInFlightRefresh).isFalse()
+            verifyConfigRequests(2)
+
+            workflows.onWorkflowOfferingsReady(setOf("second"), false, false, { true }) {}
+            verifyConfigRequests(2)
+            workflows.onWorkflowOfferingsReady(setOf("second"), true, false, { true }) {}
+            verifyConfigRequests(3)
+            onSuccess(null, Date(), SignatureVerificationResult.Verified)
+            assertThat(manager.hasInFlightRefresh).isFalse()
+        }
+
+    @Test
+    fun `an older request that fails does not trigger a workflow repair`() = runTest(testDispatcher) {
+        sync(NO_PAYWALLS_CONFIG)
+        manager.refreshRemoteConfig(false, "user-1", RemoteConfigFetchContext.AppStart)
+        val workflows = workflowManagerWithRealUiConfig()
+        workflows.onWorkflowOfferingsReady(setOf("launch"), true, false, { true }) {}
+        val presented = async { workflows.resolveWorkflowForPresentation("launch", true) }
+        runCurrent()
+        onError(PurchasesError(PurchasesErrorCode.NetworkError), GetRemoteConfigErrorHandlingBehavior.SHOULD_RETRY)
+        assertThat(presented.await()).isEqualTo(WorkflowResolution.NoWorkflow)
+        assertThat(manager.hasInFlightRefresh).isFalse()
+        verifyConfigRequests(2)
+    }
+
+    @Test
+    fun `an identity change releases the previous presenter without refreshing again`() =
+        runTest(testDispatcher) {
+            sync(NO_PAYWALLS_CONFIG)
+            manager.refreshRemoteConfig(false, "user-1", RemoteConfigFetchContext.AppStart)
+            val workflows = workflowManagerWithRealUiConfig()
+            workflows.onWorkflowOfferingsReady(setOf("launch"), true, false, { true }) {}
+            val presented = async { workflows.resolveWorkflowForPresentation("launch", true) }
+            runCurrent()
+            every { diskCache.clear() } answers { persistedState = null }
+            manager.clearCache("user-2")
+            onSuccess(null, Date(), SignatureVerificationResult.Verified)
+            assertThat(presented.await()).isEqualTo(WorkflowResolution.Unavailable)
+            assertThat(manager.hasInFlightRefresh).isFalse()
+            verifyConfigRequests(2)
+        }
+
+    @Test
+    fun `an unchanged response releases all waiters without retrying the missing workflow`() =
+        runTest(testDispatcher) {
+            sync(NO_PAYWALLS_CONFIG)
+            val workflows = workflowManagerWithRealUiConfig()
+            workflows.onWorkflowOfferingsReady(setOf("launch"), true, false, { true }) {}
+            val pending = List(2) { async { workflows.resolveWorkflowForPresentation("launch", true) } }
+            runCurrent()
+            assertThat(pending.all { it.isActive }).isTrue()
+            onSuccess(null, Date(), SignatureVerificationResult.Verified)
+            runCurrent()
+            pending.forEach {
+                assertThat(it.isCompleted).isTrue()
+                assertThat(it.await()).isEqualTo(WorkflowResolution.NoWorkflow)
+            }
+            assertThat(workflows.resolveWorkflowForPresentation("launch", true))
+                .isEqualTo(WorkflowResolution.NoWorkflow)
             verifyConfigRequests(2)
         }
 
@@ -968,6 +1423,32 @@ class WorkflowsConfigIntegrationTest {
             assertThat(next.await()).isEqualTo(WorkflowResolution.Found("wf-launch"))
             verifyConfigRequests(1)
         }
+
+    @Test
+    fun `no refresh for mapped or cached offerings and presentation never starts a download`() =
+        runTest(testDispatcher) {
+            manager.refreshRemoteConfig(false, "user-1", RemoteConfigFetchContext.AppStart)
+            finishPlacementRefresh()
+            val workflows = workflowManagerWithRealUiConfig()
+            var delivered = 0
+            workflows.onWorkflowOfferingsReady(setOf("launch"), true, false, { true }) { delivered++ }
+            workflows.onWorkflowOfferingsReady(setOf("other"), false, false, { true }) { delivered++ }
+            workflows.onWorkflowOfferingsReady(setOf("other"), true, false, { false }) { delivered++ }
+            runCurrent()
+            assertThat(delivered).isEqualTo(3)
+            assertThat(provider.resolveWorkflowForPresentation("other", true)).isEqualTo(WorkflowResolution.NoWorkflow)
+            verifyConfigRequests(1)
+        }
+
+    @Test
+    fun `an older miss cannot force another request after a newer config commits`() = runTest(testDispatcher) {
+        sync(NO_PAYWALLS_CONFIG)
+        val missing = provider.checkWorkflowMappings(setOf("launch")) as WorkflowMappingCheck.Missing
+        manager.refreshRemoteConfig(false, "user-1", RemoteConfigFetchContext.AppStart)
+        finishPlacementRefresh()
+        provider.refreshIfUnchanged(false, missing.generation)
+        verifyConfigRequests(2)
+    }
 
     private fun finishPlacementRefresh() {
         val body = JsonTools.json.encodeToString(PublishedWorkflow.serializer(), minimalWorkflow("wf-launch"))

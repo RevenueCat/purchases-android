@@ -31,6 +31,7 @@ internal class PurchaseOfferingsReadinessTest : BasePurchasesTest() {
         val offerings = Offerings(otherOffering, mapOf("main-offering" to mainOffering, "other-offering" to otherOffering))
         val cache = mockk<OfferingsCache>()
         every { cache.cachedOfferings } returns offerings
+        every { cache.epoch } returns 0
         every { cache.isOfferingsCacheStale(false) } returns false
         val pendingReadiness = mutableListOf<() -> Unit>()
         every { mockWorkflowManager.onPaywallConfigReady(capture(pendingReadiness)) } just Runs

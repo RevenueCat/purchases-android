@@ -178,6 +178,33 @@ internal class WorkflowsConfigProvider(
         return id?.let { WorkflowResolution.Found(it) } ?: WorkflowResolution.NoWorkflow
     }
 
+    val hasInFlightRefresh: Boolean get() = manager.hasInFlightRefresh
+
+    /** Retry once on a config commit, but never check another user's mappings. */
+    suspend fun checkWorkflowMappings(offeringIds: Set<String>): WorkflowMappingCheck {
+        val epoch = manager.cacheEpoch
+        return manager.readConsistent(what = { "workflow mappings" }) { generation ->
+            if (manager.cacheEpoch != epoch) return@readConsistent WorkflowMappingCheck.Superseded
+            val mapped = committedOfferingIds(generation)
+            when {
+                mapped == null && manager.hasInFlightRefresh -> WorkflowMappingCheck.InitialSync
+                mapped == null || mapped.containsAll(offeringIds) -> WorkflowMappingCheck.UseReadinessGate
+                else -> WorkflowMappingCheck.Missing(generation)
+            }
+        } ?: WorkflowMappingCheck.Superseded
+    }
+
+    /** Null means there is no committed config yet. A config without workflows maps no offerings. */
+    private suspend fun committedOfferingIds(generation: Int): Set<String>? {
+        cache.cachedAtOrAbove(generation)?.let { return it.offeringToWorkflowId.keys }
+        val topic = manager.committedTopicOrNull(RemoteConfigTopic.Workflows)
+        return if (topic != null || manager.hasCommittedConfig()) topic.mappedOfferingIds() else null
+    }
+
+    fun refreshIfUnchanged(appInBackground: Boolean, generation: Int) {
+        manager.refreshIfUnchanged(appInBackground, generation)
+    }
+
     /** The resolved workflow id for [offeringId], or `null` when none is mapped or the topic is unavailable. */
     suspend fun workflowIdForOfferingId(offeringId: String): String? =
         (resolveWorkflow(offeringId) as? WorkflowResolution.Found)?.workflowId
@@ -347,10 +374,21 @@ internal class WorkflowsConfigProvider(
 
     private companion object {
         private val PRESENTATION_TIMEOUT = 5.seconds
-        private const val KEY_OFFERING_IDENTIFIER = "offering_identifier"
         private const val MAX_CONCURRENT_PREWARM_LOADS = 4
-
-        private fun JsonObject.stringOrNull(key: String): String? =
-            (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
     }
+}
+
+private const val KEY_OFFERING_IDENTIFIER = "offering_identifier"
+
+private fun JsonObject.stringOrNull(key: String): String? =
+    (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+private fun ConfigTopic?.mappedOfferingIds(): Set<String> =
+    this?.values.orEmpty().mapNotNullTo(mutableSetOf()) { it.metadata.stringOrNull(KEY_OFFERING_IDENTIFIER) }
+
+internal sealed interface WorkflowMappingCheck {
+    data class Missing(val generation: Int) : WorkflowMappingCheck
+    object InitialSync : WorkflowMappingCheck
+    object UseReadinessGate : WorkflowMappingCheck
+    object Superseded : WorkflowMappingCheck
 }

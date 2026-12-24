@@ -20,6 +20,7 @@ import com.revenuecat.purchases.common.diagnostics.DiagnosticsTracker
 import com.revenuecat.purchases.common.log
 import com.revenuecat.purchases.common.warnLog
 import com.revenuecat.purchases.common.workflows.WorkflowManager
+import com.revenuecat.purchases.common.workflows.WorkflowMappingCheck
 import com.revenuecat.purchases.paywalls.OfferingFontPreDownloader
 import com.revenuecat.purchases.strings.OfferingStrings
 import com.revenuecat.purchases.utils.OfferingImagePreDownloader
@@ -48,6 +49,11 @@ internal class OfferingsManager(
 ) {
 
     private val emptyOfferings: Offerings = Offerings(current = null, all = emptyMap())
+
+    private data class WorkflowCheckKey(val epoch: Int, val offeringIds: Set<String>)
+
+    // Guarded by offeringsCache so readers see the check and its offerings together.
+    private val pendingWorkflowChecks = mutableMapOf<WorkflowCheckKey, MutableList<(WorkflowMappingCheck) -> Unit>>()
 
     val cachedCurrentOfferingIdentifier: String?
         get() = offeringsCache.cachedOfferings?.current?.identifier
@@ -87,7 +93,10 @@ internal class OfferingsManager(
         trackGetOfferingsStartedIfNeeded()
         val startTime = dateProvider.now
         val (onErrorTracked, onSuccessTracked) = createTrackedOfferingsCallbacks(startTime, onError, onSuccess)
-        val cachedOfferings = offeringsCache.cachedOfferings
+        // A cached response must only join checks for the user it was cached for.
+        val (cachedOfferings, cachedEpoch) = synchronized(offeringsCache) {
+            offeringsCache.cachedOfferings to offeringsCache.epoch
+        }
 
         when {
             fetchCurrent -> fetchOfferingsFromNetwork(
@@ -108,6 +117,7 @@ internal class OfferingsManager(
                 appUserID,
                 appInBackground,
                 cachedOfferings,
+                cachedEpoch,
                 startTime,
                 onSuccess,
                 waitForPaywallConfig = waitForCachedPaywallConfig,
@@ -219,6 +229,7 @@ internal class OfferingsManager(
         appUserID: String,
         appInBackground: Boolean,
         cachedOfferings: Offerings,
+        cachedEpoch: Int,
         startTime: Date,
         onSuccess: ((Offerings) -> Unit)?,
         waitForPaywallConfig: Boolean,
@@ -234,7 +245,7 @@ internal class OfferingsManager(
         )
         val onComplete = { dispatch { onSuccess?.invoke(cachedOfferings) } }
         if (waitForPaywallConfig) {
-            workflowManager.onPaywallConfigReady(onComplete = onComplete)
+            deliverWhenReady(cachedOfferings, fresh = false, appInBackground, cachedEpoch, onComplete = onComplete)
         } else {
             onComplete()
         }
@@ -283,6 +294,7 @@ internal class OfferingsManager(
                     offeringsJSON = body,
                     originalDataSource = originalDataSource,
                     responsePayloadToCache = responsePayload,
+                    appInBackground = appInBackground,
                     requestEpoch,
                     onError,
                     onSuccess,
@@ -302,6 +314,7 @@ internal class OfferingsManager(
                                 // disk cache is not persisted.
                                 originalDataSource = null,
                                 responsePayloadToCache = null,
+                                appInBackground = appInBackground,
                                 requestEpoch,
                                 onError,
                                 onSuccess,
@@ -321,6 +334,7 @@ internal class OfferingsManager(
         originalDataSource: HTTPResponseOriginalSource?,
         /** Null when this parse came from the disk cache; see [OfferingsCache.cacheOfferings]. */
         responsePayloadToCache: String?,
+        appInBackground: Boolean,
         requestEpoch: Int,
         onError: ((PurchasesError) -> Unit)? = null,
         onSuccess: ((OfferingsResultData) -> Unit)? = null,
@@ -337,10 +351,21 @@ internal class OfferingsManager(
                 val current = offeringsResultData.offerings.current
                 current?.let(offeringImagePreDownloader::preDownloadOfferingImages)
                 offeringFontPreDownloader.preDownloadOfferingFontsIfNeeded(offeringsResultData.offerings)
-                offeringsCache.cacheOfferings(offeringsResultData.offerings, responsePayloadToCache, requestEpoch)
-                workflowManager.onPaywallConfigReady(
-                    onComplete = { dispatch { onSuccess?.invoke(offeringsResultData) } },
-                )
+                deliverWhenReady(
+                    offeringsResultData.offerings,
+                    fresh = !loadedFromDiskCache,
+                    appInBackground,
+                    requestEpoch,
+                    cache = {
+                        offeringsCache.cacheOfferings(
+                            offeringsResultData.offerings,
+                            responsePayloadToCache,
+                            requestEpoch,
+                        )
+                    },
+                ) {
+                    dispatch { onSuccess?.invoke(offeringsResultData) }
+                }
                 // Enqueued, not just written last: dispatch() only posts the callback, so running this
                 // inline would hold the backend response thread for a component-tree decode per target.
                 dispatcher.enqueue({
@@ -351,6 +376,59 @@ internal class OfferingsManager(
                 })
             },
         )
+    }
+
+    private fun deliverWhenReady(
+        offerings: Offerings,
+        fresh: Boolean,
+        appInBackground: Boolean,
+        requestEpoch: Int,
+        cache: () -> Unit = {},
+        onComplete: () -> Unit,
+    ) {
+        val expectedIds = offerings.prewarmTargetOfferings()
+            .filter { it.hasPaywallComponents && it.paywall == null && it.paywallComponents == null }
+            .mapTo(mutableSetOf()) { it.identifier }
+        if (expectedIds.isEmpty()) {
+            cache()
+            workflowManager.onPaywallConfigReady(onComplete)
+            return
+        }
+
+        val key = WorkflowCheckKey(requestEpoch, expectedIds)
+        val isSameUser = { offeringsCache.epoch == requestEpoch }
+        val onJoinedCheck: (WorkflowMappingCheck) -> Unit = { result ->
+            // The first sync can commit before its UI config is warm. Keep the original check's decision.
+            if (!fresh && result == WorkflowMappingCheck.InitialSync && isSameUser()) {
+                workflowManager.onPaywallConfigReady(onComplete)
+            } else {
+                onComplete()
+            }
+        }
+
+        synchronized(offeringsCache) {
+            val pending = pendingWorkflowChecks[key]
+            if (pending != null) {
+                pending.add(onJoinedCheck)
+            } else if (fresh) {
+                pendingWorkflowChecks[key] = mutableListOf()
+            }
+            cache()
+            if (pending != null) return
+        }
+
+        workflowManager.onWorkflowOfferingsReady(
+            expectedIds,
+            fresh,
+            appInBackground,
+            isSameUser = isSameUser,
+        ) { result ->
+            if (fresh) {
+                val callbacks = synchronized(offeringsCache) { pendingWorkflowChecks.remove(key).orEmpty() }
+                callbacks.forEach { it(result) }
+            }
+            onComplete()
+        }
     }
 
     private fun handleErrorFetchingOfferings(
