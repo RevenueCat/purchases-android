@@ -316,7 +316,8 @@ internal class CheckpointsManager(
             }
         }
         val presentationMode = resolvePresentationMode(params?.presentationMode)
-        if (standardIdentifier == null && !CheckpointIdentifierValidator.isValid(identifier)) {
+        val checkpointId = standardIdentifier?.value ?: CheckpointIdentifierValidator.normalize(identifier)
+        if (standardIdentifier == null && !CheckpointIdentifierValidator.isValid(checkpointId)) {
             val message = CheckpointIdentifierValidator.invalidIdentifierLogMessage(identifier)
             Logger.e(message)
             return@withContext presentFailure(
@@ -327,7 +328,6 @@ internal class CheckpointsManager(
                 traceId,
             )
         }
-        val checkpointId = identifier.lowercase()
         suspend fun presentFailure(error: PurchasesError, presenter: ErrorPresenter = errorPresenter()): CheckpointRun =
             if (standard == null) {
                 presentFailure(presenter, checkpointId, customVariables, error, traceId)

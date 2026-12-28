@@ -2198,17 +2198,17 @@ internal class PurchasesTest : BasePurchasesTest() {
 
     @OptIn(InternalRevenueCatAPI::class)
     @Test
-    fun `resolving checkpoint looks up and tracks the lowercased identifier`() = runTest {
+    fun `resolving checkpoint looks up and tracks the normalized identifier`() = runTest {
         val event = slot<CheckpointEvent>()
         every { mockEventsManager.track(capture(event)) } just Runs
         coEvery {
-            mockCheckpointsConfigProvider.resolveCheckpoint("onboarding_complete")
+            mockCheckpointsConfigProvider.resolveCheckpoint("1onboarding_complete")
         } returns CheckpointRulesResolution.NotConfigured
 
-        purchases.internalResolveCheckpoint("Onboarding_Complete", emptyMap(), traceId = "invocation-trace")
+        purchases.internalResolveCheckpoint(" 1Onboarding_Complete ", emptyMap(), traceId = "invocation-trace")
 
-        coVerify(exactly = 1) { mockCheckpointsConfigProvider.resolveCheckpoint("onboarding_complete") }
-        assertThat(event.captured.identifier).isEqualTo("onboarding_complete")
+        coVerify(exactly = 1) { mockCheckpointsConfigProvider.resolveCheckpoint("1onboarding_complete") }
+        assertThat(event.captured.identifier).isEqualTo("1onboarding_complete")
     }
 
     @OptIn(InternalRevenueCatAPI::class)

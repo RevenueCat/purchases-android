@@ -18,10 +18,15 @@ class CheckpointIdentifierValidatorTest {
             "checkout_123",
             "checkout-complete",
             "A-1_b",
+            "1checkout",
+            "_checkout",
+            "-checkout",
+            " \tchec\u212Aout\n",
         )
 
         validIdentifiers.forEach { identifier ->
-            assertThat(CheckpointIdentifierValidator.isValid(identifier))
+            val normalized = CheckpointIdentifierValidator.normalize(identifier)
+            assertThat(CheckpointIdentifierValidator.isValid(normalized))
                 .describedAs("Expected '%s' to be valid", identifier)
                 .isTrue()
         }
@@ -29,36 +34,36 @@ class CheckpointIdentifierValidatorTest {
 
     @Test
     fun `checkpoint identifier with 255 characters passes validation`() {
-        val identifier = "a" + "1".repeat(254)
+        val identifier = " " + "1".repeat(255) + " "
+        val normalized = CheckpointIdentifierValidator.normalize(identifier)
 
-        assertThat(CheckpointIdentifierValidator.isValid(identifier)).isTrue()
+        assertThat(CheckpointIdentifierValidator.isValid(normalized)).isTrue()
     }
 
     @Test
     fun `checkpoint identifier longer than 255 characters fails validation`() {
-        val identifier = "a" + "1".repeat(255)
+        val identifier = " " + "1".repeat(256) + " "
+        val normalized = CheckpointIdentifierValidator.normalize(identifier)
 
-        assertThat(CheckpointIdentifierValidator.isValid(identifier)).isFalse()
+        assertThat(CheckpointIdentifierValidator.isValid(normalized)).isFalse()
     }
 
     @Test
     fun `invalid checkpoint identifiers fail validation`() {
         val invalidIdentifiers = listOf(
             "",
-            "1checkout",
-            "_checkout",
-            "-checkout",
+            " \t\n",
             "check out",
-            " checkout",
-            "checkout ",
-            "checkout\n",
+            "check\nout",
             "check.out",
             "chéckout",
+            "\u200Bcheckout",
             "checkout😀",
         )
 
         invalidIdentifiers.forEach { identifier ->
-            assertThat(CheckpointIdentifierValidator.isValid(identifier))
+            val normalized = CheckpointIdentifierValidator.normalize(identifier)
+            assertThat(CheckpointIdentifierValidator.isValid(normalized))
                 .describedAs("Expected '%s' to be invalid", identifier)
                 .isFalse()
         }

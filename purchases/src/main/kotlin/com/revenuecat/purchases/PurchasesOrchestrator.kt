@@ -631,9 +631,12 @@ internal class PurchasesOrchestrator(
         traceId: String,
         checkpointType: CheckpointType,
     ): CheckpointResolution {
-        val identifier = checkpointIdentifier.lowercase()
+        val identifier = when (checkpointType) {
+            CheckpointType.CUSTOM -> CheckpointIdentifierValidator.normalize(checkpointIdentifier)
+            CheckpointType.STANDARD -> checkpointIdentifier.lowercase()
+        }
         val validIdentifier = when (checkpointType) {
-            CheckpointType.CUSTOM -> CheckpointIdentifierValidator.isValid(checkpointIdentifier)
+            CheckpointType.CUSTOM -> CheckpointIdentifierValidator.isValid(identifier)
             CheckpointType.STANDARD -> StandardCheckpointIdentifier.isKnown(identifier)
         }
         if (!validIdentifier) {

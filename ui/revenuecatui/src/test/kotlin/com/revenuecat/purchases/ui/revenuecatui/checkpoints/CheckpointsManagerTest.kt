@@ -2,7 +2,6 @@
 
 package com.revenuecat.purchases.ui.revenuecatui.checkpoints
 
-import com.revenuecat.purchases.checkpoints.CheckpointIdentifierValidator
 import android.app.Activity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.revenuecat.purchases.CacheFetchPolicy
@@ -283,12 +282,12 @@ class CheckpointsManagerTest {
     }
 
     @Test
-    fun `valid checkpoint identifier is resolved lowercased`() = runTest(dispatcher) {
+    fun `valid checkpoint identifier is normalized before resolution`() = runTest(dispatcher) {
         resolvesTo(NoAction(NoAction.Reason.NO_MATCH, traceId = "trace-id"))
 
-        checkpoint(identifier = "A-1_b")
+        checkpoint(identifier = "\u00851Chec\u212Aout\u001C")
 
-        coVerify(exactly = 1) { mockPurchases.internalResolveCheckpoint("a-1_b", emptyMap(), any()) }
+        coVerify(exactly = 1) { mockPurchases.internalResolveCheckpoint("1checkout", emptyMap(), any()) }
     }
 
     @Test
@@ -324,8 +323,10 @@ class CheckpointsManagerTest {
 
     @Test
     fun `invalid checkpoint identifier is presented, logged, and skips resolution`() = runTest(dispatcher) {
-        val invalidIdentifier = " checkout😀"
-        val message = CheckpointIdentifierValidator.invalidIdentifierLogMessage(invalidIdentifier)
+        val invalidIdentifier = " Bad id! "
+        val message = "Dropping invalid checkpoint identifier ' Bad id! '. After trimming and lowercasing, " +
+            "identifiers must be 1 to 255 characters long and contain only ASCII letters, numbers, " +
+            "underscores, and hyphens."
 
         checkpoint(identifier = invalidIdentifier)
 

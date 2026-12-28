@@ -60,9 +60,9 @@ public fun Purchases.checkpoint(
  *
  * This call never throws. Why nothing was presented is reported in the logs.
  *
- * @param checkpointIdentifier The checkpoint identifier, as configured in the RevenueCat dashboard. It must start
- * with an ASCII letter, contain only ASCII letters, numbers, underscores, and hyphens, and be no more than 255
- * characters. Identifiers are case-insensitive.
+ * @param checkpointIdentifier The checkpoint identifier, as configured in the RevenueCat dashboard. After the SDK
+ * trims surrounding whitespace and lowercases it, it must be 1 to 255 characters long and contain only ASCII letters,
+ * numbers, underscores, and hyphens. Invalid identifiers go to the checkpoint error presenter.
  * @param params Optional per-call parameters, like custom properties usable in targeting rules.
  * @param callback Receives the [CheckpointResult] once the user passes the checkpoint.
  */
