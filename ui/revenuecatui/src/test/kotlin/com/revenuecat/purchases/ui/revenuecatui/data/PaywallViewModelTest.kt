@@ -2707,10 +2707,19 @@ class PaywallViewModelTest {
     }
 
     @Test
-    fun `trackPaywallImpression does nothing if offering does not have a paywall`() {
+    fun `trackPaywallImpression reports the default paywall revision if offering does not have a paywall`() {
         val model = create(offering = defaultOffering.copy(paywall = null))
         model.trackPaywallImpressionIfNeeded()
-        verify(exactly = 0) { purchases.track(any()) }
+        verifyEventTracked(PaywallEventType.IMPRESSION, 1, paywallRevision = -1)
+    }
+
+    @Test
+    fun `trackPaywallImpression reports the default paywall revision if the paywall fails validation`() {
+        val invalidPaywall = defaultOffering.paywall!!.copy(templateName = "unknown_template")
+        val model = create(offering = defaultOffering.copy(paywall = invalidPaywall))
+        assertThat((model.state.value as PaywallState.Loaded.Legacy).validationWarning).isNotNull
+        model.trackPaywallImpressionIfNeeded()
+        verifyEventTracked(PaywallEventType.IMPRESSION, 1, paywallRevision = -1)
     }
 
     // region PURCHASE_INITIATED event tests

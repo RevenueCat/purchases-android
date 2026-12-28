@@ -315,6 +315,8 @@ private fun LoadedPaywall(
         offering.identifier,
         paywallIdentifier,
         paywallRevision,
+        // The default paywall reports its own revision, so showing or leaving it is a new presentation.
+        state.validationWarning != null,
         state.templateConfiguration.mode,
         localeLanguageTags,
         isDarkTheme,

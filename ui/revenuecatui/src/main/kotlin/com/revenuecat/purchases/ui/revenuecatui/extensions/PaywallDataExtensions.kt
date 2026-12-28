@@ -74,12 +74,15 @@ internal val PaywallData.Companion.defaultAppIconPlaceholder: String
 internal val PaywallData.Companion.defaultBackgroundPlaceholder: String
     get() = "revenuecatui_default_paywall_background"
 
+/**
+ * Revision reported for the default paywall. The backend uses it to tell default paywall events apart.
+ */
+internal val PaywallData.Companion.revisionID: Int
+    get() = -1
+
 // endregion
 
 // region Private defaults
-
-private val PaywallData.Companion.revisionID: Int
-    get() = -1
 
 private val PaywallData.Companion.zeroDecimalPlaceCountries: List<String>
     get() = emptyList()

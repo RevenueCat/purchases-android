@@ -2,6 +2,8 @@
 
 package com.revenuecat.purchases.ui.revenuecatui.data
 
+import com.revenuecat.purchases.ui.revenuecatui.PaywallMode
+import com.revenuecat.purchases.ColorAlias
 import android.app.Activity
 import android.os.Looper
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
@@ -930,8 +932,9 @@ class PaywallViewModelWorkflowTest {
         purchaseLogic: PaywallPurchaseLogic? = null,
         shouldDisplayBlock: ((CustomerInfo) -> Boolean)? = null,
         exitOfferHandoff: ((DismissalCompletion) -> Unit)? = null,
+        mode: PaywallMode = PaywallMode.default,
     ): PaywallViewModelImpl {
-        val builder = PaywallOptions.Builder(dismissRequest = dismissRequest)
+        val builder = PaywallOptions.Builder(dismissRequest = dismissRequest).setMode(mode)
         dismissRequestWithExitOffering?.let { builder.setDismissRequestWithExitOffering(it) }
         listener?.let { builder.setListener(it) }
         errorPresenter?.let { builder.setErrorPresenter(it) }
@@ -4030,6 +4033,64 @@ class PaywallViewModelWorkflowTest {
         assertThat(captured.filterIsInstance<PaywallEvent>()).isEmpty()
 
         vm.handleWorkflowAction("btn-next", WorkflowTriggerType.ON_PRESS)
+        vm.trackPaywallImpressionIfNeeded()
+
+        val impressions = captured.filterIsInstance<PaywallEvent>().filter { it.type == PaywallEventType.IMPRESSION }
+        assertThat(impressions).hasSize(1)
+    }
+
+    @Test
+    fun `a paywall step that fails validation reports the default paywall revision`() {
+        val captured = mutableListOf<FeatureEvent>()
+        every { purchases.track(any()) } answers { captured.add(firstArg()) }
+        val invalidConfig = ComponentsConfig(
+            base = PaywallComponentsConfig(
+                stack = StackComponent(components = listOf(TestData.Components.monthlyPackageComponent)),
+                background = Background.Color(ColorScheme(light = ColorInfo.Alias(ColorAlias("missing")))),
+                stickyFooter = null,
+            ),
+        )
+        val invalidWorkflow = workflow.copy(
+            screens = workflow.screens + (screenId1 to makeScreen(screenId1).copy(componentsConfig = invalidConfig)),
+        )
+
+        val vm = createVm()
+        vm.startWorkflowPresentationFromResult(invalidWorkflow, testOfferings, null, uiConfig)
+        vm.trackPaywallImpressionIfNeeded()
+
+        assertThat(vm.state.value).isInstanceOf(PaywallState.Loaded.Legacy::class.java)
+        val impressions = captured.filterIsInstance<PaywallEvent>().filter { it.type == PaywallEventType.IMPRESSION }
+        assertThat(impressions.map { it.data.paywallRevision }).containsExactly(-1)
+        assertThat(impressions.single().data.stepId).isEqualTo("step-1")
+    }
+
+    @Test
+    fun `a paywall step shown in footer mode reports the default paywall revision`() {
+        val captured = mutableListOf<FeatureEvent>()
+        every { purchases.track(any()) } answers { captured.add(firstArg()) }
+
+        val vm = createVm(mode = PaywallMode.FOOTER)
+        vm.startWorkflowPresentationFromResult(workflow, testOfferings, null, uiConfig)
+        vm.trackPaywallImpressionIfNeeded()
+
+        assertThat(vm.state.value).isInstanceOf(PaywallState.Loaded.Legacy::class.java)
+        val impressions = captured.filterIsInstance<PaywallEvent>().filter { it.type == PaywallEventType.IMPRESSION }
+        assertThat(impressions.map { it.data.paywallRevision }).containsExactly(-1)
+        assertThat(impressions.single().data.stepId).isEqualTo("step-1")
+    }
+
+    @Test
+    fun `a theme change on a default paywall step does not report another impression`() {
+        val captured = mutableListOf<FeatureEvent>()
+        every { purchases.track(any()) } answers { captured.add(firstArg()) }
+
+        val vm = createVm(mode = PaywallMode.FOOTER)
+        vm.startWorkflowPresentationFromResult(workflow, testOfferings, null, uiConfig)
+        vm.trackPaywallImpressionIfNeeded()
+        vm.refreshStateIfColorsChanged(
+            colorScheme = TestData.Constants.currentColorScheme.copy(primary = Color.Black),
+            isDark = true,
+        )
         vm.trackPaywallImpressionIfNeeded()
 
         val impressions = captured.filterIsInstance<PaywallEvent>().filter { it.type == PaywallEventType.IMPRESSION }

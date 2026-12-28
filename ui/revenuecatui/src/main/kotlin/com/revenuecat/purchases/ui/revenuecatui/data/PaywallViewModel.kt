@@ -35,6 +35,7 @@ import com.revenuecat.purchases.common.workflows.WorkflowTriggerType
 import com.revenuecat.purchases.common.workflows.events.WorkflowEvent
 import com.revenuecat.purchases.common.workflows.events.WorkflowStepEntryReason
 import com.revenuecat.purchases.models.SubscriptionOption
+import com.revenuecat.purchases.paywalls.PaywallData
 import com.revenuecat.purchases.paywalls.components.common.LocaleId
 import com.revenuecat.purchases.paywalls.components.common.ProductChangeConfig
 import com.revenuecat.purchases.paywalls.components.common.StateDeclaration
@@ -67,6 +68,7 @@ import com.revenuecat.purchases.ui.revenuecatui.data.processed.VariableDataProvi
 import com.revenuecat.purchases.ui.revenuecatui.emptyUiConfig
 import com.revenuecat.purchases.ui.revenuecatui.errors.PaywallValidationError
 import com.revenuecat.purchases.ui.revenuecatui.extensions.calculateOfferEligibility
+import com.revenuecat.purchases.ui.revenuecatui.extensions.revisionID
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
 import com.revenuecat.purchases.ui.revenuecatui.helpers.PaywallValidationResult
 import com.revenuecat.purchases.ui.revenuecatui.helpers.ResolvedOffer
@@ -668,7 +670,18 @@ internal class PaywallViewModelImpl(
         val alreadyImpressed = if (visitId != null) {
             existing != null && impressedWorkflowVisitId == visitId
         } else {
-            impressedWorkflowVisitId == null && existing?.presentationFingerprint() == targetFingerprint
+            // A workflow step showing the default paywall has no visit: a theme or locale change is the same view.
+            val existingFingerprint = existing?.presentationFingerprint()?.let {
+                if (isWorkflowPresentation) {
+                    it.copy(
+                        localeIdentifier = targetFingerprint.localeIdentifier,
+                        darkMode = targetFingerprint.darkMode,
+                    )
+                } else {
+                    it
+                }
+            }
+            impressedWorkflowVisitId == null && existingFingerprint == targetFingerprint
         }
         if (alreadyImpressed) {
             return
@@ -1496,17 +1509,23 @@ internal class PaywallViewModelImpl(
 
     /**
      * A step without an offering cannot attribute a paywall event. The skeleton is not a screen the
-     * user reached. Neither records an impression.
+     * user reached. Neither records an impression. A step showing the default paywall does.
      */
     private fun tracksPaywallEvents(
         state: PaywallState,
         step: WorkflowStep,
         workflow: PublishedWorkflow,
         skeleton: Boolean,
-    ): Boolean = !skeleton &&
-        state is PaywallState.Loaded.Components &&
-        state.workflowScreen?.hasOffering != false &&
-        step.tracksPaywallEvents(workflow)
+    ): Boolean {
+        val hasOffering = when (state) {
+            is PaywallState.Loaded.Components -> state.workflowScreen?.hasOffering != false
+            // The default paywall carries no workflow screen: a step without an offering has the placeholder's
+            // empty identifier.
+            is PaywallState.Loaded.Legacy -> state.offering.identifier.isNotEmpty()
+            else -> false
+        }
+        return !skeleton && hasOffering && step.tracksPaywallEvents(workflow)
+    }
 
     /**
      * Enters [step] through its gate. A step without an enforced gate is entered right away. A gated step waits
@@ -2316,7 +2335,8 @@ internal class PaywallViewModelImpl(
     @Suppress("ReturnCount")
     private fun createEventData(): PaywallEvent.Data? {
         val workflowId = currentWorkflow?.id
-        val stepId = _workflowState.value?.currentStepId
+        // A step showing the default paywall has no workflow state: the navigator still knows the step.
+        val stepId = _workflowState.value?.currentStepId ?: workflowNavigator?.currentStep?.id
         val traceId = paywallEventTraceId
         return when (val currentState = state.value) {
             is PaywallState.Loaded.Legacy -> currentState.createEventData(workflowId, stepId, traceId)
@@ -2332,13 +2352,24 @@ internal class PaywallViewModelImpl(
         }
     }
 
+    /**
+     * The revision to report in events. The default paywall reports its own revision, not the offering's:
+     * the offering may have none, or have that of a paywall that failed validation and is not on screen.
+     */
+    private val PaywallState.Loaded.Legacy.eventRevision: Int?
+        get() = if (validationWarning != null) {
+            PaywallData.revisionID
+        } else {
+            offering.paywall?.revision ?: offering.paywallComponents?.dataOrNull?.revision
+        }
+
     private fun PaywallState.Loaded.Legacy.createEventData(
         workflowId: String?,
         stepId: String?,
         traceId: String?,
     ): PaywallEvent.Data? {
         val offering = offering
-        val revision = this.offering.paywall?.revision ?: this.offering.paywallComponents?.dataOrNull?.revision ?: run {
+        val revision = eventRevision ?: run {
             Logger.e("Null paywall revision trying to create event data")
             return null
         }
@@ -2403,9 +2434,7 @@ internal class PaywallViewModelImpl(
         localeList: LocaleListCompat,
         darkMode: Boolean,
     ): PaywallPresentationFingerprint? {
-        val revision = offering.paywall?.revision
-            ?: offering.paywallComponents?.dataOrNull?.revision
-            ?: return null
+        val revision = eventRevision ?: return null
         val paywallId = offering.paywall?.id ?: offering.paywallComponents?.dataOrNull?.id
         val locale = localeList.get(0) ?: Locale.getDefault()
         return PaywallPresentationFingerprint(
