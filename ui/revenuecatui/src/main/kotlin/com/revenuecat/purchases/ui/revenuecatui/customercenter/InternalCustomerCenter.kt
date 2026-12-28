@@ -99,7 +99,7 @@ internal fun InternalCustomerCenter(
     onDismiss: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = previewOptions?.isDarkMode ?: isSystemInDarkTheme()
+    val isDark = previewOptions?.isDarkMode ?: !colorScheme.isLight
 
     LaunchedEffect(viewModel, colorScheme, isDark) {
         viewModel.refreshColors(colorScheme, isDark)
@@ -221,7 +221,7 @@ internal fun InternalCustomerCenter(
     previewOptions: CustomerCenterPreviewOptions? = null,
     onAction: (CustomerCenterAction) -> Unit,
 ) {
-    val isDarkMode = previewOptions?.isDarkMode ?: isSystemInDarkTheme()
+    val isDarkMode = previewOptions?.isDarkMode ?: !MaterialTheme.colorScheme.isLight
     val usesExistingNavigation = previewOptions?.usesExistingNavigation == true
     val showCloseButton = previewOptions?.showCloseButton != false
     val colorScheme = createColorScheme(state, isDarkMode)
