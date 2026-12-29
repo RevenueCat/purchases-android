@@ -25,6 +25,10 @@
 /maestro/workflows/ @RevenueCat/workflows
 /test-apps/e2etests/src/**/com/revenuecat/e2etests/workflow/** @RevenueCat/workflows
 
+# Khepri audience and predicate fixtures
+/purchases/src/test/resources/audience_compatibility/ @RevenueCat/coresdk @RevenueCat/workflows
+/purchases/src/testDefaults/resources/predicate-fixtures/predicate_conformance_v1.json @RevenueCat/coresdk @RevenueCat/workflows
+
 # Ads
 /purchases/src/**/com/revenuecat/purchases/ads/** @RevenueCat/ads
 /feature/admob/ @RevenueCat/ads
