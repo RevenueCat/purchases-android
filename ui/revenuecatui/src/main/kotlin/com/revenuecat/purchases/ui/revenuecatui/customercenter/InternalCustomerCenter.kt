@@ -576,6 +576,7 @@ private fun CustomerCenterNavHost(
                     VirtualCurrencyBalancesScreen(
                         appearance = customerCenterState.customerCenterConfigData.appearance,
                         localization = customerCenterState.customerCenterConfigData.localization,
+                        isDarkMode = isDarkMode,
                     )
                 }
             }
