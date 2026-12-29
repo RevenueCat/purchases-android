@@ -44,6 +44,7 @@ internal fun VirtualCurrencyBalancesScreen(
     localization: CustomerCenterConfigData.Localization,
     modifier: Modifier = Modifier,
     viewModel: VirtualCurrencyBalancesScreenViewModel = getVirtualCurrencyBalancesScreenViewModel(),
+    isDarkMode: Boolean = isSystemInDarkTheme(),
 ) {
     val viewState by viewModel.viewState.collectAsStateWithLifecycle()
 
@@ -52,6 +53,7 @@ internal fun VirtualCurrencyBalancesScreen(
         localization = localization,
         viewState = viewState,
         modifier = modifier,
+        isDarkMode = isDarkMode,
     )
 }
 
