@@ -175,7 +175,7 @@ class CheckpointWorkflowPresenterTest {
         val sourceListener = lastOptions!!.listener!!
         val sourceTypes = listOf(
             "flow_step_started", "paywall_impression", "paywall_impression",
-            "flow_step_completed", "flow_close", "paywall_close", "future_event",
+            "flow_component_interacted", "flow_step_completed", "flow_close", "paywall_close", "future_event",
         )
         sourceTypes.forEach { type ->
             sourceListener.onFlowEvent(
@@ -190,7 +190,8 @@ class CheckpointWorkflowPresenterTest {
         lastOptions!!.dismissRequest()
 
         assertThat(events).containsExactly(
-            "hit", "resolved", "flow_step_started:flow", "flow_step_completed:flow",
+            "hit", "resolved", "flow_step_started:flow", "flow_component_interacted:flow",
+            "flow_step_completed:flow",
             "flow_close:flow", "flow_close:paywall", "future_event:null", "completed", "passed", "end",
         )
         assertThat(contexts).allSatisfy { context ->

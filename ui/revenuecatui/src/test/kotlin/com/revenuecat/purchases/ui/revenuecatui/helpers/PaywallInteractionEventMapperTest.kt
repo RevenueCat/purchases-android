@@ -69,6 +69,7 @@ internal class PaywallInteractionEventMapperTest {
         val map = event(interaction).toInteractionEvent().rawProperties
 
         assertThat(map).containsOnly(
+            entry(Keys.EVENT_ID.name, eventId.toString()),
             entry(Keys.TIMESTAMP.name, date.time),
             entry(Keys.SESSION_ID.name, sessionId.toString()),
             entry(Keys.OFFERING_ID.name, "default"),
@@ -109,6 +110,7 @@ internal class PaywallInteractionEventMapperTest {
         val map = event(interaction, paywallIdentifier = null).toInteractionEvent().rawProperties
 
         assertThat(map.keys).containsExactlyInAnyOrder(
+            Keys.EVENT_ID.name,
             Keys.TIMESTAMP.name,
             Keys.SESSION_ID.name,
             Keys.OFFERING_ID.name,

@@ -27,6 +27,11 @@ public class PaywallInteractionEvent internal constructor(
     )
 
     public object Keys {
+        /**
+         * A UUID string that identifies this event. For one tap, it has the same value as [FlowEvent.Keys.EVENT_ID].
+         */
+        @JvmField public val EVENT_ID: Key<String> = stringKey("event_id")
+
         /** Milliseconds since the epoch. */
         @JvmField public val TIMESTAMP: Key<Long> = longKey("timestamp")
 

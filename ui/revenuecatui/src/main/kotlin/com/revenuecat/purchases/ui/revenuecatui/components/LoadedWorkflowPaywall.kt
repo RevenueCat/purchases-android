@@ -133,8 +133,13 @@ internal fun LoadedWorkflowPaywall(
                 transitionState = transitionState,
             )
             val headerState = stepStates[headerPresentation.headerStepId] ?: currentState
+            val headerTracker = if (headerPresentation.headerStepId == currentStepId) {
+                componentInteractionTracker
+            } else {
+                PaywallComponentInteractionTracker { _ -> }
+            }
             val headerOnClick: suspend (PaywallAction) -> Unit = { action ->
-                handleClick(action, headerState, clickHandler, componentInteractionTracker)
+                handleClick(action, headerState, clickHandler, headerTracker)
             }
 
             // When the header is LEAVING (fading out over an incoming step that has no header), routing it
@@ -152,6 +157,7 @@ internal fun LoadedWorkflowPaywall(
                             style = headerStyle,
                             state = headerState,
                             onClick = headerOnClick,
+                            componentInteractionTracker = headerTracker,
                             modifier = Modifier
                                 .workflowHeaderBodyColumn(headerFooterLayout)
                                 .fillMaxWidth()

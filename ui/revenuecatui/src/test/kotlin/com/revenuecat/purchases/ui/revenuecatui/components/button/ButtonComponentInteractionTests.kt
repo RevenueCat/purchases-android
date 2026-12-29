@@ -33,9 +33,9 @@ class ButtonComponentInteractionTests {
     }
 
     @Test
-    fun `WorkflowTrigger componentInteraction returns null`() {
+    fun `WorkflowTrigger componentInteraction emits workflow`() {
         assertThat(ButtonComponentStyle.Action.WorkflowTrigger.componentInteraction(localeUrl = null))
-            .isNull()
+            .isEqualTo(ButtonComponentInteraction(value = "workflow"))
     }
 
     @Test

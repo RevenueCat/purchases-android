@@ -1992,6 +1992,27 @@ class PaywallViewModelTest {
     }
 
     @Test
+    fun `trackComponentInteraction outside a flow notifies onFlowEvent without flow keys`() {
+        val model = create()
+        model.trackPaywallImpressionIfNeeded()
+        val interactionEvents = mutableListOf<PaywallInteractionEvent>()
+        val flowEvents = mutableListOf<FlowEvent>()
+        every { listener.onInteraction(capture(interactionEvents)) } just runs
+        every { listener.onFlowEvent(capture(flowEvents)) } just runs
+
+        model.trackComponentInteraction(
+            componentType = PaywallComponentType.BUTTON,
+            componentName = PaywallLegacyComponentInteraction.RESTORE_BUTTON_NAME,
+            componentValue = PaywallLegacyComponentInteraction.Value.RESTORE_PURCHASES,
+        )
+
+        assertThat(flowEvents.single().rawProperties)
+            .containsEntry("event_type", "flow_component_interacted")
+            .containsAllEntriesOf(interactionEvents.single().rawProperties)
+            .doesNotContainKeys("flow_id", "step_id")
+    }
+
+    @Test
     fun `trackComponentInteraction does not notify listener before impression`() {
         val model = create()
 
@@ -2002,7 +2023,26 @@ class PaywallViewModelTest {
         )
 
         verify(exactly = 0) { listener.onInteraction(any()) }
+        verify(exactly = 0) { listener.onFlowEvent(any()) }
         verify(exactly = 0) { purchases.track(any()) }
+    }
+
+    @Test
+    fun `trackComponentInteraction does not notify listener after close`() {
+        val model = create()
+        model.trackPaywallImpressionIfNeeded()
+        model.closePaywall()
+        val flowEvents = mutableListOf<FlowEvent>()
+        every { listener.onFlowEvent(capture(flowEvents)) } just runs
+
+        model.trackComponentInteraction(
+            componentType = PaywallComponentType.BUTTON,
+            componentName = PaywallLegacyComponentInteraction.RESTORE_BUTTON_NAME,
+            componentValue = PaywallLegacyComponentInteraction.Value.RESTORE_PURCHASES,
+        )
+
+        verify(exactly = 0) { listener.onInteraction(any()) }
+        assertThat(flowEvents).isEmpty()
     }
 
     @Test

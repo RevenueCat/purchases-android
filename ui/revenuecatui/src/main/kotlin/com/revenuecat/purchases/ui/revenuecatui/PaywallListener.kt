@@ -67,7 +67,8 @@ public interface PaywallListener {
     public fun onInteraction(event: PaywallInteractionEvent) {}
 
     /**
-     * Called when the user starts or completes a flow step, closes the flow, or a paywall step is shown or closed.
+     * Called when the user starts or completes a flow step, closes the flow, or interacts with a control on any step,
+     * or when a paywall step is shown or closed.
      *
      * Exceptions thrown here are logged and do not affect the paywall.
      *

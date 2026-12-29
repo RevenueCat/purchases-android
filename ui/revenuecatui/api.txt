@@ -38,11 +38,13 @@ package com.revenuecat.purchases.ui.revenuecatui {
 
   public static final class FlowEvent.EventTypes {
     property public static String FLOW_CLOSE;
+    property public static String FLOW_COMPONENT_INTERACTED;
     property public static String FLOW_STEP_COMPLETED;
     property public static String FLOW_STEP_STARTED;
     property public static String PAYWALL_CLOSE;
     property public static String PAYWALL_IMPRESSION;
     field public static final String FLOW_CLOSE = "flow_close";
+    field public static final String FLOW_COMPONENT_INTERACTED = "flow_component_interacted";
     field public static final String FLOW_STEP_COMPLETED = "flow_step_completed";
     field public static final String FLOW_STEP_STARTED = "flow_step_started";
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.EventTypes INSTANCE;
@@ -56,9 +58,23 @@ package com.revenuecat.purchases.ui.revenuecatui {
   }
 
   public static final class FlowEvent.Keys {
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> COMPONENT_NAME;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> COMPONENT_TYPE;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> COMPONENT_URL;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> COMPONENT_VALUE;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> CURRENT_PACKAGE_ID;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> CURRENT_PRODUCT_ID;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.Boolean> DARK_MODE;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.Integer> DEFAULT_INDEX;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> DEFAULT_PACKAGE_ID;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> DEFAULT_PRODUCT_ID;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> DESTINATION_CONTEXT_NAME;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.Integer> DESTINATION_INDEX;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> DESTINATION_PACKAGE_ID;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> DESTINATION_PRODUCT_ID;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> DISPLAY_MODE;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> ENTRY_REASON;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> EVENT_ID;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> EVENT_TYPE;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> EXPERIMENT_ID;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> EXPERIMENT_VARIANT;
@@ -69,8 +85,14 @@ package com.revenuecat.purchases.ui.revenuecatui {
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.Boolean> IS_LAST_STEP;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> LOCALE;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> OFFERING_ID;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> ORIGIN_CONTEXT_NAME;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.Integer> ORIGIN_INDEX;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> ORIGIN_PACKAGE_ID;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> ORIGIN_PRODUCT_ID;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> PAYWALL_ID;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.Integer> PAYWALL_REVISION;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> RESULTING_PACKAGE_ID;
+    property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> RESULTING_PRODUCT_ID;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> SCREEN_NAME;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.util.List<java.lang.String>> SCREEN_TYPE;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> SESSION_ID;
@@ -79,9 +101,23 @@ package com.revenuecat.purchases.ui.revenuecatui {
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.Long> TIMESTAMP;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> TO_STEP_ID;
     property public com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> TRACE_ID;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> COMPONENT_NAME;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> COMPONENT_TYPE;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> COMPONENT_URL;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> COMPONENT_VALUE;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> CURRENT_PACKAGE_ID;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> CURRENT_PRODUCT_ID;
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.Boolean> DARK_MODE;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.Integer> DEFAULT_INDEX;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> DEFAULT_PACKAGE_ID;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> DEFAULT_PRODUCT_ID;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> DESTINATION_CONTEXT_NAME;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.Integer> DESTINATION_INDEX;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> DESTINATION_PACKAGE_ID;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> DESTINATION_PRODUCT_ID;
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> DISPLAY_MODE;
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> ENTRY_REASON;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> EVENT_ID;
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> EVENT_TYPE;
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> EXPERIMENT_ID;
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> EXPERIMENT_VARIANT;
@@ -93,8 +129,14 @@ package com.revenuecat.purchases.ui.revenuecatui {
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.Boolean> IS_LAST_STEP;
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> LOCALE;
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> OFFERING_ID;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> ORIGIN_CONTEXT_NAME;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.Integer> ORIGIN_INDEX;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> ORIGIN_PACKAGE_ID;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> ORIGIN_PRODUCT_ID;
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> PAYWALL_ID;
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.Integer> PAYWALL_REVISION;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> RESULTING_PACKAGE_ID;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> RESULTING_PRODUCT_ID;
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> SCREEN_NAME;
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.util.List<java.lang.String>> SCREEN_TYPE;
     field public static final com.revenuecat.purchases.ui.revenuecatui.FlowEvent.Key<java.lang.String> SESSION_ID;
@@ -198,6 +240,7 @@ package com.revenuecat.purchases.ui.revenuecatui {
     property public com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Key<java.lang.String> DESTINATION_PACKAGE_ID;
     property public com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Key<java.lang.String> DESTINATION_PRODUCT_ID;
     property public com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Key<java.lang.String> DISPLAY_MODE;
+    property public com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Key<java.lang.String> EVENT_ID;
     property public com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Key<java.lang.String> LOCALE;
     property public com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Key<java.lang.String> OFFERING_ID;
     property public com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Key<java.lang.String> ORIGIN_CONTEXT_NAME;
@@ -225,6 +268,7 @@ package com.revenuecat.purchases.ui.revenuecatui {
     field public static final com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Key<java.lang.String> DESTINATION_PACKAGE_ID;
     field public static final com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Key<java.lang.String> DESTINATION_PRODUCT_ID;
     field public static final com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Key<java.lang.String> DISPLAY_MODE;
+    field public static final com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Key<java.lang.String> EVENT_ID;
     field public static final com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Keys INSTANCE;
     field public static final com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Key<java.lang.String> LOCALE;
     field public static final com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent.Key<java.lang.String> OFFERING_ID;
@@ -604,9 +648,11 @@ package com.revenuecat.purchases.ui.revenuecatui.checkpoints {
 
   public static final class CheckpointListenerEvent.FlowEvent.EventType.Companion {
     method @InaccessibleFromKotlin public com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListenerEvent.FlowEvent.EventType getFLOW_CLOSED();
+    method @InaccessibleFromKotlin public com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListenerEvent.FlowEvent.EventType getFLOW_COMPONENT_INTERACTED();
     method @InaccessibleFromKotlin public com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListenerEvent.FlowEvent.EventType getFLOW_STEP_COMPLETED();
     method @InaccessibleFromKotlin public com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListenerEvent.FlowEvent.EventType getFLOW_STEP_STARTED();
     property public com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListenerEvent.FlowEvent.EventType FLOW_CLOSED;
+    property public com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListenerEvent.FlowEvent.EventType FLOW_COMPONENT_INTERACTED;
     property public com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListenerEvent.FlowEvent.EventType FLOW_STEP_COMPLETED;
     property public com.revenuecat.purchases.ui.revenuecatui.checkpoints.CheckpointListenerEvent.FlowEvent.EventType FLOW_STEP_STARTED;
   }

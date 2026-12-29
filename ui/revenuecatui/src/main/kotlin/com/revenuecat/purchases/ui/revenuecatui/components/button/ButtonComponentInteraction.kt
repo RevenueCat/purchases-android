@@ -8,7 +8,11 @@ import com.revenuecat.purchases.ui.revenuecatui.components.style.ButtonComponent
 internal data class ButtonComponentInteraction(
     val value: String,
     val url: String? = null,
-)
+) {
+    companion object {
+        const val WORKFLOW_VALUE = "workflow"
+    }
+}
 
 internal fun ButtonComponentStyle.Action.componentInteraction(localeUrl: String?): ButtonComponentInteraction? =
     when (this) {
@@ -18,12 +22,13 @@ internal fun ButtonComponentStyle.Action.componentInteraction(localeUrl: String?
             ButtonComponentInteraction(value = "navigate_back")
         is ButtonComponentStyle.Action.CloseWorkflow ->
             ButtonComponentInteraction(value = "close_workflow")
+        is ButtonComponentStyle.Action.WorkflowTrigger ->
+            ButtonComponentInteraction(value = ButtonComponentInteraction.WORKFLOW_VALUE)
         is ButtonComponentStyle.Action.NavigateTo -> destination.componentInteraction(localeUrl)
         is ButtonComponentStyle.Action.PurchasePackage,
         is ButtonComponentStyle.Action.WebCheckout,
         is ButtonComponentStyle.Action.WebProductSelection,
         is ButtonComponentStyle.Action.CustomWebCheckout,
-        is ButtonComponentStyle.Action.WorkflowTrigger,
         is ButtonComponentStyle.Action.NoOp,
         -> null
     }

@@ -88,6 +88,7 @@ public object CheckpointListenerEvent {
             public companion object {
                 public val FLOW_STEP_STARTED: EventType = EventType("flow_step_started")
                 public val FLOW_STEP_COMPLETED: EventType = EventType("flow_step_completed")
+                public val FLOW_COMPONENT_INTERACTED: EventType = EventType("flow_component_interacted")
 
                 /** A Flow or a paywall session closed. See [FlowEvent.scope]. */
                 public val FLOW_CLOSED: EventType = EventType("flow_close")

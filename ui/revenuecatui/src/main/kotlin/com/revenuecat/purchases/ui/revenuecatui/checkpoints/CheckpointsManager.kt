@@ -610,6 +610,12 @@ internal class CheckpointsManager(
             FlowEvent.EventTypes.FLOW_STEP_COMPLETED,
             FlowEvent.EventTypes.FLOW_CLOSE,
             -> CheckpointListenerEvent.FlowEvent.Scope.FLOW
+            FlowEvent.EventTypes.FLOW_COMPONENT_INTERACTED ->
+                if (event.getProperty(FlowEvent.Keys.FLOW_ID) != null) {
+                    CheckpointListenerEvent.FlowEvent.Scope.FLOW
+                } else {
+                    CheckpointListenerEvent.FlowEvent.Scope.PAYWALL
+                }
             else -> null
         }
         val payload = CheckpointListenerEvent.FlowEvent(

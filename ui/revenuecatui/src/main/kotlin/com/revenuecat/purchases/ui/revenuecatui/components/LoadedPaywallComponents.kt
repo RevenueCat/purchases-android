@@ -110,6 +110,7 @@ internal fun LoadedPaywallComponents(
                             style = headerStyle,
                             state = state,
                             onClick = onClick,
+                            componentInteractionTracker = componentInteractionTracker,
                             modifier = Modifier.fillMaxWidth().then(bodyColumn),
                         )
                     }

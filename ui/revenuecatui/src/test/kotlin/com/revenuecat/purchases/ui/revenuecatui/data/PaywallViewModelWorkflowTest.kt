@@ -68,6 +68,7 @@ import com.revenuecat.purchases.paywalls.components.common.PaywallComponentsConf
 import com.revenuecat.purchases.paywalls.components.properties.ColorInfo
 import com.revenuecat.purchases.paywalls.components.properties.ColorScheme
 import com.revenuecat.purchases.ui.revenuecatui.FlowEvent
+import com.revenuecat.purchases.ui.revenuecatui.PaywallInteractionEvent
 import com.revenuecat.purchases.ui.revenuecatui.PaywallListener
 import com.revenuecat.purchases.ui.revenuecatui.PaywallDismissReason
 import com.revenuecat.purchases.ui.revenuecatui.PaywallErrorPresenter
@@ -92,6 +93,7 @@ import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
 import com.revenuecat.purchases.ui.revenuecatui.helpers.PaywallLegacyComponentInteraction
 import com.revenuecat.purchases.ui.revenuecatui.helpers.UiConfig
 import com.revenuecat.purchases.ui.revenuecatui.workflow.NavigationDirection
+import com.revenuecat.purchases.ui.revenuecatui.helpers.toFlowEvent
 import io.mockk.Runs
 import io.mockk.clearAllMocks
 import io.mockk.coEvery
@@ -99,7 +101,9 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import io.mockk.runs
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import io.mockk.verifyOrder
 import kotlinx.coroutines.CompletableDeferred
@@ -5009,6 +5013,10 @@ class PaywallViewModelWorkflowTest {
 
     private class FlowEventRecorder : PaywallListener {
         val events = mutableListOf<FlowEvent>()
+        val interactions = mutableListOf<PaywallInteractionEvent>()
+        override fun onInteraction(event: PaywallInteractionEvent) {
+            interactions.add(event)
+        }
         override fun onFlowEvent(event: FlowEvent) {
             events.add(event)
         }
@@ -5181,6 +5189,339 @@ class PaywallViewModelWorkflowTest {
             .containsEntry("flow_name", workflow.displayName)
             .containsEntry("screen_name", screenId1)
             .containsEntry("session_id", tracked.data.sessionIdentifier.toString())
+    }
+
+    private fun PaywallViewModelImpl.selectTab(tabId: String) = trackComponentInteraction(
+        componentType = PaywallComponentType.TAB,
+        componentName = "answers",
+        componentValue = tabId,
+    )
+
+    private fun FlowEventRecorder.componentEvents() = events.filter {
+        it.getProperty(FlowEvent.Keys.EVENT_TYPE) == FlowEvent.EventTypes.FLOW_COMPONENT_INTERACTED
+    }
+
+    @Test
+    fun `interaction on a non-paywall step only notifies onFlowEvent`() = runTest {
+        val captured = mutableListOf<FeatureEvent>()
+        every { purchases.track(any()) } answers { captured.add(firstArg()) }
+        val recorder = FlowEventRecorder()
+        val viewModel = createVm(listener = recorder)
+        viewModel.startWorkflowPresentationFromResult(
+            singleStepScreenTypeWorkflow(screenTypeMetadata()),
+            testOfferings,
+            null,
+            uiConfig,
+        )
+        viewModel.trackPaywallImpressionIfNeeded()
+        captured.clear()
+
+        viewModel.selectTab("tab-2")
+
+        assertThat(captured).isEmpty()
+        assertThat(recorder.interactions).isEmpty()
+        assertThat(recorder.componentEvents().single().rawProperties)
+            .containsEntry("flow_id", workflow.id)
+            .containsEntry("flow_name", workflow.displayName)
+            .containsEntry("step_id", "step-only")
+            .containsEntry("step_type", "screen")
+            .containsEntry("screen_name", screenId1)
+            .containsEntry("component_type", "tab")
+            .containsEntry("component_name", "answers")
+            .containsEntry("component_value", "tab-2")
+            .containsKeys("event_id", "timestamp", "trace_id", "locale")
+            .doesNotContainKeys("session_id", "paywall_id", "offering_id")
+    }
+
+    @Test
+    fun `interaction right after leaving a paywall step reports only the non-paywall step`() {
+        val captured = mutableListOf<FeatureEvent>()
+        every { purchases.track(any()) } answers { captured.add(firstArg()) }
+        val recorder = FlowEventRecorder()
+        val viewModel = createVm(listener = recorder)
+        val result = workflow.copy(
+            steps = mapOf(
+                "step-1" to step1.copy(metadata = screenTypeMetadata(WorkflowScreenType.PAYWALL)),
+                "step-2" to step2.copy(metadata = screenTypeMetadata()),
+            ),
+        )
+        viewModel.startWorkflowPresentationFromResult(result, testOfferings, null, uiConfig)
+        viewModel.trackPaywallImpressionIfNeeded()
+        viewModel.handleWorkflowAction("btn-next", WorkflowTriggerType.ON_PRESS)
+
+        viewModel.selectTab("tab-2")
+
+        assertThat(captured.paywallEventsOfType(PaywallEventType.COMPONENT_INTERACTION)).isEmpty()
+        assertThat(recorder.interactions).isEmpty()
+        assertThat(recorder.componentEvents().single().rawProperties)
+            .containsEntry("step_id", "step-2")
+            .doesNotContainKey("session_id")
+    }
+
+    @Test
+    fun `interaction after moving to another paywall step is ignored until its impression`() {
+        val captured = mutableListOf<FeatureEvent>()
+        every { purchases.track(any()) } answers { captured.add(firstArg()) }
+        val recorder = FlowEventRecorder()
+        val viewModel = createVm(listener = recorder)
+        val result = workflow.copy(
+            steps = mapOf(
+                "step-1" to step1.copy(metadata = screenTypeMetadata(WorkflowScreenType.PAYWALL)),
+                "step-2" to step2.copy(metadata = screenTypeMetadata(WorkflowScreenType.PAYWALL)),
+            ),
+        )
+        viewModel.startWorkflowPresentationFromResult(result, testOfferings, null, uiConfig)
+        viewModel.trackPaywallImpressionIfNeeded()
+        viewModel.handleWorkflowAction("btn-next", WorkflowTriggerType.ON_PRESS)
+
+        viewModel.selectTab("tab-1")
+        viewModel.trackPaywallImpressionIfNeeded()
+        viewModel.selectTab("tab-2")
+
+        assertThat(captured.paywallEventsOfType(PaywallEventType.COMPONENT_INTERACTION)).hasSize(1)
+        assertThat(recorder.interactions).hasSize(1)
+        assertThat(recorder.componentEvents().single().rawProperties)
+            .containsEntry("step_id", "step-2")
+            .containsEntry("component_value", "tab-2")
+    }
+
+    @Test
+    fun `interaction on a paywall step notifies both callbacks with the same id and timestamp`() = runTest {
+        val captured = mutableListOf<FeatureEvent>()
+        every { purchases.track(any()) } answers { captured.add(firstArg()) }
+        val recorder = FlowEventRecorder()
+        val viewModel = createVm(listener = recorder)
+        viewModel.startWorkflowPresentationFromResult(
+            singleStepScreenTypeWorkflow(screenTypeMetadata(WorkflowScreenType.PAYWALL)),
+            testOfferings,
+            null,
+            uiConfig,
+        )
+        viewModel.trackPaywallImpressionIfNeeded()
+
+        viewModel.selectTab("tab-2")
+
+        assertThat(captured.paywallEventsOfType(PaywallEventType.COMPONENT_INTERACTION)).hasSize(1)
+        assertThat(recorder.componentEvents().single().rawProperties)
+            .containsAllEntriesOf(recorder.interactions.single().rawProperties)
+            .containsKeys("event_id", "timestamp", "session_id")
+            .containsEntry("step_id", "step-only")
+            .containsEntry("step_type", "screen")
+            .containsEntry("screen_type", listOf("paywall"))
+    }
+
+    @Test
+    fun `interaction is tracked before onInteraction and onFlowEvent even when they throw`() {
+        val order = mutableListOf<String>()
+        every { purchases.track(any()) } answers {
+            if ((firstArg<FeatureEvent>() as? PaywallEvent)?.type == PaywallEventType.COMPONENT_INTERACTION) {
+                order += "track"
+            }
+        }
+        val listener = object : PaywallListener {
+            override fun onInteraction(event: PaywallInteractionEvent) {
+                order += "onInteraction"
+                error("developer callback failure")
+            }
+            override fun onFlowEvent(event: FlowEvent) {
+                if (event.getProperty(FlowEvent.Keys.EVENT_TYPE) == FlowEvent.EventTypes.FLOW_COMPONENT_INTERACTED) {
+                    order += "onFlowEvent"
+                }
+                error("developer callback failure")
+            }
+        }
+        val viewModel = createVm(listener = listener)
+        viewModel.startWorkflowPresentationFromResult(
+            singleStepScreenTypeWorkflow(screenTypeMetadata(WorkflowScreenType.PAYWALL)),
+            testOfferings,
+            null,
+            uiConfig,
+        )
+        viewModel.trackPaywallImpressionIfNeeded()
+
+        viewModel.selectTab("tab-2")
+
+        assertThat(order).containsExactly("track", "onInteraction", "onFlowEvent")
+    }
+
+    @Test
+    fun `closing the paywall in onInteraction still notifies onFlowEvent with the tapped step`() {
+        lateinit var viewModel: PaywallViewModelImpl
+        val events = mutableListOf<FlowEvent>()
+        val listener = object : PaywallListener {
+            override fun onInteraction(event: PaywallInteractionEvent) {
+                viewModel.closePaywall(result = null)
+            }
+            override fun onFlowEvent(event: FlowEvent) {
+                events += event
+            }
+        }
+        viewModel = createVm(listener = listener)
+        viewModel.startWorkflowPresentationFromResult(
+            singleStepScreenTypeWorkflow(screenTypeMetadata(WorkflowScreenType.PAYWALL)),
+            testOfferings,
+            null,
+            uiConfig,
+        )
+        viewModel.trackPaywallImpressionIfNeeded()
+
+        viewModel.selectTab("tab-2")
+
+        val event = events.last()
+        assertThat(event.getProperty(FlowEvent.Keys.EVENT_TYPE))
+            .isEqualTo(FlowEvent.EventTypes.FLOW_COMPONENT_INTERACTED)
+        assertThat(event.getProperty(FlowEvent.Keys.STEP_ID)).isEqualTo("step-only")
+        assertThat(event.getProperty(FlowEvent.Keys.COMPONENT_VALUE)).isEqualTo("tab-2")
+    }
+
+    @Test
+    fun `failing to create the flow event does not affect interaction tracking or onInteraction`() {
+        val captured = mutableListOf<FeatureEvent>()
+        every { purchases.track(any()) } answers { captured.add(firstArg()) }
+        val recorder = FlowEventRecorder()
+        val viewModel = createVm(listener = recorder)
+        viewModel.startWorkflowPresentationFromResult(
+            singleStepScreenTypeWorkflow(screenTypeMetadata(WorkflowScreenType.PAYWALL)),
+            testOfferings,
+            null,
+            uiConfig,
+        )
+        viewModel.trackPaywallImpressionIfNeeded()
+        val mapper = "com.revenuecat.purchases.ui.revenuecatui.helpers.FlowEventMapperKt"
+        mockkStatic(mapper)
+        try {
+            every { any<PaywallEvent>().toFlowEvent(any()) } throws IllegalStateException("mapping failure")
+            viewModel.selectTab("tab-2")
+        } finally {
+            unmockkStatic(mapper)
+        }
+
+        assertThat(captured.paywallEventsOfType(PaywallEventType.COMPONENT_INTERACTION)).hasSize(1)
+        assertThat(recorder.interactions).hasSize(1)
+        assertThat(recorder.componentEvents()).isEmpty()
+    }
+
+    @Test
+    fun `repeated interactions with the same option have different ids`() {
+        val recorder = FlowEventRecorder()
+        val viewModel = createVm(listener = recorder)
+        viewModel.startWorkflowPresentationFromResult(
+            singleStepScreenTypeWorkflow(screenTypeMetadata()),
+            testOfferings,
+            null,
+            uiConfig,
+        )
+
+        repeat(2) { viewModel.selectTab("tab-2") }
+
+        assertThat(recorder.componentEvents().map { it.getProperty(FlowEvent.Keys.EVENT_ID) })
+            .hasSize(2)
+            .doesNotContainNull()
+            .doesNotHaveDuplicates()
+    }
+
+    @Test
+    fun `interaction on a paywall step without a paywall session does not notify any callback`() {
+        val recorder = FlowEventRecorder()
+        val viewModel = createVm(listener = recorder)
+        viewModel.startWorkflowPresentationFromResult(
+            singleStepScreenTypeWorkflow(screenTypeMetadata(WorkflowScreenType.PAYWALL)),
+            testOfferings,
+            null,
+            uiConfig,
+        )
+
+        viewModel.selectTab("before-impression")
+        viewModel.trackPaywallImpressionIfNeeded()
+        viewModel.closePaywall(result = null)
+        viewModel.selectTab("after-close")
+
+        assertThat(recorder.componentEvents()).isEmpty()
+        assertThat(recorder.interactions).isEmpty()
+    }
+
+    private fun PaywallViewModelImpl.pressWorkflowButton() = trackComponentInteraction(
+        componentType = PaywallComponentType.BUTTON,
+        componentName = "continue",
+        componentValue = "workflow",
+    )
+
+    @Test
+    fun `workflow button on a paywall step only notifies onFlowEvent`() {
+        val captured = mutableListOf<FeatureEvent>()
+        every { purchases.track(any()) } answers { captured.add(firstArg()) }
+        val recorder = FlowEventRecorder()
+        val viewModel = createVm(listener = recorder)
+        viewModel.startWorkflowPresentationFromResult(
+            singleStepScreenTypeWorkflow(screenTypeMetadata(WorkflowScreenType.PAYWALL)),
+            testOfferings,
+            null,
+            uiConfig,
+        )
+
+        viewModel.pressWorkflowButton()
+        assertThat(recorder.componentEvents()).isEmpty()
+
+        viewModel.trackPaywallImpressionIfNeeded()
+        viewModel.pressWorkflowButton()
+
+        assertThat(captured.paywallEventsOfType(PaywallEventType.COMPONENT_INTERACTION)).isEmpty()
+        assertThat(recorder.interactions).isEmpty()
+        assertThat(recorder.componentEvents().single().rawProperties)
+            .containsEntry("component_type", "button")
+            .containsEntry("component_value", "workflow")
+            .containsEntry("component_name", "continue")
+            .containsEntry("step_id", "step-only")
+            .containsKeys("event_id", "session_id")
+
+        viewModel.closePaywall(result = null)
+        viewModel.pressWorkflowButton()
+        assertThat(recorder.componentEvents()).hasSize(1)
+    }
+
+    @Test
+    fun `interaction after the flow closes does not notify onFlowEvent`() {
+        val recorder = FlowEventRecorder()
+        val viewModel = createVm(listener = recorder)
+        viewModel.startWorkflowPresentationFromResult(
+            singleStepScreenTypeWorkflow(screenTypeMetadata()),
+            testOfferings,
+            null,
+            uiConfig,
+        )
+        viewModel.closePaywall(result = null)
+
+        viewModel.selectTab("tab-2")
+
+        assertThat(recorder.componentEvents()).isEmpty()
+    }
+
+    @Test
+    fun `a throwing onFlowEvent does not affect interaction tracking or onInteraction`() {
+        val captured = mutableListOf<FeatureEvent>()
+        every { purchases.track(any()) } answers { captured.add(firstArg()) }
+        val interactions = mutableListOf<PaywallInteractionEvent>()
+        val listener = object : PaywallListener {
+            override fun onFlowEvent(event: FlowEvent) {
+                error("developer callback failure")
+            }
+            override fun onInteraction(event: PaywallInteractionEvent) {
+                interactions.add(event)
+            }
+        }
+        val viewModel = createVm(listener = listener)
+        viewModel.startWorkflowPresentationFromResult(
+            singleStepScreenTypeWorkflow(screenTypeMetadata(WorkflowScreenType.PAYWALL)),
+            testOfferings,
+            null,
+            uiConfig,
+        )
+        viewModel.trackPaywallImpressionIfNeeded()
+
+        viewModel.selectTab("tab-2")
+
+        assertThat(captured.paywallEventsOfType(PaywallEventType.COMPONENT_INTERACTION)).hasSize(1)
+        assertThat(interactions).hasSize(1)
     }
 
     @Test

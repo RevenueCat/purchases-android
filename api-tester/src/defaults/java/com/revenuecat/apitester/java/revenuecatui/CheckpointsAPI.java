@@ -57,6 +57,8 @@ final class CheckpointsAPI {
             @Override public void onFlowEvent(CheckpointListenerEvent.FlowEvent event) {
                 boolean closed = event.getType().equals(
                     CheckpointListenerEvent.FlowEvent.EventType.Companion.getFLOW_CLOSED());
+                boolean interacted = event.getType().equals(
+                    CheckpointListenerEvent.FlowEvent.EventType.Companion.getFLOW_COMPONENT_INTERACTED());
                 boolean paywall = CheckpointListenerEvent.FlowEvent.Scope.Companion.getPAYWALL()
                     .equals(event.getScope());
             }

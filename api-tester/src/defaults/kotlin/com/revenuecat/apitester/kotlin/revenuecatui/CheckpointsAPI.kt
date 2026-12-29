@@ -34,6 +34,8 @@ private class CheckpointsAPI {
         val listener = object : CheckpointListener {
             override fun onFlowEvent(context: CheckpointListenerEvent.FlowEvent) {
                 val closed = context.type == CheckpointListenerEvent.FlowEvent.EventType.FLOW_CLOSED
+                val interacted =
+                    context.type == CheckpointListenerEvent.FlowEvent.EventType.FLOW_COMPONENT_INTERACTED
                 val paywall = context.scope == CheckpointListenerEvent.FlowEvent.Scope.PAYWALL
             }
         }

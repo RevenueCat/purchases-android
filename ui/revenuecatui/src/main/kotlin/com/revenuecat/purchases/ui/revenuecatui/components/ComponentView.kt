@@ -96,6 +96,7 @@ internal fun ComponentView(
         style = style,
         state = state,
         clickHandler = onClick,
+        componentInteractionTracker = componentInteractionTracker,
         modifier = modifier,
         ancestorScrollOrientations = ancestorScrollOrientations,
     )

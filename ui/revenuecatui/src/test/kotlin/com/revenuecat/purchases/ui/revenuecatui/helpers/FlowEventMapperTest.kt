@@ -8,6 +8,8 @@ import com.revenuecat.purchases.common.workflows.PublishedWorkflow
 import com.revenuecat.purchases.common.workflows.WorkflowScreen
 import com.revenuecat.purchases.common.workflows.WorkflowStep
 import com.revenuecat.purchases.common.workflows.events.WorkflowEvent
+import com.revenuecat.purchases.paywalls.events.PaywallComponentInteractionData
+import com.revenuecat.purchases.paywalls.events.PaywallComponentType
 import com.revenuecat.purchases.paywalls.events.PaywallEvent
 import com.revenuecat.purchases.paywalls.events.PaywallEventType
 import org.assertj.core.api.Assertions.assertThat
@@ -23,10 +25,24 @@ import java.util.UUID
 
 internal class FlowEventMapperTest {
 
+    private val eventId = UUID.randomUUID()
     private val sessionId = UUID.randomUUID()
 
-    private fun paywallEvent(type: PaywallEventType, paywallIdentifier: String? = "pw_123") = PaywallEvent(
-        creationData = PaywallEvent.CreationData(id = UUID.randomUUID(), date = Date(1_700_000_000_000L)),
+    private val interaction = PaywallComponentInteractionData(
+        componentType = PaywallComponentType.TAB,
+        componentValue = "tab_2",
+        originIndex = 0,
+        destinationIndex = 1,
+    )
+
+    private fun paywallEvent(
+        type: PaywallEventType,
+        paywallIdentifier: String? = "pw_123",
+        workflowId: String? = null,
+        stepId: String? = null,
+        interaction: PaywallComponentInteractionData? = null,
+    ) = PaywallEvent(
+        creationData = PaywallEvent.CreationData(id = eventId, date = Date(1_700_000_000_000L)),
         data = PaywallEvent.Data(
             paywallIdentifier = paywallIdentifier,
             presentedOfferingContext = PresentedOfferingContext(offeringIdentifier = "default"),
@@ -35,8 +51,11 @@ internal class FlowEventMapperTest {
             displayMode = "full_screen",
             localeIdentifier = "en_US",
             darkMode = true,
+            workflowId = workflowId,
+            stepId = stepId,
         ),
         type = type,
+        componentInteraction = interaction,
     )
 
     @Test
@@ -45,6 +64,7 @@ internal class FlowEventMapperTest {
 
         assertThat(event?.rawProperties).containsOnly(
             entry("event_type", "paywall_impression"),
+            entry("event_id", eventId.toString()),
             entry("timestamp", 1_700_000_000_000L),
             entry("locale", "en_US"),
             entry("paywall_id", "pw_123"),
@@ -68,10 +88,83 @@ internal class FlowEventMapperTest {
     @Test
     fun `paywall events without a flow equivalent map to null`() {
         val unmapped = PaywallEventType.values().filterNot {
-            it == PaywallEventType.IMPRESSION || it == PaywallEventType.CLOSE
+            it == PaywallEventType.IMPRESSION ||
+                it == PaywallEventType.CLOSE ||
+                it == PaywallEventType.COMPONENT_INTERACTION
         }
 
         assertThat(unmapped.map { paywallEvent(it).toFlowEvent(workflow = null) }).containsOnlyNulls()
+    }
+
+    @Test
+    fun `component interaction outside a flow maps paywall and component keys`() {
+        val event = paywallEvent(PaywallEventType.COMPONENT_INTERACTION, interaction = interaction)
+            .toFlowEvent(workflow = null)
+
+        assertThat(event?.rawProperties).containsOnly(
+            entry("event_type", "flow_component_interacted"),
+            entry("event_id", eventId.toString()),
+            entry("timestamp", 1_700_000_000_000L),
+            entry("locale", "en_US"),
+            entry("paywall_id", "pw_123"),
+            entry("offering_id", "default"),
+            entry("paywall_revision", 7),
+            entry("session_id", sessionId.toString()),
+            entry("display_mode", "full_screen"),
+            entry("dark_mode", true),
+            entry("component_type", "tab"),
+            entry("component_value", "tab_2"),
+            entry("origin_index", 0),
+            entry("destination_index", 1),
+        )
+    }
+
+    @Test
+    fun `component interaction on a paywall step also maps flow context`() {
+        val event = paywallEvent(
+            PaywallEventType.COMPONENT_INTERACTION,
+            workflowId = "wf_1",
+            stepId = "step_2",
+            interaction = interaction,
+        ).toFlowEvent(workflow(listOf("paywall")))
+
+        assertThat(event?.rawProperties)
+            .containsEntry("flow_id", "wf_1")
+            .containsEntry("flow_name", "Onboarding")
+            .containsEntry("step_id", "step_2")
+            .containsEntry("step_type", "screen")
+            .containsEntry("screen_type", listOf("paywall"))
+            .containsEntry("screen_name", "Offer")
+            .containsEntry("session_id", sessionId.toString())
+            .containsEntry("component_value", "tab_2")
+    }
+
+    @Test
+    fun `component interaction on a non-paywall step maps flow and component keys only`() {
+        val event = interaction.toFlowEvent(
+            creationData = PaywallEvent.CreationData(id = eventId, date = Date(1_700_000_000_000L)),
+            workflow = workflow(emptyList()),
+            stepId = "step_2",
+            traceId = "trace_1",
+            localeIdentifier = "en-US",
+        )
+
+        assertThat(event.rawProperties).containsOnly(
+            entry("event_type", "flow_component_interacted"),
+            entry("event_id", eventId.toString()),
+            entry("timestamp", 1_700_000_000_000L),
+            entry("trace_id", "trace_1"),
+            entry("locale", "en-US"),
+            entry("flow_id", "wf_1"),
+            entry("flow_name", "Onboarding"),
+            entry("step_id", "step_2"),
+            entry("step_type", "screen"),
+            entry("screen_name", "Offer"),
+            entry("component_type", "tab"),
+            entry("component_value", "tab_2"),
+            entry("origin_index", 0),
+            entry("destination_index", 1),
+        )
     }
 
     private val offerScreen = mockk<WorkflowScreen> { every { name } returns "Offer" }
@@ -94,7 +187,7 @@ internal class FlowEventMapperTest {
     @Test
     fun `step started maps flow context, navigation and experiment keys`() {
         val event = WorkflowEvent.StepStarted(
-            creationData = WorkflowEvent.CreationData(UUID.randomUUID(), Date(1_700_000_000_000L)),
+            creationData = WorkflowEvent.CreationData(eventId, Date(1_700_000_000_000L)),
             workflowId = "wf_1",
             stepId = "step_2",
             traceId = "trace_1",
@@ -109,6 +202,7 @@ internal class FlowEventMapperTest {
 
         assertThat(event.rawProperties).containsOnly(
             entry("event_type", "flow_step_started"),
+            entry("event_id", eventId.toString()),
             entry("timestamp", 1_700_000_000_000L),
             entry("trace_id", "trace_1"),
             entry("locale", "en-US"),

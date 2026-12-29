@@ -3,10 +3,10 @@ package com.revenuecat.purchases.ui.revenuecatui
 import dev.drewhamilton.poko.Poko
 
 /**
- * A flow step or paywall lifecycle event, as passed to [PaywallListener.onFlowEvent].
+ * A flow step or paywall lifecycle event, or a control interaction, as passed to [PaywallListener.onFlowEvent].
  *
  * A flow is the whole paywall experience, from one step to many. A paywall shown without a flow reports only
- * [EventTypes.PAYWALL_IMPRESSION] and [EventTypes.PAYWALL_CLOSE].
+ * [EventTypes.PAYWALL_IMPRESSION], [EventTypes.PAYWALL_CLOSE] and [EventTypes.FLOW_COMPONENT_INTERACTED].
  */
 @Poko
 public class FlowEvent internal constructor(
@@ -26,6 +26,12 @@ public class FlowEvent internal constructor(
     public object Keys {
         /** One of [EventTypes]. */
         @JvmField public val EVENT_TYPE: Key<String> = stringKey("event_type")
+
+        /**
+         * A UUID string that identifies this event. For one tap, it has the same value as
+         * [PaywallInteractionEvent.Keys.EVENT_ID].
+         */
+        @JvmField public val EVENT_ID: Key<String> = stringKey("event_id")
 
         /** Milliseconds since the epoch. */
         @JvmField public val TIMESTAMP: Key<Long> = longKey("timestamp")
@@ -72,6 +78,44 @@ public class FlowEvent internal constructor(
 
         @JvmField public val DARK_MODE: Key<Boolean> = booleanKey("dark_mode")
 
+        @JvmField public val COMPONENT_TYPE: Key<String> = stringKey("component_type")
+
+        @JvmField public val COMPONENT_VALUE: Key<String> = stringKey("component_value")
+
+        @JvmField public val COMPONENT_NAME: Key<String> = stringKey("component_name")
+
+        @JvmField public val COMPONENT_URL: Key<String> = stringKey("component_url")
+
+        @JvmField public val ORIGIN_INDEX: Key<Int> = intKey("origin_index")
+
+        @JvmField public val DESTINATION_INDEX: Key<Int> = intKey("destination_index")
+
+        @JvmField public val ORIGIN_CONTEXT_NAME: Key<String> = stringKey("origin_context_name")
+
+        @JvmField public val DESTINATION_CONTEXT_NAME: Key<String> = stringKey("destination_context_name")
+
+        @JvmField public val DEFAULT_INDEX: Key<Int> = intKey("default_index")
+
+        @JvmField public val ORIGIN_PACKAGE_ID: Key<String> = stringKey("origin_package_id")
+
+        @JvmField public val DESTINATION_PACKAGE_ID: Key<String> = stringKey("destination_package_id")
+
+        @JvmField public val DEFAULT_PACKAGE_ID: Key<String> = stringKey("default_package_id")
+
+        @JvmField public val CURRENT_PACKAGE_ID: Key<String> = stringKey("current_package_id")
+
+        @JvmField public val RESULTING_PACKAGE_ID: Key<String> = stringKey("resulting_package_id")
+
+        @JvmField public val ORIGIN_PRODUCT_ID: Key<String> = stringKey("origin_product_id")
+
+        @JvmField public val DESTINATION_PRODUCT_ID: Key<String> = stringKey("destination_product_id")
+
+        @JvmField public val DEFAULT_PRODUCT_ID: Key<String> = stringKey("default_product_id")
+
+        @JvmField public val CURRENT_PRODUCT_ID: Key<String> = stringKey("current_product_id")
+
+        @JvmField public val RESULTING_PRODUCT_ID: Key<String> = stringKey("resulting_product_id")
+
         private fun stringKey(name: String) = Key(name, String::class.java)
         private fun intKey(name: String) = Key(name, Int::class.javaObjectType)
         private fun longKey(name: String) = Key(name, Long::class.javaObjectType)
@@ -88,6 +132,7 @@ public class FlowEvent internal constructor(
         public const val FLOW_STEP_STARTED: String = "flow_step_started"
         public const val FLOW_STEP_COMPLETED: String = "flow_step_completed"
         public const val FLOW_CLOSE: String = "flow_close"
+        public const val FLOW_COMPONENT_INTERACTED: String = "flow_component_interacted"
         public const val PAYWALL_IMPRESSION: String = "paywall_impression"
         public const val PAYWALL_CLOSE: String = "paywall_close"
     }

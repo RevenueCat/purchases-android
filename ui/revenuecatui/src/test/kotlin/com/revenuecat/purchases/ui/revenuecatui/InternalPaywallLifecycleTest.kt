@@ -172,6 +172,48 @@ class InternalPaywallLifecycleTest {
         }
 
     @Test
+    fun `workflow button reports its interaction before the step events`(): Unit = with(composeTestRule) {
+        val events = mutableListOf<FlowEvent>()
+        val interactions = mutableListOf<PaywallInteractionEvent>()
+        val offering = TestData.template1Offering
+        val options = PaywallOptions.Builder(dismissRequest = { error("Paywall should stay open") })
+            .injectedWorkflow(twoStepPaywallFlow(offering.identifier), offering, UiConfig())
+            .setListener(object : PaywallListener {
+                override fun onFlowEvent(event: FlowEvent) {
+                    events += event
+                }
+                override fun onInteraction(event: PaywallInteractionEvent) {
+                    interactions += event
+                }
+            })
+            .build()
+        val viewModel = PaywallViewModelImpl(
+            resourceProvider = MockResourceProvider(),
+            purchases = MockPurchasesType(storefrontCountryCode = "US"),
+            options = options,
+            colorScheme = TestData.Constants.currentColorScheme,
+            isDarkMode = false,
+            shouldDisplayBlock = null,
+        )
+        setContent { InternalPaywall(options, viewModel) }
+        waitUntil { viewModel.state.value !is PaywallState.Loading }
+        runOnIdle { events.clear() }
+
+        onNodeWithText("Next").performClick()
+
+        runOnIdle {
+            assertThat(events.take(3).map { it.getProperty(FlowEvent.Keys.EVENT_TYPE) }).containsExactly(
+                FlowEvent.EventTypes.FLOW_COMPONENT_INTERACTED,
+                FlowEvent.EventTypes.FLOW_STEP_COMPLETED,
+                FlowEvent.EventTypes.FLOW_STEP_STARTED,
+            )
+            assertThat(events.first().getProperty(FlowEvent.Keys.STEP_ID)).isEqualTo("A")
+            assertThat(events.first().getProperty(FlowEvent.Keys.COMPONENT_VALUE)).isEqualTo("workflow")
+            assertThat(interactions).isEmpty()
+        }
+    }
+
+    @Test
     fun `replacing an embedded Flow fragment on the back stack does not close it`() = with(composeTestRule) {
         val purchases = spyk(MockPurchasesType(storefrontCountryCode = "US"))
         every { purchases.flowDismissalWork(any(), any()) } returns { }

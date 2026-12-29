@@ -62,6 +62,7 @@ import com.revenuecat.purchases.ui.revenuecatui.checkpoints.FlowDismissalSource
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.asRulesDimensionValue
 import com.revenuecat.purchases.ui.revenuecatui.checkpoints.checkpointsManager
 import com.revenuecat.purchases.ui.revenuecatui.components.PaywallAction
+import com.revenuecat.purchases.ui.revenuecatui.components.button.ButtonComponentInteraction
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toLocaleId
 import com.revenuecat.purchases.ui.revenuecatui.data.processed.TemplateConfiguration
 import com.revenuecat.purchases.ui.revenuecatui.data.processed.VariableDataProvider
@@ -719,24 +720,52 @@ internal class PaywallViewModelImpl(
     }
 
     override fun trackComponentInteraction(data: PaywallComponentInteractionData) {
-        val eventData = paywallPresentationData
-        if (eventData == null) {
-            if (currentWorkflow != null && !currentWorkflowStepTracksPaywallEvents) return
+        val listener = listener
+        val creationData = PaywallEvent.CreationData(UUID.randomUUID(), Date())
+        val belongsToCurrentVisit = impressedWorkflowVisitId == _workflowState.value?.visitId
+        val event = paywallPresentationData?.takeIf { belongsToCurrentVisit }?.let { eventData ->
+            PaywallEvent(
+                creationData = creationData,
+                data = eventData,
+                type = PaywallEventType.COMPONENT_INTERACTION,
+                componentInteraction = data,
+            )
+        }
+        val workflow = currentWorkflow
+        val isNonPaywallStep = workflow != null && !currentWorkflowStepTracksPaywallEvents
+        val flowEvent = runCatching {
+            if (workflow != null && isNonPaywallStep) {
+                data.toFlowEvent(creationData, workflow)
+            } else {
+                event?.toFlowEvent(workflow)
+            }
+        }.onFailure { Logger.e("Failed to create the flow event for a component interaction", it) }.getOrNull()
+        if (event != null) {
+            if (!data.isWorkflowButton) {
+                purchases.track(event)
+                listener?.notifyInteraction(event)
+            }
+        } else if (!isNonPaywallStep) {
             Logger.e("Paywall event data is null, not tracking paywall component interaction")
-            return
         }
-        val event = PaywallEvent(
-            creationData = PaywallEvent.CreationData(UUID.randomUUID(), Date()),
-            data = eventData,
-            type = PaywallEventType.COMPONENT_INTERACTION,
-            componentInteraction = data,
-        )
-        purchases.track(event)
-        listener?.let { listener ->
-            val interactionEvent = event.toInteractionEvent()
-            runCatching { listener.onInteraction(interactionEvent) }
-                .onFailure { Logger.e("PaywallListener.onInteraction threw", it) }
-        }
+        flowEvent?.let { listener?.notifyFlowEvent(it) }
+    }
+
+    private val PaywallComponentInteractionData.isWorkflowButton: Boolean
+        get() = componentType == PaywallComponentType.BUTTON &&
+            componentValue == ButtonComponentInteraction.WORKFLOW_VALUE
+
+    private fun PaywallListener.notifyInteraction(event: PaywallEvent) {
+        runCatching { onInteraction(event.toInteractionEvent()) }
+            .onFailure { Logger.e("PaywallListener.onInteraction threw", it) }
+    }
+
+    private fun PaywallComponentInteractionData.toFlowEvent(
+        creationData: PaywallEvent.CreationData,
+        workflow: PublishedWorkflow,
+    ): FlowEvent? {
+        val step = currentWorkflowStep ?: return null
+        return toFlowEvent(creationData, workflow, step.id, workflowTraceId, localeIdentifierForStep(step.id))
     }
 
     override suspend fun handleRestorePurchases() = runExclusiveAction { performRestore() }
@@ -2315,11 +2344,11 @@ internal class PaywallViewModelImpl(
 
     private fun trackWorkflowEvent(workflow: PublishedWorkflow, event: WorkflowEvent) {
         purchases.track(event)
-        notifyFlowEvent {
-            val stepLocale = workflowStepStateCache[event.stepId]?.locale?.toString()
-            event.toFlowEvent(workflow, stepLocale ?: currentLocaleIdentifier())
-        }
+        notifyFlowEvent { event.toFlowEvent(workflow, localeIdentifierForStep(event.stepId)) }
     }
+
+    private fun localeIdentifierForStep(stepId: String): String =
+        workflowStepStateCache[stepId]?.locale?.toString() ?: currentLocaleIdentifier()
 
     private fun currentLocaleIdentifier(): String =
         (state.value as? PaywallState.Loaded.Components)?.locale?.toString()
@@ -2328,7 +2357,11 @@ internal class PaywallViewModelImpl(
     private fun notifyFlowEvent(createEvent: () -> FlowEvent?) {
         val listener = listener ?: return
         val event = createEvent() ?: return
-        runCatching { listener.onFlowEvent(event) }
+        listener.notifyFlowEvent(event)
+    }
+
+    private fun PaywallListener.notifyFlowEvent(event: FlowEvent) {
+        runCatching { onFlowEvent(event) }
             .onFailure { Logger.e("PaywallListener.onFlowEvent threw", it) }
     }
 

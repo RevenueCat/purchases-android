@@ -56,6 +56,7 @@ private class PaywallListenerAPI {
         }
 
         val keys: List<PaywallInteractionEvent.Key<*>> = listOf(
+            PaywallInteractionEvent.Keys.EVENT_ID,
             PaywallInteractionEvent.Keys.TIMESTAMP,
             PaywallInteractionEvent.Keys.SESSION_ID,
             PaywallInteractionEvent.Keys.OFFERING_ID,
@@ -99,6 +100,7 @@ private class PaywallListenerAPI {
     fun checkFlowEvent() {
         val flowEventKeys: List<FlowEvent.Key<*>> = listOf(
             FlowEvent.Keys.EVENT_TYPE,
+            FlowEvent.Keys.EVENT_ID,
             FlowEvent.Keys.TIMESTAMP,
             FlowEvent.Keys.FLOW_ID,
             FlowEvent.Keys.FLOW_NAME,
@@ -121,11 +123,31 @@ private class PaywallListenerAPI {
             FlowEvent.Keys.SESSION_ID,
             FlowEvent.Keys.DISPLAY_MODE,
             FlowEvent.Keys.DARK_MODE,
+            FlowEvent.Keys.COMPONENT_TYPE,
+            FlowEvent.Keys.COMPONENT_VALUE,
+            FlowEvent.Keys.COMPONENT_NAME,
+            FlowEvent.Keys.COMPONENT_URL,
+            FlowEvent.Keys.ORIGIN_INDEX,
+            FlowEvent.Keys.DESTINATION_INDEX,
+            FlowEvent.Keys.ORIGIN_CONTEXT_NAME,
+            FlowEvent.Keys.DESTINATION_CONTEXT_NAME,
+            FlowEvent.Keys.DEFAULT_INDEX,
+            FlowEvent.Keys.ORIGIN_PACKAGE_ID,
+            FlowEvent.Keys.DESTINATION_PACKAGE_ID,
+            FlowEvent.Keys.DEFAULT_PACKAGE_ID,
+            FlowEvent.Keys.CURRENT_PACKAGE_ID,
+            FlowEvent.Keys.RESULTING_PACKAGE_ID,
+            FlowEvent.Keys.ORIGIN_PRODUCT_ID,
+            FlowEvent.Keys.DESTINATION_PRODUCT_ID,
+            FlowEvent.Keys.DEFAULT_PRODUCT_ID,
+            FlowEvent.Keys.CURRENT_PRODUCT_ID,
+            FlowEvent.Keys.RESULTING_PRODUCT_ID,
         )
         val flowEventTypes: List<String> = listOf(
             FlowEvent.EventTypes.FLOW_STEP_STARTED,
             FlowEvent.EventTypes.FLOW_STEP_COMPLETED,
             FlowEvent.EventTypes.FLOW_CLOSE,
+            FlowEvent.EventTypes.FLOW_COMPONENT_INTERACTED,
             FlowEvent.EventTypes.PAYWALL_IMPRESSION,
             FlowEvent.EventTypes.PAYWALL_CLOSE,
         )

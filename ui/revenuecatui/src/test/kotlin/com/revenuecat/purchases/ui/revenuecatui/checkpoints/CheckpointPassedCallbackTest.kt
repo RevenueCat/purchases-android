@@ -133,7 +133,7 @@ class CheckpointPassedCallbackTest {
     }
 
     @Test
-    fun `default offering presenter forwards only scoped paywall closes until invocation ends`() = runTest(dispatcher) {
+    fun `default offering presenter forwards scoped paywall events until invocation ends`() = runTest(dispatcher) {
         resolvesTo(CheckpointResolution.MatchedOffering(offering(), checkpointRuleId = null, traceId = "trace"))
         every { mockPurchases.getCustomerInfo(CacheFetchPolicy.FETCH_CURRENT, any()) } answers {
             secondArg<ReceiveCustomerInfoCallback>().onReceived(customerInfoBefore)
@@ -162,10 +162,13 @@ class CheckpointPassedCallbackTest {
             "event_type" to type, "timestamp" to 1234L, "paywall_id" to "paywall",
         ))
         source.onFlowEvent(event("paywall_impression"))
+        source.onFlowEvent(event("flow_component_interacted"))
         source.onFlowEvent(event("paywall_close"))
         defaultPresenter!!.onPresentationFinished("")
         source.onFlowEvent(event("paywall_close"))
-        assertThat(events).containsExactly("flow_close:paywall", "completed", "passed", "end")
+        assertThat(events).containsExactly(
+            "flow_component_interacted:paywall", "flow_close:paywall", "completed", "passed", "end",
+        )
         assertThat(contexts).allSatisfy { assertThat(it).isSameAs(contexts.first()) }
     }
 
