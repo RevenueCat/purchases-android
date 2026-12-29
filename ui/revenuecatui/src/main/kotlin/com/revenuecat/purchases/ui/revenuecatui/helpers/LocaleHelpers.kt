@@ -6,6 +6,8 @@ import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toJavaLocale
@@ -51,19 +53,26 @@ internal fun WithPaywallLayoutDirection(locale: ComposeLocale, content: @Composa
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection, content = content)
 }
 
+@Composable
+internal fun WithLocalizedResources(resources: Context, content: @Composable () -> Unit) {
+    val configuration = resources.resources.configuration
+    CompositionLocalProvider(
+        LocalContext provides resources,
+        LocalConfiguration provides configuration,
+        LocalLayoutDirection provides configuration.toLayoutDirection(),
+        content = content,
+    )
+}
+
 /**
  * This context with its resources localized to [localeOverride] (the SDK's preferred UI locale override), or this
  * context itself when there is no override or it cannot be parsed.
  */
 internal fun Context.localizedTo(localeOverride: String?): Context {
-    val locale = localeOverride?.let {
-        try {
-            createLocaleFromString(it)
-        } catch (e: IllegalArgumentException) {
-            Logger.e("Invalid preferred locale format: $it. Using system default.", e)
-            null
-        }
-    } ?: return this
+    val locale = localeOverride
+        ?.let { Locale.forLanguageTag(it.replace('_', '-')) }
+        ?.takeIf { it.language.isNotEmpty() }
+        ?: return this
     val configuration = Configuration(resources.configuration).apply { setLocale(locale) }
     // Context.createConfigurationContext returns `null` with Paparazzi
     return createConfigurationContext(configuration) ?: this

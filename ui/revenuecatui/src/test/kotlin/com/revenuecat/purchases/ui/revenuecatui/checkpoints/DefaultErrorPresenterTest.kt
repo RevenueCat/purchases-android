@@ -32,6 +32,7 @@ class DefaultErrorPresenterTest {
     private lateinit var presenter: DefaultErrorPresenter
 
     private val messages = mutableListOf<String>()
+    private val errorIcons = mutableListOf<Boolean>()
     private val resourceContexts = mutableListOf<Context>()
     private var acknowledge: (() -> Unit)? = null
     private var localeOverride: String? = null
@@ -45,8 +46,9 @@ class DefaultErrorPresenterTest {
             every { currentActivity } answers { controller.get() }
             every { preferredUILocaleOverride } answers { localeOverride }
         }
-        presenter = DefaultErrorPresenter(mockPurchases) { activity, resources, message, onAcknowledged ->
-            messages += message
+        presenter = DefaultErrorPresenter(mockPurchases) { activity, resources, content, showErrorIcon, onAcknowledged ->
+            messages += content.message
+            errorIcons += showErrorIcon
             resourceContexts += resources
             acknowledge = onAcknowledged
             View(activity)
@@ -117,6 +119,33 @@ class DefaultErrorPresenterTest {
         expected.keys.forEach { code -> present(params(error = PurchasesError(code, "raw detail"))) }
 
         assertThat(messages).containsExactlyElementsOf(expected.values.map { string(it) })
+    }
+
+    @Test
+    fun `only a pending payment during the flow omits the error icon`() {
+        val pending = PurchasesError(PurchasesErrorCode.PaymentPendingError)
+        present(params(error = pending))
+        present(params(error = PurchasesError(PurchasesErrorCode.StoreProblemError)))
+        present(params(kind = CheckpointFailureKind.FLOW_COULD_NOT_BE_SHOWN, error = pending))
+        present(params(kind = CheckpointFailureKind.FLOW_RESULT_SYNC_FAILED, error = pending))
+
+        assertThat(errorIcons).containsExactly(false, true, true, true)
+    }
+
+    @Test
+    fun `a pending payment keeps the app's dialog copy without an error icon`() {
+        val dialog = CheckpointErrorDialog("Awaiting approval", "Got it")
+        var shown: CheckpointErrorDialog? = null
+        presenter = DefaultErrorPresenter(mockPurchases, dialogOverride = dialog) { activity, _, content, icon, _ ->
+            shown = content
+            errorIcons += icon
+            View(activity)
+        }
+
+        present(params(error = PurchasesError(PurchasesErrorCode.PaymentPendingError)))
+
+        assertThat(shown).isEqualTo(dialog)
+        assertThat(errorIcons).containsExactly(false)
     }
 
     @Test

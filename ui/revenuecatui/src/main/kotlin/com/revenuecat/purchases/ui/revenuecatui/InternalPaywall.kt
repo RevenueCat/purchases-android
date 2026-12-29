@@ -33,11 +33,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.InternalRevenueCatAPI
+import com.revenuecat.purchases.PurchasesError
+import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.paywalls.components.ButtonComponent
 import com.revenuecat.purchases.paywalls.events.PaywallComponentType
 import com.revenuecat.purchases.ui.revenuecatui.UIConstant.defaultAnimation
@@ -61,8 +64,10 @@ import com.revenuecat.purchases.ui.revenuecatui.helpers.LocalActivity
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
 import com.revenuecat.purchases.ui.revenuecatui.helpers.PaywallComponentInteractionTracker
 import com.revenuecat.purchases.ui.revenuecatui.helpers.PaywallLegacyComponentInteraction
+import com.revenuecat.purchases.ui.revenuecatui.helpers.WithLocalizedResources
 import com.revenuecat.purchases.ui.revenuecatui.helpers.getActivity
 import com.revenuecat.purchases.ui.revenuecatui.helpers.isInPreviewMode
+import com.revenuecat.purchases.ui.revenuecatui.helpers.localizedTo
 import com.revenuecat.purchases.ui.revenuecatui.helpers.paywallProductIdentifier
 import com.revenuecat.purchases.ui.revenuecatui.helpers.paywallPurchaseButtonAction
 import com.revenuecat.purchases.ui.revenuecatui.helpers.toLayoutDirection
@@ -270,11 +275,12 @@ private fun InternalPaywallContent(
         is PaywallState.Error -> ErrorStateDialog(state, viewModel, options)
 
         is PaywallState.Loaded -> {
-            viewModel.actionError.value?.let {
+            viewModel.actionError.value?.let { error ->
                 val errorDialog = @Composable {
-                    ErrorDialog(
+                    ActionErrorDialog(
+                        error = error,
+                        localeOverride = viewModel.preferredUILocaleOverride,
                         dismissRequest = viewModel::clearActionError,
-                        error = it.message,
                     )
                 }
                 when (state) {
@@ -283,6 +289,27 @@ private fun InternalPaywallContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ActionErrorDialog(error: PurchasesError, localeOverride: String?, dismissRequest: () -> Unit) {
+    if (error.code != PurchasesErrorCode.PaymentPendingError) {
+        ErrorDialog(dismissRequest = dismissRequest, error = error.message)
+        return
+    }
+
+    // The dialog sits outside the paywall content's locale providers.
+    val context = LocalContext.current
+    val resources = remember(context, LocalConfiguration.current, localeOverride) {
+        context.localizedTo(localeOverride)
+    }
+    WithLocalizedResources(resources) {
+        ErrorDialog(
+            dismissRequest = dismissRequest,
+            error = stringResource(R.string.revenuecatui_checkpoint_error_payment_pending),
+            showErrorIcon = false,
+        )
     }
 }
 

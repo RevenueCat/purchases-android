@@ -7,11 +7,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentDialog
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesError
 import com.revenuecat.purchases.PurchasesErrorCode
@@ -20,9 +16,9 @@ import com.revenuecat.purchases.ui.revenuecatui.R
 import com.revenuecat.purchases.ui.revenuecatui.composables.ErrorDialog
 import com.revenuecat.purchases.ui.revenuecatui.helpers.EDGE_TO_EDGE_WINDOW_THEME
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
+import com.revenuecat.purchases.ui.revenuecatui.helpers.WithLocalizedResources
 import com.revenuecat.purchases.ui.revenuecatui.helpers.applyEdgeToEdge
 import com.revenuecat.purchases.ui.revenuecatui.helpers.localizedTo
-import com.revenuecat.purchases.ui.revenuecatui.helpers.toLayoutDirection
 
 /**
  * The SDK's own [ErrorPresenter], used when neither the call nor the [Purchases] instance supplies one: shows the
@@ -41,14 +37,14 @@ import com.revenuecat.purchases.ui.revenuecatui.helpers.toLayoutDirection
  */
 internal class DefaultErrorPresenter(
     private val purchases: Purchases,
+    private val dialogOverride: CheckpointErrorDialog? = null,
     private val createContent: (
         Activity,
         resources: Context,
-        message: String,
+        content: CheckpointErrorDialog,
+        showErrorIcon: Boolean,
         onAcknowledged: () -> Unit,
-    ) -> View = { activity, resources, message, onAcknowledged ->
-        errorDialogContent(activity, resources, message, onAcknowledged)
-    },
+    ) -> View = ::errorDialogContent,
 ) : ErrorPresenter {
 
     private class Presentation(val params: ErrorPresenter.Params, val completion: ErrorPresenter.Completion) {
@@ -93,8 +89,15 @@ internal class DefaultErrorPresenter(
         // the host window only happens if that dialog is not there, and must never leave a touch-blocking window.
         dialog.setOnCancelListener { acknowledged(current) }
         val resources = activity.localizedTo(purchases.preferredUILocaleOverride)
+        val params = current.params
+        val content = dialogOverride ?: CheckpointErrorDialog(
+            message = params.message(resources),
+            buttonTitle = resources.getString(R.string.OK),
+        )
+        val pendingPayment = params.kind == CheckpointFailureKind.FLOW_ACTION_FAILED &&
+            params.error.code == PurchasesErrorCode.PaymentPendingError
         dialog.setContentView(
-            createContent(activity, resources, current.params.message(resources)) { acknowledged(current) },
+            createContent(activity, resources, content, !pendingPayment) { acknowledged(current) },
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
         current.dialog = dialog
@@ -194,27 +197,24 @@ internal class DefaultErrorPresenter(
             else -> R.string.revenuecatui_checkpoint_error_generic
         }
 
-    internal companion object {
+    private companion object {
 
-        // The paywall's own error dialog, with [buttonTitle] in place of the localized "OK" when given: the Compose
-        // AlertDialog brings the scrim and the Material look, so the window hosting it only needs to be
-        // transparent. The view keeps the activity as its context (the dialog's window is built from it); only
-        // what the composition resolves follows the localized resources.
+        // The dialog window needs the activity as its context. Only the composition uses the localized resources.
         fun errorDialogContent(
             activity: Activity,
             resources: Context,
-            message: String,
+            content: CheckpointErrorDialog,
+            showErrorIcon: Boolean,
             onAcknowledged: () -> Unit,
-            buttonTitle: String? = null,
         ): View = ComposeView(activity).apply {
             setContent {
-                val configuration = resources.resources.configuration
-                CompositionLocalProvider(
-                    LocalContext provides resources,
-                    LocalConfiguration provides configuration,
-                    LocalLayoutDirection provides configuration.toLayoutDirection(),
-                ) {
-                    ErrorDialog(dismissRequest = onAcknowledged, error = message, confirmButtonText = buttonTitle)
+                WithLocalizedResources(resources) {
+                    ErrorDialog(
+                        dismissRequest = onAcknowledged,
+                        error = content.message,
+                        confirmButtonText = content.buttonTitle,
+                        showErrorIcon = showErrorIcon,
+                    )
                 }
             }
         }

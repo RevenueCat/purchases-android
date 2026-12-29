@@ -117,6 +117,7 @@ internal interface PaywallViewModel {
     val resourceProvider: ResourceProvider
     val actionInProgress: State<Boolean>
     val actionError: State<PurchasesError?>
+    val preferredUILocaleOverride: String?
     val purchaseCompleted: State<Boolean>
 
     fun refreshStateIfLocaleChanged()
@@ -221,6 +222,8 @@ internal class PaywallViewModelImpl(
         get() = _actionInProgress
     override val actionError: State<PurchasesError?>
         get() = _actionError
+    override val preferredUILocaleOverride: String?
+        get() = purchases.preferredUILocaleOverride
     override val purchaseCompleted: State<Boolean>
         get() = _purchaseCompleted
     override val workflowState: State<WorkflowPaywallUiState?>
@@ -2162,7 +2165,7 @@ internal class PaywallViewModelImpl(
     }
 
     private fun getCurrentLocaleList(): LocaleListCompat {
-        val preferredLocale = purchases.preferredUILocaleOverride ?: return LocaleListCompat.getDefault()
+        val preferredLocale = preferredUILocaleOverride ?: return LocaleListCompat.getDefault()
 
         return try {
             val locale = createLocaleFromString(preferredLocale)

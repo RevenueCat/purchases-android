@@ -234,15 +234,7 @@ internal class CheckpointsManager(
     ): ErrorPresenter? {
         val factoryPresenter = params?.errorDialogFactory?.asErrorPresenter(scope) { dialog ->
             if (dialog != null) {
-                DefaultErrorPresenter(purchases) { activity, resources, _, onAcknowledged ->
-                    DefaultErrorPresenter.errorDialogContent(
-                        activity,
-                        resources,
-                        dialog.message,
-                        onAcknowledged,
-                        dialog.buttonTitle,
-                    )
-                }
+                DefaultErrorPresenter(purchases, dialogOverride = dialog)
             } else {
                 sdkErrorPresenter()
             }

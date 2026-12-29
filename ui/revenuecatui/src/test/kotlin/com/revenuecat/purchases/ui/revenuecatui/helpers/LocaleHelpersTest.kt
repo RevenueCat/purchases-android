@@ -1,6 +1,8 @@
 package com.revenuecat.purchases.ui.revenuecatui.helpers
 
+import android.content.Context
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
@@ -33,5 +35,12 @@ internal class LocaleHelpersTest {
     @Test
     fun `toLayoutDirection returns LTR for unknown locale`() {
         assertThat(Locale.ROOT.toLayoutDirection()).isEqualTo(LayoutDirection.Ltr)
+    }
+
+    @Test
+    fun `localizedTo keeps the context when the override cannot be parsed`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        assertThat(context.localizedTo("not a locale")).isSameAs(context)
     }
 }

@@ -546,6 +546,7 @@ internal class MockViewModel(
         get() = _actionInProgress
     override val actionError: State<PurchasesError?>
         get() = _actionError
+    override val preferredUILocaleOverride: String? = null
     override val purchaseCompleted: State<Boolean> = mutableStateOf(false)
     override val workflowState: MutableState<WorkflowPaywallUiState?> = mutableStateOf(null)
 

@@ -1111,8 +1111,8 @@ class CheckpointPassedCallbackTest {
             val messages = mutableListOf<String>()
             var acknowledge: (() -> Unit)? = null
             defaultErrorPresenterFactory = { purchases ->
-                DefaultErrorPresenter(purchases) { activity, _, message, onAcknowledged ->
-                    messages += message
+                DefaultErrorPresenter(purchases) { activity, _, content, _, onAcknowledged ->
+                    messages += content.message
                     acknowledge = onAcknowledged
                     View(activity)
                 }

@@ -190,6 +190,7 @@ private class LoadingViewModel(
 
     override val actionInProgress: State<Boolean> = mutableStateOf(false)
     override val actionError: State<PurchasesError?> = mutableStateOf(null)
+    override val preferredUILocaleOverride: String? = null
     override val purchaseCompleted: State<Boolean> = mutableStateOf(false)
     override val workflowState: State<WorkflowPaywallUiState?> = mutableStateOf(null)
 
