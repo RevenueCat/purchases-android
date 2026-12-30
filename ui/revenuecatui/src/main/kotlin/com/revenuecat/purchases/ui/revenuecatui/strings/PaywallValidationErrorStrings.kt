@@ -4,6 +4,7 @@ internal object PaywallValidationErrorStrings {
     const val DISPLAYING_DEFAULT = "Displaying default template due to validation errors."
     const val MISSING_PAYWALL = "Displaying default template because paywall is missing for offering '%s'. If you " +
         "expected to see a v2 Paywall, make sure it is published."
+    const val WORKFLOW_FAILED_TO_LOAD = "The workflow for offering '%s' could not be loaded: %s"
     const val INVALID_VARIABLES = "There were some errors validating variables in the paywall strings. " +
         "The unrecognized variables are: %s"
     const val INVALID_TEMPLATE_NAME = "Template name is not recognized: %s"

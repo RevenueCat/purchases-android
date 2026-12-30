@@ -26,6 +26,7 @@ internal sealed class PaywallValidationError : Throwable() {
                 PaywallValidationErrorStrings.INVALID_VARIABLES.format(joinedUnrecognizedVariables)
             }
             is MissingPaywall -> PaywallValidationErrorStrings.MISSING_PAYWALL.format(offering.identifier)
+            is WorkflowFailedToLoad -> message
             is MissingTiers -> {
                 PaywallValidationErrorStrings.MISSING_TIERS.format(offering.identifier)
             }
@@ -52,6 +53,12 @@ internal sealed class PaywallValidationError : Throwable() {
     }
 
     object MissingPaywall : PaywallValidationError()
+    data class WorkflowFailedToLoad(
+        val offeringId: String,
+        val reason: String,
+    ) : PaywallValidationError() {
+        override val message: String = PaywallValidationErrorStrings.WORKFLOW_FAILED_TO_LOAD.format(offeringId, reason)
+    }
     data class InvalidTemplate(val templateName: String) : PaywallValidationError()
     data class InvalidVariables(val unrecognizedVariables: Set<String>) : PaywallValidationError()
     data class InvalidIcons(val invalidIcons: Set<String>) : PaywallValidationError()

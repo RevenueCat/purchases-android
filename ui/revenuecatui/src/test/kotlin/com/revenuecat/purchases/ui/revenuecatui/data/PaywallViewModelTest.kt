@@ -82,6 +82,7 @@ import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData.copy
 import com.revenuecat.purchases.ui.revenuecatui.extensions.copy
 import com.revenuecat.purchases.ui.revenuecatui.helpers.PaywallLegacyComponentInteraction
+import com.revenuecat.purchases.ui.revenuecatui.helpers.PaywallWarning
 import com.revenuecat.purchases.ui.revenuecatui.helpers.paywallPurchaseButtonAction
 import com.revenuecat.purchases.ui.revenuecatui.helpers.toFlowEvent
 import com.revenuecat.purchases.ui.revenuecatui.helpers.toInteractionEvent
@@ -4108,10 +4109,7 @@ class PaywallViewModelTest {
     }
 
     @Test
-    fun `when the workflow fetch fails, surfaces the error`() {
-        // The workflow id resolved but its body or ui config could not be served. Reloading offerings would only
-        // yield the offering's skipped-away components, so the paywall surfaces the error instead of silently
-        // degrading to a different paywall.
+    fun `when the workflow fetch fails, renders the default paywall`() {
         val workflowId = "wfl-unavailable"
         val offeringWithoutComponents = offeringWithWPL.copy(paywallComponents = null)
         coEvery {
@@ -4133,7 +4131,14 @@ class PaywallViewModelTest {
             shouldDisplayBlock = null,
         )
 
-        assertThat(model.state.value).isInstanceOf(PaywallState.Error::class.java)
+        val state = model.state.value as PaywallState.Loaded.Legacy
+        assertThat(state.validationWarning).isEqualTo(
+            PaywallWarning.WorkflowFailedToLoad(
+                offeringId = offeringWithoutComponents.identifier,
+                reason = "Workflow is unavailable from remote config.",
+            ),
+        )
+        assertThat(state.shouldDisplayDismissButton).isTrue
         coVerify(exactly = 0) { purchases.awaitOfferings() }
     }
 

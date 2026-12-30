@@ -2693,6 +2693,58 @@ class PaywallViewModelWorkflowTest {
     }
 
     @Test
+    fun `a missing initial step falls back to the default paywall`() = runTest {
+        assertFallsBackToDefaultPaywall(workflow.copy(initialStepId = "missing-step"))
+    }
+
+    @Test
+    fun `an initial step without a screen id falls back to the default paywall`() = runTest {
+        assertFallsBackToDefaultPaywall(
+            workflow.copy(steps = workflow.steps + ("step-1" to step1.copy(screenId = null))),
+        )
+    }
+
+    @Test
+    fun `an initial step whose screen is missing falls back to the default paywall`() = runTest {
+        assertFallsBackToDefaultPaywall(workflow.copy(screens = workflow.screens - screenId1))
+    }
+
+    @Test
+    fun `a fetched workflow with a broken fallback step renders the step the branch picks`() = runTest {
+        stubFetchedWorkflow(
+            workflow.copy(
+                screens = workflow.screens - screenId1,
+                initialTrigger = WorkflowTriggerAction.Branch(routes = emptyList(), fallbackStepId = "step-1"),
+            ),
+        )
+        coEvery { purchases.resolveBranch(any(), any(), any()) } returns "step-2"
+
+        val vm = createVm()
+        advanceUntilIdle()
+
+        assertThat(vm.workflowState.value?.currentStepId).isEqualTo("step-2")
+    }
+
+    private fun TestScope.assertFallsBackToDefaultPaywall(fetchedWorkflow: PublishedWorkflow) {
+        stubFetchedWorkflow(fetchedWorkflow)
+
+        val vm = createVm()
+        advanceUntilIdle()
+
+        assertThat(vm.state.value).isInstanceOf(PaywallState.Loaded.Legacy::class.java)
+        assertThat(vm.workflowState.value).isNull()
+    }
+
+    private fun stubFetchedWorkflow(fetchedWorkflow: PublishedWorkflow) {
+        coEvery {
+            purchases.resolveWorkflowForPresentation(match { it.identifier == offeringId })
+        } returns WorkflowResolution.Found(fetchedWorkflow.id)
+        coEvery { purchases.awaitGetWorkflow(fetchedWorkflow.id) } returns fetchedWorkflow
+        coEvery { purchases.awaitGetUiConfig() } returns uiConfig
+        coEvery { purchases.awaitOfferings() } returns testOfferings
+    }
+
+    @Test
     fun `an offering whose topic workflow is an offering step renders its own paywall`() = runTest {
         // A checkpoint's terminal offering workflow is mapped to its offering in the workflows topic, but it has
         // no screen to render: presenting the offering must not try to render it as a UI workflow.

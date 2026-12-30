@@ -10,6 +10,7 @@ internal sealed class PaywallWarning {
     object NoOffering : PaywallWarning()
     data class NoProducts(val error: Throwable) : PaywallWarning()
     data class NoPaywall(val offeringId: String) : PaywallWarning()
+    data class WorkflowFailedToLoad(val offeringId: String, val reason: String) : PaywallWarning()
     object MissingLocalization : PaywallWarning()
     object MissingTiers : PaywallWarning()
     data class MissingTier(val tierId: String) : PaywallWarning()
@@ -22,6 +23,7 @@ internal sealed class PaywallWarning {
     val title: String
         get() = when (this) {
             is NoPaywall -> "No Paywall configured"
+            is WorkflowFailedToLoad -> "Workflow failed to load"
             is NoOffering -> "No Offering found"
             is NoProducts -> "Could not fetch products"
             is MissingLocalization -> "Missing localization"
@@ -39,6 +41,10 @@ internal sealed class PaywallWarning {
             is NoPaywall ->
                 "Your `$offeringId` offering has no configured paywalls. " +
                     "Set one up in the RevenueCat Dashboard to begin."
+
+            is WorkflowFailedToLoad ->
+                "The workflow for your `$offeringId` offering could not be loaded, " +
+                    "so the default paywall is shown instead. $reason"
 
             is NoOffering ->
                 "We could not detect any offerings. " +
@@ -103,6 +109,7 @@ internal sealed class PaywallWarning {
     companion object {
         fun from(error: PaywallValidationError): PaywallWarning = when (error) {
             is PaywallValidationError.MissingPaywall -> NoPaywall("unknown")
+            is PaywallValidationError.WorkflowFailedToLoad -> WorkflowFailedToLoad(error.offeringId, error.reason)
             is PaywallValidationError.InvalidTemplate -> InvalidTemplate(error.templateName)
             is PaywallValidationError.InvalidVariables -> InvalidVariables(error.unrecognizedVariables)
             is PaywallValidationError.InvalidIcons -> InvalidIcons(error.invalidIcons)

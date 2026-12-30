@@ -72,6 +72,7 @@ import com.revenuecat.purchases.ui.revenuecatui.extensions.calculateOfferEligibi
 import com.revenuecat.purchases.ui.revenuecatui.extensions.revisionID
 import com.revenuecat.purchases.ui.revenuecatui.helpers.Logger
 import com.revenuecat.purchases.ui.revenuecatui.helpers.PaywallValidationResult
+import com.revenuecat.purchases.ui.revenuecatui.helpers.PaywallWarning
 import com.revenuecat.purchases.ui.revenuecatui.helpers.ResolvedOffer
 import com.revenuecat.purchases.ui.revenuecatui.helpers.ResourceProvider
 import com.revenuecat.purchases.ui.revenuecatui.helpers.createLocaleFromString
@@ -256,6 +257,7 @@ internal class PaywallViewModelImpl(
     private var workflowNavigator: WorkflowNavigator? = null
     private var branchResolveJob: Job? = null
     private var initialStepJob: Job? = null
+    private var workflowLoadError: PaywallValidationError.WorkflowFailedToLoad? = null
     private var resolvedInitialStepId: String? = null
     private var currentWorkflow: PublishedWorkflow? = null
     private var currentWorkflowBlobRef: String? = null
@@ -1062,6 +1064,8 @@ internal class PaywallViewModelImpl(
     }
 
     private suspend fun updateStateFromOffering(offeringSelection: OfferingSelection) {
+        workflowLoadError = null
+
         // Injected workflow (e.g. mobile app preview): render locally, no /workflows fetch.
         if (presentInjectedWorkflowIfNeeded(offeringSelection)) {
             return
@@ -1131,9 +1135,9 @@ internal class PaywallViewModelImpl(
 
     /**
      * Resolves [workflowOffering] to its workflow and either presents it or decides how to fall back: a
-     * workflowless offering renders its own paywall, an unreadable workflows topic renders the default
-     * paywall, and a workflow that is only an offering step (a checkpoint's terminal offering) has no UI of its
-     * own, so the offering renders its own paywall as well.
+     * workflowless offering renders its own paywall, an unreadable workflows topic or a workflow that can't be
+     * loaded renders the default paywall, and a workflow that is only an offering step (a checkpoint's terminal
+     * offering) has no UI of its own, so the offering renders its own paywall as well.
      */
     @Suppress("ReturnCount")
     private suspend fun presentWorkflowOrResolveFallback(
@@ -1151,12 +1155,17 @@ internal class PaywallViewModelImpl(
                         developerProvidedOffering,
                     )
                 } catch (e: PurchasesException) {
-                    // The workflow id resolved but its body or ui config could not be served. Reloading offerings
-                    // would only yield the offering's skipped-away components, so surface the error instead of
-                    // silently degrading to a different paywall. Clear any stale workflow UI first so the error
-                    // isn't masked by a prior successful workflow render.
+                    Logger.e(
+                        "Paywalls: Workflow '${resolution.workflowId}' for offering '${workflowOffering.identifier}' " +
+                            "could not be loaded. Falling back to the default paywall.",
+                        e,
+                    )
+                    workflowLoadError = PaywallValidationError.WorkflowFailedToLoad(
+                        offeringId = workflowOffering.identifier,
+                        reason = e.underlyingErrorMessage ?: e.message,
+                    )
                     clearWorkflowState()
-                    throw e
+                    return WorkflowOutcome.Fallback(workflowOffering, preloadedOfferings)
                 }
             }
             WorkflowResolution.NoWorkflow -> {
@@ -1204,6 +1213,9 @@ internal class PaywallViewModelImpl(
             clearWorkflowState()
             return@coroutineScope WorkflowOutcome.Fallback(offering, preloadedOfferings)
         }
+        workflow.initialStepError()?.let { reason ->
+            throw PurchasesException(PurchasesError(PurchasesErrorCode.ConfigurationError, reason))
+        }
         startWorkflowPresentation(
             workflow,
             uiConfigDeferred.await(),
@@ -1213,6 +1225,14 @@ internal class PaywallViewModelImpl(
             developerProvidedOffering,
         )
         WorkflowOutcome.Presented
+    }
+
+    @Suppress("ReturnCount")
+    private fun PublishedWorkflow.initialStepError(): String? {
+        val step = steps[initialStepId] ?: return "Initial step '$initialStepId' not found in workflow '$id'"
+        if (initialBranch != null) return null
+        val screenId = step.screenId ?: return "Step '${step.id}' has no screen_id in workflow '$id'"
+        return if (screenId in screens) null else "Screen '$screenId' not found in workflow '$id'"
     }
 
     private suspend fun resolveOfferingSelection(offeringSelection: OfferingSelection): ResolvedOfferingSelection =
@@ -2198,11 +2218,14 @@ internal class PaywallViewModelImpl(
             return PaywallState.Error("No packages available")
         }
 
-        var validationResult = offering.validatedPaywall(
-            currentColorScheme = colorScheme,
-            resourceProvider = resourceProvider,
-            preferredLocales = _lastLocaleList.value.toLocaleIds(),
-        )
+        var validationResult = workflowLoadError
+            ?.takeIf { offering.paywallComponents == null }
+            ?.let { offering.fallbackPaywall(colorScheme, resourceProvider, it) }
+            ?: offering.validatedPaywall(
+                currentColorScheme = colorScheme,
+                resourceProvider = resourceProvider,
+                preferredLocales = _lastLocaleList.value.toLocaleIds(),
+            )
         if (validationResult is PaywallValidationResult.Components && !mode.isFullScreen) {
             validationResult = offering.fallbackPaywall(
                 colorScheme,
@@ -2224,7 +2247,8 @@ internal class PaywallViewModelImpl(
                 mode = mode,
                 validatedPaywallData = validationResult.displayablePaywall,
                 template = validationResult.template,
-                shouldDisplayDismissButton = options.shouldDisplayDismissButton,
+                shouldDisplayDismissButton = options.shouldDisplayDismissButton ||
+                    (validationResult.warning is PaywallWarning.WorkflowFailedToLoad && mode.isFullScreen),
                 storefrontCountryCode = storefrontCountryCode,
                 validationWarning = validationResult.warning,
             )
