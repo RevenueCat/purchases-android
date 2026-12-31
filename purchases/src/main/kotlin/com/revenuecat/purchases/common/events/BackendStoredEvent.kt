@@ -249,7 +249,7 @@ internal fun CustomerCenterSurveyOptionChosenEvent.toBackendStoredEvent(
 }
 
 /**
- * Converts an `AdEvent` into a `BackendStoredEvent`, dispatching to the matching subtype conversion.
+ * Converts an `AdEvent` into a `BackendStoredEvent`.
  *
  * @receiver The `AdEvent` to be converted.
  * @param appUserID The user ID associated with the event.
@@ -261,193 +261,46 @@ internal fun CustomerCenterSurveyOptionChosenEvent.toBackendStoredEvent(
 internal fun AdEvent.toBackendStoredEvent(
     appUserID: String,
     appSessionID: String,
-): BackendStoredEvent = when (this) {
-    is AdEvent.Displayed -> toBackendStoredEvent(appUserID, appSessionID)
-    is AdEvent.Open -> toBackendStoredEvent(appUserID, appSessionID)
-    is AdEvent.Revenue -> toBackendStoredEvent(appUserID, appSessionID)
-    is AdEvent.Loaded -> toBackendStoredEvent(appUserID, appSessionID)
-    is AdEvent.FailedToLoad -> toBackendStoredEvent(appUserID, appSessionID)
-    is AdEvent.RewardEarnedUnverified -> toBackendStoredEvent(appUserID, appSessionID)
-    is AdEvent.RewardVerified -> toBackendStoredEvent(appUserID, appSessionID)
-    is AdEvent.RewardGranted -> toBackendStoredEvent(appUserID, appSessionID)
-    is AdEvent.RewardFailedToVerify -> toBackendStoredEvent(appUserID, appSessionID)
-    is AdEvent.RewardedAdPromptShown -> toBackendStoredEvent(appUserID, appSessionID)
-    is AdEvent.RewardedAdPromptAccepted -> toBackendStoredEvent(appUserID, appSessionID)
-}
-
-@OptIn(InternalRevenueCatAPI::class)
-@JvmSynthetic
-internal fun AdEvent.Open.toBackendStoredEvent(
-    appUserID: String,
-    appSessionID: String,
 ): BackendStoredEvent {
-    return BackendStoredEvent.Ad(
-        BackendEvent.Ad(
-            id = id,
-            version = eventVersion,
-            type = type.value,
-            timestamp = timestamp,
-            networkName = networkName,
-            mediatorName = mediatorName.value,
-            adFormat = adFormat.value,
-            placement = placement,
-            adUnitId = adUnitId,
-            impressionId = impressionId,
-            appUserID = appUserID,
-            appSessionID = appSessionID,
-            captureMethod = captureMethod.value,
-        ),
+    val event = BackendEvent.Ad(
+        id = id,
+        version = eventVersion,
+        type = type.value,
+        timestamp = timestamp,
+        networkName = networkName,
+        mediatorName = mediatorName.value,
+        adFormat = adFormat.value,
+        placement = placement,
+        adUnitId = adUnitId,
+        impressionId = impressionId,
+        appUserID = appUserID,
+        appSessionID = appSessionID,
+        captureMethod = captureMethod.value,
     )
-}
-
-@OptIn(InternalRevenueCatAPI::class)
-@JvmSynthetic
-internal fun AdEvent.Displayed.toBackendStoredEvent(
-    appUserID: String,
-    appSessionID: String,
-): BackendStoredEvent {
     return BackendStoredEvent.Ad(
-        BackendEvent.Ad(
-            id = id,
-            version = eventVersion,
-            type = type.value,
-            timestamp = timestamp,
-            networkName = networkName,
-            mediatorName = mediatorName.value,
-            adFormat = adFormat.value,
-            placement = placement,
-            adUnitId = adUnitId,
-            impressionId = impressionId,
-            appUserID = appUserID,
-            appSessionID = appSessionID,
-            captureMethod = captureMethod.value,
-        ),
-    )
-}
-
-@OptIn(InternalRevenueCatAPI::class)
-@JvmSynthetic
-internal fun AdEvent.Revenue.toBackendStoredEvent(
-    appUserID: String,
-    appSessionID: String,
-): BackendStoredEvent {
-    return BackendStoredEvent.Ad(
-        BackendEvent.Ad(
-            id = id,
-            version = eventVersion,
-            type = type.value,
-            timestamp = timestamp,
-            networkName = networkName,
-            mediatorName = mediatorName.value,
-            adFormat = adFormat.value,
-            placement = placement,
-            adUnitId = adUnitId,
-            impressionId = impressionId,
-            appUserID = appUserID,
-            appSessionID = appSessionID,
-            captureMethod = captureMethod.value,
-            revenueMicros = revenueMicros,
-            currency = currency,
-            precision = precision.value,
-        ),
-    )
-}
-
-@OptIn(InternalRevenueCatAPI::class)
-@JvmSynthetic
-internal fun AdEvent.Loaded.toBackendStoredEvent(
-    appUserID: String,
-    appSessionID: String,
-): BackendStoredEvent {
-    return BackendStoredEvent.Ad(
-        BackendEvent.Ad(
-            id = id,
-            version = eventVersion,
-            type = type.value,
-            timestamp = timestamp,
-            networkName = networkName,
-            mediatorName = mediatorName.value,
-            adFormat = adFormat.value,
-            placement = placement,
-            adUnitId = adUnitId,
-            impressionId = impressionId,
-            appUserID = appUserID,
-            appSessionID = appSessionID,
-            captureMethod = captureMethod.value,
-        ),
-    )
-}
-
-@OptIn(InternalRevenueCatAPI::class)
-@JvmSynthetic
-internal fun AdEvent.FailedToLoad.toBackendStoredEvent(
-    appUserID: String,
-    appSessionID: String,
-): BackendStoredEvent {
-    return BackendStoredEvent.Ad(
-        BackendEvent.Ad(
-            id = id,
-            version = eventVersion,
-            type = type.value,
-            timestamp = timestamp,
-            mediatorName = mediatorName.value,
-            adFormat = adFormat.value,
-            placement = placement,
-            adUnitId = adUnitId,
-            impressionId = impressionId,
-            appUserID = appUserID,
-            appSessionID = appSessionID,
-            captureMethod = captureMethod.value,
-            mediatorErrorCode = mediatorErrorCode,
-        ),
-    )
-}
-
-@OptIn(InternalRevenueCatAPI::class)
-@JvmSynthetic
-internal fun AdEvent.RewardedAdPromptShown.toBackendStoredEvent(
-    appUserID: String,
-    appSessionID: String,
-): BackendStoredEvent {
-    return BackendStoredEvent.Ad(
-        BackendEvent.Ad(
-            id = id,
-            version = eventVersion,
-            type = type.value,
-            timestamp = timestamp,
-            mediatorName = mediatorName.value,
-            adFormat = adFormat.value,
-            placement = placement,
-            adUnitId = adUnitId,
-            impressionId = impressionId,
-            appUserID = appUserID,
-            appSessionID = appSessionID,
-            captureMethod = captureMethod.value,
-        ),
-    )
-}
-
-@OptIn(InternalRevenueCatAPI::class)
-@JvmSynthetic
-internal fun AdEvent.RewardedAdPromptAccepted.toBackendStoredEvent(
-    appUserID: String,
-    appSessionID: String,
-): BackendStoredEvent {
-    return BackendStoredEvent.Ad(
-        BackendEvent.Ad(
-            id = id,
-            version = eventVersion,
-            type = type.value,
-            timestamp = timestamp,
-            mediatorName = mediatorName.value,
-            adFormat = adFormat.value,
-            placement = placement,
-            adUnitId = adUnitId,
-            impressionId = impressionId,
-            appUserID = appUserID,
-            appSessionID = appSessionID,
-            captureMethod = captureMethod.value,
-        ),
+        when (this) {
+            is AdEvent.Displayed,
+            is AdEvent.Open,
+            is AdEvent.Loaded,
+            is AdEvent.RewardVerified,
+            is AdEvent.RewardedAdPromptShown,
+            is AdEvent.RewardedAdPromptAccepted,
+            -> event
+            is AdEvent.Revenue -> event.copy(
+                revenueMicros = revenueMicros,
+                currency = currency,
+                precision = precision.value,
+            )
+            is AdEvent.FailedToLoad -> event.copy(mediatorErrorCode = mediatorErrorCode)
+            is AdEvent.RewardEarnedUnverified -> event.copy(rewardVerificationEnabled = rewardVerificationEnabled)
+            is AdEvent.RewardGranted -> event.copy(
+                rewardType = reward.wireType,
+                rewardVirtualCurrencyCode = reward.wireVirtualCurrencyCode,
+                rewardVirtualCurrencyAmount = reward.wireVirtualCurrencyAmount,
+                rewardEntitlementId = reward.wireEntitlementId,
+            )
+            is AdEvent.RewardFailedToVerify -> event.copy(rewardFailureReason = failureReason.value)
+        },
     )
 }
 
@@ -471,112 +324,6 @@ private val VerifiedReward.wireVirtualCurrencyAmount: Int?
 @OptIn(InternalRevenueCatAPI::class)
 private val VerifiedReward.wireEntitlementId: String?
     get() = (this as? VerifiedReward.Entitlement)?.identifier
-
-@OptIn(InternalRevenueCatAPI::class)
-@JvmSynthetic
-internal fun AdEvent.RewardEarnedUnverified.toBackendStoredEvent(
-    appUserID: String,
-    appSessionID: String,
-): BackendStoredEvent {
-    return BackendStoredEvent.Ad(
-        BackendEvent.Ad(
-            id = id,
-            version = eventVersion,
-            type = type.value,
-            timestamp = timestamp,
-            networkName = networkName,
-            mediatorName = mediatorName.value,
-            adFormat = adFormat.value,
-            placement = placement,
-            adUnitId = adUnitId,
-            impressionId = impressionId,
-            appUserID = appUserID,
-            appSessionID = appSessionID,
-            captureMethod = captureMethod.value,
-            rewardVerificationEnabled = rewardVerificationEnabled,
-        ),
-    )
-}
-
-@OptIn(InternalRevenueCatAPI::class)
-@JvmSynthetic
-internal fun AdEvent.RewardVerified.toBackendStoredEvent(
-    appUserID: String,
-    appSessionID: String,
-): BackendStoredEvent {
-    return BackendStoredEvent.Ad(
-        BackendEvent.Ad(
-            id = id,
-            version = eventVersion,
-            type = type.value,
-            timestamp = timestamp,
-            networkName = networkName,
-            mediatorName = mediatorName.value,
-            adFormat = adFormat.value,
-            placement = placement,
-            adUnitId = adUnitId,
-            impressionId = impressionId,
-            appUserID = appUserID,
-            appSessionID = appSessionID,
-            captureMethod = captureMethod.value,
-        ),
-    )
-}
-
-@OptIn(InternalRevenueCatAPI::class)
-@JvmSynthetic
-internal fun AdEvent.RewardGranted.toBackendStoredEvent(
-    appUserID: String,
-    appSessionID: String,
-): BackendStoredEvent {
-    return BackendStoredEvent.Ad(
-        BackendEvent.Ad(
-            id = id,
-            version = eventVersion,
-            type = type.value,
-            timestamp = timestamp,
-            networkName = networkName,
-            mediatorName = mediatorName.value,
-            adFormat = adFormat.value,
-            placement = placement,
-            adUnitId = adUnitId,
-            impressionId = impressionId,
-            appUserID = appUserID,
-            appSessionID = appSessionID,
-            captureMethod = captureMethod.value,
-            rewardType = reward.wireType,
-            rewardVirtualCurrencyCode = reward.wireVirtualCurrencyCode,
-            rewardVirtualCurrencyAmount = reward.wireVirtualCurrencyAmount,
-            rewardEntitlementId = reward.wireEntitlementId,
-        ),
-    )
-}
-
-@OptIn(InternalRevenueCatAPI::class)
-@JvmSynthetic
-internal fun AdEvent.RewardFailedToVerify.toBackendStoredEvent(
-    appUserID: String,
-    appSessionID: String,
-): BackendStoredEvent {
-    return BackendStoredEvent.Ad(
-        BackendEvent.Ad(
-            id = id,
-            version = eventVersion,
-            type = type.value,
-            timestamp = timestamp,
-            networkName = networkName,
-            mediatorName = mediatorName.value,
-            adFormat = adFormat.value,
-            placement = placement,
-            adUnitId = adUnitId,
-            impressionId = impressionId,
-            appUserID = appUserID,
-            appSessionID = appSessionID,
-            captureMethod = captureMethod.value,
-            rewardFailureReason = failureReason.value,
-        ),
-    )
-}
 
 /**
  * Converts a `CustomPaywallEvent.Impression` into a `BackendStoredEvent.CustomPaywall` instance.
