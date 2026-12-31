@@ -130,13 +130,15 @@ internal object PredicateConformanceFixtureLoader {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    val allCases: List<PredicateConformanceFixtureCase> by lazy {
+    val casesByFile: Map<String, List<PredicateConformanceFixtureCase>> by lazy {
         val directory = fixturesDirectory()
         val files = directory.listFiles { file -> file.extension == "json" }
             ?.sortedBy { it.name }
             .orEmpty()
-        files.flatMap { loadCases(it) }
+        files.associate { it.name to loadCases(it) }
     }
+
+    val allCases: List<PredicateConformanceFixtureCase> get() = casesByFile.values.flatten()
 
     private fun fixturesDirectory(): File {
         val loader = javaClass.classLoader
