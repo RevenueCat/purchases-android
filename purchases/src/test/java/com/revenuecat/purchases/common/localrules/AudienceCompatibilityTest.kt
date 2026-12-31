@@ -41,6 +41,7 @@ import org.robolectric.annotation.Config
 import java.util.Date
 import java.util.Locale
 
+// If you rename this class, its package or a nested class, update `scripts/sdk_fixture_alerts.mjs` and its tests.
 @RunWith(Enclosed::class)
 class AudienceCompatibilityTest {
 

@@ -7,6 +7,8 @@ import org.junit.Test
 /**
  * Guards for the predicate fixture corpus itself, kept out of the
  * parameterized [PredicateFixtureTest] so they run once.
+ *
+ * If you rename this class or its package, update `scripts/sdk_fixture_alerts.mjs` and its tests.
  */
 internal class PredicateFixtureLoaderTest {
 

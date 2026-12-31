@@ -12,6 +12,8 @@ import org.junit.runners.Parameterized
  * Runs every in-repo JSON predicate fixture under
  * `src/test/resources/predicate-fixtures/` through the shared runner. One
  * parameterized case per fixture, named by its `id`.
+ *
+ * If you rename this class or its package, update `scripts/sdk_fixture_alerts.mjs` and its tests.
  */
 @RunWith(Parameterized::class)
 internal class PredicateFixtureTest(
