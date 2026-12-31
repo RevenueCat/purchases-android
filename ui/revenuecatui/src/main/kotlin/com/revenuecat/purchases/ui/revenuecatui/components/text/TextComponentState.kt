@@ -17,10 +17,8 @@ import androidx.window.core.layout.WindowWidthSizeClass
 import com.revenuecat.purchases.models.SubscriptionOption
 import com.revenuecat.purchases.paywalls.components.CountdownComponent
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
-import com.revenuecat.purchases.ui.revenuecatui.components.ComponentViewState
-import com.revenuecat.purchases.ui.revenuecatui.components.ConditionContext
+import com.revenuecat.purchases.ui.revenuecatui.components.ComponentVisibilityContext
 import com.revenuecat.purchases.ui.revenuecatui.components.ScreenCondition
-import com.revenuecat.purchases.ui.revenuecatui.components.buildPresentedPartial
 import com.revenuecat.purchases.ui.revenuecatui.components.countdown.CountdownTime
 import com.revenuecat.purchases.ui.revenuecatui.components.countdown.rememberCountdownState
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.getBestMatch
@@ -30,7 +28,6 @@ import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toLocaleId
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toPaddingValues
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toTextAlign
 import com.revenuecat.purchases.ui.revenuecatui.components.properties.resolve
-import com.revenuecat.purchases.ui.revenuecatui.components.state.PackageAwareDelegate
 import com.revenuecat.purchases.ui.revenuecatui.components.style.TextComponentStyle
 import com.revenuecat.purchases.ui.revenuecatui.composables.OfferEligibility
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
@@ -111,12 +108,16 @@ internal class TextComponentState(
     private var windowSize by mutableStateOf(initialWindowSize)
     private var windowDpSize by mutableStateOf(initialWindowDpSize)
 
-    private val packageAwareDelegate = PackageAwareDelegate(
-        style = style,
-        selectedPackageInfoProvider = selectedPackageInfoProvider,
-        selectedTabIndexProvider = selectedTabIndexProvider,
-        selectedOfferEligibilityProvider = selectedOfferEligibilityProvider,
-    )
+    private val visibilityContext: ComponentVisibilityContext
+        get() = ComponentVisibilityContext(
+            screenCondition = ScreenCondition.from(windowSize),
+            windowDpSize = windowDpSize,
+            selectedPackage = selectedPackageInfoProvider,
+            selectedTabIndex = selectedTabIndexProvider,
+            customVariables = customVariablesProvider(),
+            selectedOfferEligibility = selectedOfferEligibilityProvider,
+            stateReader = { stateStoreProvider().currentValueOrDefault(it) },
+        )
 
     /**
      * The current countdown time, if this text is inside a countdown component.
@@ -157,20 +158,7 @@ internal class TextComponentState(
         get() = style.countFrom
 
     private val presentedPartial by derivedStateOf {
-        val windowCondition = ScreenCondition.from(windowSize)
-        style.overrides.buildPresentedPartial(
-            windowCondition,
-            offerEligibility = { packageAwareDelegate.offerEligibility },
-            state = {
-                if (packageAwareDelegate.isSelected) ComponentViewState.SELECTED else ComponentViewState.DEFAULT
-            },
-            conditionContext = ConditionContext(
-                selectedPackageId = { selectedPackageInfoProvider()?.rcPackage?.identifier },
-                customVariables = customVariablesProvider(),
-                stateReader = stateStoreProvider()::currentValueOrDefault,
-                windowDpSize = windowDpSize,
-            ),
-        )
+        visibilityContext.resolve(style.overrides, style, readsState = true)
     }
 
     @get:JvmSynthetic

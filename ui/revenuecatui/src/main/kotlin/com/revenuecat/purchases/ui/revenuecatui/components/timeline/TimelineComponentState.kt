@@ -10,12 +10,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.DpSize
 import androidx.window.core.layout.WindowWidthSizeClass
 import com.revenuecat.purchases.ui.revenuecatui.CustomVariableValue
-import com.revenuecat.purchases.ui.revenuecatui.components.ComponentViewState
-import com.revenuecat.purchases.ui.revenuecatui.components.ConditionContext
+import com.revenuecat.purchases.ui.revenuecatui.components.ComponentVisibilityContext
+import com.revenuecat.purchases.ui.revenuecatui.components.PresentedTimelineItemPartial
 import com.revenuecat.purchases.ui.revenuecatui.components.ScreenCondition
-import com.revenuecat.purchases.ui.revenuecatui.components.buildPresentedPartial
 import com.revenuecat.purchases.ui.revenuecatui.components.ktx.toPaddingValues
-import com.revenuecat.purchases.ui.revenuecatui.components.state.PackageAwareDelegate
 import com.revenuecat.purchases.ui.revenuecatui.components.style.TimelineComponentStyle
 import com.revenuecat.purchases.ui.revenuecatui.composables.OfferEligibility
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
@@ -83,27 +81,18 @@ internal class TimelineComponentState(
     private var windowSize by mutableStateOf(initialWindowSize)
     private var windowDpSize by mutableStateOf(initialWindowDpSize)
 
-    private val packageAwareDelegate = PackageAwareDelegate(
-        style = style,
-        selectedPackageInfoProvider = selectedPackageInfoProvider,
-        selectedTabIndexProvider = selectedTabIndexProvider,
-        selectedOfferEligibilityProvider = selectedOfferEligibilityProvider,
-    )
+    private val visibilityContext: ComponentVisibilityContext
+        get() = ComponentVisibilityContext(
+            screenCondition = ScreenCondition.from(windowSize),
+            windowDpSize = windowDpSize,
+            selectedPackage = selectedPackageInfoProvider,
+            selectedTabIndex = selectedTabIndexProvider,
+            customVariables = customVariablesProvider(),
+            selectedOfferEligibility = selectedOfferEligibilityProvider,
+        )
 
     private val presentedPartial by derivedStateOf {
-        val windowCondition = ScreenCondition.from(windowSize)
-        style.overrides.buildPresentedPartial(
-            windowCondition,
-            offerEligibility = { packageAwareDelegate.offerEligibility },
-            state = {
-                if (packageAwareDelegate.isSelected) ComponentViewState.SELECTED else ComponentViewState.DEFAULT
-            },
-            conditionContext = ConditionContext(
-                selectedPackageId = { selectedPackageInfoProvider()?.rcPackage?.identifier },
-                customVariables = customVariablesProvider(),
-                windowDpSize = windowDpSize,
-            ),
-        )
+        visibilityContext.resolve(style.overrides, style)
     }
 
     @get:JvmSynthetic
@@ -134,13 +123,8 @@ internal class TimelineComponentState(
     val items by derivedStateOf {
         style.items.map { itemStyle ->
             ItemState(
-                initialWindowSize = windowSize,
-                initialWindowDpSize = windowDpSize,
                 style = itemStyle,
-                selectedPackageInfoProvider = selectedPackageInfoProvider,
-                selectedTabIndexProvider = selectedTabIndexProvider,
-                selectedOfferEligibilityProvider = selectedOfferEligibilityProvider,
-                customVariablesProvider = customVariablesProvider,
+                resolvePartial = { visibilityContext.resolve(itemStyle.overrides, itemStyle) },
             )
         }
     }
@@ -154,43 +138,13 @@ internal class TimelineComponentState(
         if (windowDpSize != null) this.windowDpSize = windowDpSize
     }
 
-    @Suppress("LongParameterList")
     @Stable
     class ItemState(
-        initialWindowSize: WindowWidthSizeClass,
-        initialWindowDpSize: DpSize?,
         private val style: TimelineComponentStyle.ItemStyle,
-        private val selectedPackageInfoProvider: () -> PaywallState.Loaded.Components.SelectedPackageInfo?,
-        private val selectedTabIndexProvider: () -> Int,
-        private val selectedOfferEligibilityProvider: () -> OfferEligibility,
-        private val customVariablesProvider: () -> Map<String, CustomVariableValue> = { emptyMap() },
+        resolvePartial: () -> PresentedTimelineItemPartial?,
     ) {
 
-        private var windowSize by mutableStateOf(initialWindowSize)
-        private var windowDpSize by mutableStateOf(initialWindowDpSize)
-
-        private val packageAwareDelegate = PackageAwareDelegate(
-            style = style,
-            selectedPackageInfoProvider = selectedPackageInfoProvider,
-            selectedTabIndexProvider = selectedTabIndexProvider,
-            selectedOfferEligibilityProvider = selectedOfferEligibilityProvider,
-        )
-
-        private val presentedPartial by derivedStateOf {
-            val windowCondition = ScreenCondition.from(windowSize)
-            style.overrides.buildPresentedPartial(
-                windowCondition,
-                offerEligibility = { packageAwareDelegate.offerEligibility },
-                state = {
-                    if (packageAwareDelegate.isSelected) ComponentViewState.SELECTED else ComponentViewState.DEFAULT
-                },
-                conditionContext = ConditionContext(
-                    selectedPackageId = { selectedPackageInfoProvider()?.rcPackage?.identifier },
-                    customVariables = customVariablesProvider(),
-                    windowDpSize = windowDpSize,
-                ),
-            )
-        }
+        private val presentedPartial by derivedStateOf(resolvePartial)
 
         @get:JvmSynthetic
         val visible by derivedStateOf { presentedPartial?.partial?.visible ?: style.visible }
@@ -206,14 +160,5 @@ internal class TimelineComponentState(
 
         @get:JvmSynthetic
         val connector by derivedStateOf { presentedPartial?.connectorStyle ?: style.connector }
-
-        @JvmSynthetic
-        fun update(
-            windowSize: WindowWidthSizeClass? = null,
-            windowDpSize: DpSize? = null,
-        ) {
-            if (windowSize != null) this.windowSize = windowSize
-            if (windowDpSize != null) this.windowDpSize = windowDpSize
-        }
     }
 }

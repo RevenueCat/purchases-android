@@ -55,11 +55,4 @@ internal interface PackageContext {
             else -> false
         }
     }
-
-    @JvmSynthetic
-    fun resolveOfferEligibility(
-        selectedOfferEligibility: OfferEligibility,
-    ): OfferEligibility {
-        return this.offerEligibility ?: selectedOfferEligibility
-    }
 }
