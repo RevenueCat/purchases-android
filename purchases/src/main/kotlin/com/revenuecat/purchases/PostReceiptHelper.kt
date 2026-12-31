@@ -368,7 +368,7 @@ constructor(
                         localTransactionMetadataStore.clearLocalTransactionMetadata(setOf(purchaseToken))
                     }
 
-                    offlineEntitlementsManager.resetOfflineCustomerInfoCache()
+                    offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID)
                     subscriberAttributesManager.markAsSynced(
                         appUserID,
                         unsyncedSubscriberAttributesByKey,

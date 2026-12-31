@@ -17,6 +17,7 @@ import com.revenuecat.purchases.common.caching.DeviceCache
 import com.revenuecat.purchases.common.networking.TokenAPI
 import com.revenuecat.purchases.common.networking.TokenManager
 import com.revenuecat.purchases.common.offerings.OfferingsCache
+import com.revenuecat.purchases.common.offlineentitlements.OfflineCustomerInfoCalculator
 import com.revenuecat.purchases.common.offlineentitlements.OfflineEntitlementsManager
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigManager
 import com.revenuecat.purchases.common.verification.SignatureVerificationMode
@@ -33,6 +34,8 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import io.mockk.verifyOrder
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.fail
@@ -100,7 +103,7 @@ class IdentityManagerTests {
             every { verificationMode } returns SignatureVerificationMode.Disabled
         }
         mockOfflineEntitlementsManager = mockk<OfflineEntitlementsManager>().apply {
-            every { resetOfflineCustomerInfoCache() } just Runs
+            every { resetOfflineCustomerInfoCache(appUserId = null) } just Runs
         }
         mockPaywallAssetWarming = mockk<PaywallAssetWarming>().apply {
             every { clearWebViewStorage() } just Runs
@@ -387,7 +390,7 @@ class IdentityManagerTests {
 
         identityManager.logIn(newAppUserID, { _, _ -> }, { })
 
-        verify(exactly = 1) { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache() }
+        verify(exactly = 1) { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId = null) }
     }
 
     @Test
@@ -406,7 +409,7 @@ class IdentityManagerTests {
 
         identityManager.logIn(newAppUserID, { _, _ -> }, { })
 
-        verify(exactly = 0) { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache() }
+        verify(exactly = 0) { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId = null) }
     }
 
     @Test
@@ -552,7 +555,7 @@ class IdentityManagerTests {
         identityManager.logOut { completionCallCount++ }
 
         assertThat(completionCallCount).isEqualTo(1)
-        verify(exactly = 1) { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache() }
+        verify(exactly = 1) { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId = null) }
     }
 
     @Test
@@ -740,7 +743,7 @@ class IdentityManagerTests {
         verify(exactly = 1) {
             mockSubscriberAttributesCache.clearSubscriberAttributesIfSyncedForSubscriber(oldAppUserID)
         }
-        verify(exactly = 1) { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache() }
+        verify(exactly = 1) { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId = null) }
         verify(exactly = 1) { mockBackend.clearCaches() }
         // Remote config cleared before offerings — see `login clears caches...` for the rationale.
         verifyOrder {
@@ -851,6 +854,7 @@ class IdentityManagerTests {
         mockIdentifiedUser(newAppUserId)
 
         every { mockDeviceCache.clearCustomerInfoCache(newAppUserId) } just Runs
+        every { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(any()) } just Runs
         every {
             mockBackend.aliasUsers(
                 oldAppUserID = oldAppUserID,
@@ -875,12 +879,42 @@ class IdentityManagerTests {
         verify(exactly = 1) { mockOfferingsCache.clearCache() }
         verify(exactly = 1) { mockRemoteConfigManager.clearCache(newAppUserId) }
         verify(exactly = 1) { mockDeviceCache.clearCustomerInfoCache(newAppUserId) }
-        verify(exactly = 1) { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache() }
+        verify { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(oldAppUserID) }
+        verify { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(newAppUserId) }
         // Remote config cleared before offerings — see `login clears caches...` for the rationale.
         verifyOrder {
             mockRemoteConfigManager.clearCache(newAppUserId)
             mockOfferingsCache.clearCache()
         }
+    }
+
+    @Test
+    fun `late alias success preserves offline customer info for an unrelated user`() = runTest {
+        val target = "alias-target"
+        val otherUser = "other-user"
+        val info = mockk<CustomerInfo> { every { originalAppUserId } returns otherUser }
+        val calculator = mockk<OfflineCustomerInfoCalculator>()
+        every { calculator.computeOfflineCustomerInfo(otherUser, captureLambda(), any()) } answers {
+            lambda<(CustomerInfo) -> Unit>().captured.invoke(info)
+        }
+        every { mockAppConfig.enableOfflineEntitlements } returns true
+        every { mockDeviceCache.getProductEntitlementMapping() } returns null
+        every { mockDeviceCache.clearCustomerInfoCache(any()) } just Runs
+        val offline = OfflineEntitlementsManager(calculator, mockDeviceCache, mockAppConfig, null, null, this)
+        val manager = createIdentityManager(offlineEntitlementsManager = offline)
+        val aliasSuccess = slot<() -> Unit>()
+        every { mockBackend.aliasUsers("stored-user", target, capture(aliasSuccess), any()) } just Runs
+
+        mockIdentifiedUser(target)
+        val alias = async(start = CoroutineStart.UNDISPATCHED) { manager.aliasCurrentUserIdTo("stored-user") }
+        mockIdentifiedUser(otherUser)
+        offline.calculateAndCacheOfflineCustomerInfo(otherUser, {}, { fail("Should succeed") })
+        assertThat(offline.getOfflineCustomerInfo(otherUser)).isSameAs(info)
+
+        aliasSuccess.captured.invoke()
+        alias.await()
+
+        assertThat(offline.getOfflineCustomerInfo(otherUser)).isSameAs(info)
     }
 
     @Test
@@ -919,7 +953,7 @@ class IdentityManagerTests {
         verify(exactly = 0) { mockOfferingsCache.clearCache() }
         verify(exactly = 0) { mockRemoteConfigManager.clearCache(any()) }
         verify(exactly = 0) { mockDeviceCache.clearCustomerInfoCache(newAppUserId) }
-        verify(exactly = 0) { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache() }
+        verify(exactly = 0) { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(matchNullable { true }) }
     }
 
     // endregion aliasCurrentUserIdTo

@@ -139,7 +139,7 @@ internal class CustomerInfoUpdateHandler constructor(
     }
 
     private fun getCachedCustomerInfo(appUserID: String): CustomerInfo? {
-        return offlineEntitlementsManager.offlineCustomerInfo
+        return offlineEntitlementsManager.getOfflineCustomerInfo(appUserID)
             ?: deviceCache.getCachedCustomerInfo(appUserID)
     }
 

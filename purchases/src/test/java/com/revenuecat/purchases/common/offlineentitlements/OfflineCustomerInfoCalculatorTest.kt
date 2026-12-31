@@ -88,6 +88,7 @@ class OfflineCustomerInfoCalculatorTest {
             onError = { fail("Should've succeeded") }
         )
         assertThat(receivedCustomerInfo).isNotNull
+        assertThat(receivedCustomerInfo?.originalAppUserId).isEqualTo(appUserID)
         assertThat(receivedCustomerInfo?.activeSubscriptions).isEqualTo(
             setOf("${purchasedProduct.productIdentifier}:${purchasedProduct.basePlanId}")
         )

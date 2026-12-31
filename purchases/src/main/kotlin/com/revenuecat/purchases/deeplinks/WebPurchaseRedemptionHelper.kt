@@ -31,7 +31,7 @@ internal class WebPurchaseRedemptionHelper(
                 when (result) {
                     is RedeemWebPurchaseListener.Result.Success -> {
                         debugLog { "Successfully redeemed web purchase. Updating customer info." }
-                        offlineEntitlementsManager.resetOfflineCustomerInfoCache()
+                        offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID)
                         customerInfoUpdateHandler.cacheAndNotifyListeners(result.customerInfo, appUserID)
                         dispatchResult(listener, result)
                     }

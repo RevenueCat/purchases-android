@@ -11,6 +11,7 @@ import com.revenuecat.purchases.common.diagnostics.DiagnosticsTracker
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigManager
 import com.revenuecat.purchases.common.remoteconfig.RemoteConfigTopic
 import io.mockk.Runs
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -217,22 +218,35 @@ class OfflineEntitlementsManagerTest {
 
     @Test
     fun `resetOfflineCustomerInfoCache does nothing if offline customer info is null`() {
-        assertThat(offlineEntitlementsManager.offlineCustomerInfo).isNull()
-        offlineEntitlementsManager.resetOfflineCustomerInfoCache()
-        assertThat(offlineEntitlementsManager.offlineCustomerInfo).isNull()
+        assertThat(offlineEntitlementsManager.getOfflineCustomerInfo(appUserID)).isNull()
+        offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId = null)
+        assertThat(offlineEntitlementsManager.getOfflineCustomerInfo(appUserID)).isNull()
     }
 
     @Test
     fun `resetOfflineCustomerInfoCache changes offline customer info cache to null`() {
-        val customerInfo = mockk<CustomerInfo>()
+        val customerInfo = mockk<CustomerInfo> { every { originalAppUserId } returns appUserID }
         mockCalculateOfflineEntitlements(successCustomerInfo = customerInfo)
         offlineEntitlementsManager.calculateAndCacheOfflineCustomerInfo(
             appUserID,
             onSuccess = {},
             onError = { fail("Should succeed") })
-        assertThat(offlineEntitlementsManager.offlineCustomerInfo).isEqualTo(customerInfo)
-        offlineEntitlementsManager.resetOfflineCustomerInfoCache()
-        assertThat(offlineEntitlementsManager.offlineCustomerInfo).isNull()
+        assertThat(offlineEntitlementsManager.getOfflineCustomerInfo(appUserID)).isEqualTo(customerInfo)
+        offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId = null)
+        assertThat(offlineEntitlementsManager.getOfflineCustomerInfo(appUserID)).isNull()
+    }
+
+    @Test
+    fun `only an online response for the cached user clears offline customer info`() {
+        val info = mockk<CustomerInfo> { every { originalAppUserId } returns appUserID }
+        mockCalculateOfflineEntitlements(successCustomerInfo = info)
+        offlineEntitlementsManager.calculateAndCacheOfflineCustomerInfo(appUserID, {}, { fail("Should succeed") })
+
+        offlineEntitlementsManager.resetOfflineCustomerInfoCache("previous-user")
+        assertThat(offlineEntitlementsManager.getOfflineCustomerInfo(appUserID)).isSameAs(info)
+
+        offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID)
+        assertThat(offlineEntitlementsManager.getOfflineCustomerInfo(appUserID)).isNull()
     }
 
     // endregion
@@ -319,14 +333,60 @@ class OfflineEntitlementsManagerTest {
 
     @Test
     fun `calculateAndCacheOfflineCustomerInfo caches computed customer info on success`() {
-        val customerInfo = mockk<CustomerInfo>()
+        val customerInfo = mockk<CustomerInfo> { every { originalAppUserId } returns appUserID }
         mockCalculateOfflineEntitlements(successCustomerInfo = customerInfo)
         offlineEntitlementsManager.calculateAndCacheOfflineCustomerInfo(
             appUserID,
             onSuccess = {},
             onError = { fail("Should succeed") }
         )
-        assertThat(offlineEntitlementsManager.offlineCustomerInfo).isEqualTo(customerInfo)
+        assertThat(offlineEntitlementsManager.getOfflineCustomerInfo(appUserID)).isEqualTo(customerInfo)
+    }
+
+    @Test
+    fun `late offline result completes the original request without changing caches after user switch`() {
+        val finish = slot<(CustomerInfo) -> Unit>()
+        every {
+            offlineEntitlementsCalculator.computeOfflineCustomerInfo(appUserID, capture(finish), any())
+        } just Runs
+        val otherUser = "other-user"
+        every { deviceCache.clearCustomerInfoCache(otherUser) } just Runs
+        var result: CustomerInfo? = null
+        offlineEntitlementsManager.calculateAndCacheOfflineCustomerInfo(
+            appUserID,
+            onSuccess = { result = it },
+            onError = { fail("Should succeed") },
+        )
+
+        every { deviceCache.getCachedAppUserID() } returns otherUser
+        offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId = null)
+        val otherInfo = mockk<CustomerInfo> { every { originalAppUserId } returns otherUser }
+        every {
+            offlineEntitlementsCalculator.computeOfflineCustomerInfo(otherUser, captureLambda(), any())
+        } answers { lambda<(CustomerInfo) -> Unit>().captured.invoke(otherInfo) }
+        offlineEntitlementsManager.calculateAndCacheOfflineCustomerInfo(otherUser, {}, { fail("Should succeed") })
+        assertThat(offlineEntitlementsManager.getOfflineCustomerInfo(otherUser)).isSameAs(otherInfo)
+
+        // Ignore the cache clear from the new user's own offline calculation.
+        clearMocks(deviceCache, answers = false)
+        val info = mockk<CustomerInfo> { every { originalAppUserId } returns appUserID }
+        finish.invoke(info)
+
+        assertThat(result).isSameAs(info)
+        assertThat(offlineEntitlementsManager.getOfflineCustomerInfo(otherUser)).isSameAs(otherInfo)
+        assertThat(offlineEntitlementsManager.getOfflineCustomerInfo(appUserID)).isNull()
+        verify(exactly = 0) { deviceCache.clearCustomerInfoCache(any()) }
+    }
+
+    @Test
+    fun `offline result is hidden as soon as the user changes even before cache reset`() {
+        val info = mockk<CustomerInfo> { every { originalAppUserId } returns appUserID }
+        mockCalculateOfflineEntitlements(successCustomerInfo = info)
+        offlineEntitlementsManager.calculateAndCacheOfflineCustomerInfo(appUserID, {}, { fail("Should succeed") })
+        assertThat(offlineEntitlementsManager.getOfflineCustomerInfo(appUserID)).isSameAs(info)
+
+        every { deviceCache.getCachedAppUserID() } returns "other-user"
+        assertThat(offlineEntitlementsManager.getOfflineCustomerInfo("other-user")).isNull()
     }
 
     @Test
@@ -383,7 +443,7 @@ class OfflineEntitlementsManagerTest {
             onSuccess = { fail("Should error") },
             onError = {}
         )
-        assertThat(offlineEntitlementsManager.offlineCustomerInfo).isNull()
+        assertThat(offlineEntitlementsManager.getOfflineCustomerInfo(appUserID)).isNull()
     }
 
     @Test

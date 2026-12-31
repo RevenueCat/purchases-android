@@ -50,7 +50,7 @@ class WebPurchaseRedemptionHelperTest {
         customerInfoUpdateHandler = mockk()
 
         every { identityManager.currentAppUserID } returns userId
-        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache() } just Runs
+        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache(userId) } just Runs
         every { customerInfoUpdateHandler.cacheAndNotifyListeners(customerInfo, userId) } just Runs
 
         webPurchaseRedemptionHelper = WebPurchaseRedemptionHelper(
@@ -76,7 +76,7 @@ class WebPurchaseRedemptionHelperTest {
     fun `handleRedeemWebPurchase posts token and resets offline entitlements cache on success`() {
         mockBackendResult()
         webPurchaseRedemptionHelper.handleRedeemWebPurchase(webPurchaseRedemption) {}
-        verify(exactly = 1) { offlineEntitlementsManager.resetOfflineCustomerInfoCache() }
+        verify(exactly = 1) { offlineEntitlementsManager.resetOfflineCustomerInfoCache(userId) }
     }
 
     @Test
@@ -131,7 +131,7 @@ class WebPurchaseRedemptionHelperTest {
         }
         assertTrue(result is RedeemWebPurchaseListener.Result.Error)
         assertThat((result as RedeemWebPurchaseListener.Result.Error).error).isEqualTo(expectedError)
-        verify(exactly = 0) { offlineEntitlementsManager.resetOfflineCustomerInfoCache() }
+        verify(exactly = 0) { offlineEntitlementsManager.resetOfflineCustomerInfoCache(any()) }
         verify(exactly = 0) { customerInfoUpdateHandler.cacheAndNotifyListeners(any(), any()) }
     }
 
@@ -143,7 +143,7 @@ class WebPurchaseRedemptionHelperTest {
             result = it
         }
         assertTrue(result is RedeemWebPurchaseListener.Result.PurchaseBelongsToOtherUser)
-        verify(exactly = 0) { offlineEntitlementsManager.resetOfflineCustomerInfoCache() }
+        verify(exactly = 0) { offlineEntitlementsManager.resetOfflineCustomerInfoCache(any()) }
         verify(exactly = 0) { customerInfoUpdateHandler.cacheAndNotifyListeners(any(), any()) }
     }
 
@@ -156,7 +156,7 @@ class WebPurchaseRedemptionHelperTest {
             result = it
         }
         assertThat(result).isEqualTo(expectedResult)
-        verify(exactly = 0) { offlineEntitlementsManager.resetOfflineCustomerInfoCache() }
+        verify(exactly = 0) { offlineEntitlementsManager.resetOfflineCustomerInfoCache(any()) }
         verify(exactly = 0) { customerInfoUpdateHandler.cacheAndNotifyListeners(any(), any()) }
     }
 
@@ -169,7 +169,7 @@ class WebPurchaseRedemptionHelperTest {
             result = it
         }
         assertThat(result).isEqualTo(expectedResult)
-        verify(exactly = 0) { offlineEntitlementsManager.resetOfflineCustomerInfoCache() }
+        verify(exactly = 0) { offlineEntitlementsManager.resetOfflineCustomerInfoCache(any()) }
         verify(exactly = 0) { customerInfoUpdateHandler.cacheAndNotifyListeners(any(), any()) }
     }
 

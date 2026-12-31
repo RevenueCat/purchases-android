@@ -31,12 +31,7 @@ internal class OfflineEntitlementsManager(
     private val productEntitlementMappingTopicProvider: ProductEntitlementMappingTopicProvider?,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
-    // We cache the offline customer info in memory, so it's not persisted.
-    val offlineCustomerInfo: CustomerInfo?
-        get() = _offlineCustomerInfo
-
-    @get:Synchronized @set:Synchronized
-    private var _offlineCustomerInfo: CustomerInfo? = null
+    private var cachedOfflineCustomerInfo: CustomerInfo? = null
 
     private val offlineCustomerInfoCallbackCache = mutableMapOf<String, List<OfflineCustomerInfoCallback>>()
 
@@ -44,24 +39,31 @@ internal class OfflineEntitlementsManager(
     private var productEntitlementMappingUpdateJob: Job? = null
     private var isClosed = false
 
+    // For offline CustomerInfo, originalAppUserId always matches the requesting app user ID.
     @Synchronized
-    fun resetOfflineCustomerInfoCache() {
-        if (_offlineCustomerInfo != null) {
-            debugLog { OfflineEntitlementsStrings.RESETTING_OFFLINE_CUSTOMER_INFO_CACHE }
-            _offlineCustomerInfo = null
-        }
+    fun getOfflineCustomerInfo(appUserId: String): CustomerInfo? =
+        cachedOfflineCustomerInfo?.takeIf { it.originalAppUserId == appUserId }
+
+    // Identity changes reset unconditionally. Online responses only supersede the requesting user's offline info.
+    @Synchronized
+    fun resetOfflineCustomerInfoCache(appUserId: String?) {
+        val cached = cachedOfflineCustomerInfo ?: return
+        if (appUserId != null && cached.originalAppUserId != appUserId) return
+
+        debugLog { OfflineEntitlementsStrings.RESETTING_OFFLINE_CUSTOMER_INFO_CACHE }
+        cachedOfflineCustomerInfo = null
     }
 
     fun shouldCalculateOfflineCustomerInfoInGetCustomerInfoRequest(
         isServerError: Boolean,
         appUserId: String,
     ) = isServerError &&
-        isOfflineEntitlementsEnabled() &&
+        isOfflineEntitlementsEnabled &&
         deviceCache.getCachedCustomerInfo(appUserId) == null
 
     fun shouldCalculateOfflineCustomerInfoInPostReceipt(
         isServerError: Boolean,
-    ) = isServerError && isOfflineEntitlementsEnabled()
+    ) = isServerError && isOfflineEntitlementsEnabled
 
     fun calculateAndCacheOfflineCustomerInfo(
         appUserId: String,
@@ -105,10 +107,12 @@ internal class OfflineEntitlementsManager(
             appUserId,
             onSuccess = { customerInfo ->
                 synchronized(this@OfflineEntitlementsManager) {
-                    warnLog { OfflineEntitlementsStrings.USING_OFFLINE_ENTITLEMENTS_CUSTOMER_INFO }
-                    diagnosticsTracker?.trackEnteredOfflineEntitlementsMode()
-                    _offlineCustomerInfo = customerInfo
-                    deviceCache.getCachedAppUserID()?.let { deviceCache.clearCustomerInfoCache(it) }
+                    if (deviceCache.getCachedAppUserID() == appUserId) {
+                        warnLog { OfflineEntitlementsStrings.USING_OFFLINE_ENTITLEMENTS_CUSTOMER_INFO }
+                        diagnosticsTracker?.trackEnteredOfflineEntitlementsMode()
+                        cachedOfflineCustomerInfo = customerInfo
+                        deviceCache.clearCustomerInfoCache(appUserId)
+                    }
                     val callbacks = offlineCustomerInfoCallbackCache.remove(appUserId)
                     callbacks?.forEach { (onSuccess, _) ->
                         onSuccess(customerInfo)
@@ -127,7 +131,7 @@ internal class OfflineEntitlementsManager(
     }
 
     fun updateProductEntitlementMappingCache(): Job? {
-        if (!isOfflineEntitlementsEnabled()) return null
+        if (!isOfflineEntitlementsEnabled) return null
         return productEntitlementMappingTopicProvider?.let { startProductEntitlementMappingUpdate(it) }
     }
 
@@ -197,10 +201,11 @@ internal class OfflineEntitlementsManager(
     // We disable offline entitlements in observer mode (finishTransactions = false) since it doesn't
     // provide any value and simplifies operations in that mode. Also on test store, since we don't have a store
     // to store purchases in the client.
-    private fun isOfflineEntitlementsEnabled() = appConfig.finishTransactions &&
-        appConfig.enableOfflineEntitlements &&
-        !appConfig.customEntitlementComputation &&
-        appConfig.store != Store.TEST_STORE
+    private val isOfflineEntitlementsEnabled: Boolean
+        get() = appConfig.finishTransactions &&
+            appConfig.enableOfflineEntitlements &&
+            !appConfig.customEntitlementComputation &&
+            appConfig.store != Store.TEST_STORE
 }
 
 private typealias OfflineCustomerInfoCallback = Pair<(CustomerInfo) -> Unit, (PurchasesError) -> Unit>

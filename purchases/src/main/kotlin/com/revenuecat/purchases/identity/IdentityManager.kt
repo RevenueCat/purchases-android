@@ -135,7 +135,9 @@ internal class IdentityManager(
                         }
                         clearRemoteConfigThenOfferingsCaches(newAppUserID)
                         deviceCache.clearCustomerInfoCache(newAppUserID)
-                        offlineEntitlementsManager.resetOfflineCustomerInfoCache()
+                        // The active user may have changed while the alias was in flight.
+                        offlineEntitlementsManager.resetOfflineCustomerInfoCache(oldAppUserID)
+                        offlineEntitlementsManager.resetOfflineCustomerInfoCache(newAppUserID)
                     }
                     continuation.safeResume(Unit)
                 },
@@ -197,7 +199,7 @@ internal class IdentityManager(
                         // after the copy, so copied attributes are reconciled with the server's like any others
                         subscriberAttributesManager.mergeAttributes(customerInfo, newAppUserID)
                         clearPaywallWebViewStorageIfUserChanged(oldAppUserID, newAppUserID)
-                        offlineEntitlementsManager.resetOfflineCustomerInfoCache()
+                        offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId = null)
                     }
                     onSuccess(customerInfo, created)
                 },
@@ -369,7 +371,7 @@ internal class IdentityManager(
         commitAppUserID(newAppUserID)
         copySubscriberAttributesToNewUserIfOldIsAnonymous(oldAppUserID, newAppUserID)
         clearPaywallWebViewStorageIfUserChanged(oldAppUserID, newAppUserID)
-        offlineEntitlementsManager.resetOfflineCustomerInfoCache()
+        offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId = null)
         backend.clearCaches()
         return true
     }
@@ -539,7 +541,7 @@ internal class IdentityManager(
         deviceCache.clearCachesForAppUserID(currentAppUserID)
         clearRemoteConfigThenOfferingsCaches(newUserID)
         subscriberAttributesCache.clearSubscriberAttributesIfSyncedForSubscriber(currentAppUserID)
-        offlineEntitlementsManager.resetOfflineCustomerInfoCache()
+        offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId = null)
         commitAppUserID(newUserID)
         backend.clearCaches()
     }

@@ -114,7 +114,7 @@ class IdentityManagerIAMTests {
             }
         }
         offlineEntitlementsManager = mockk<OfflineEntitlementsManager>().apply {
-            every { resetOfflineCustomerInfoCache() } just Runs
+            every { resetOfflineCustomerInfoCache(appUserId = null) } just Runs
         }
         paywallAssetWarming = mockk<PaywallAssetWarming>().apply {
             every { clearWebViewStorage() } just Runs
@@ -280,7 +280,7 @@ class IdentityManagerIAMTests {
             subscriberAttributesCache.clearSubscriberAttributesIfSyncedForSubscriber(identifiedID)
             deviceCache.cacheAppUserID(serverID)
         }
-        verify(exactly = 1) { offlineEntitlementsManager.resetOfflineCustomerInfoCache() }
+        verify(exactly = 1) { offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId = null) }
         verify(exactly = 1) { paywallAssetWarming.clearWebViewStorage() }
         verify(exactly = 1) { backend.clearCaches() }
     }

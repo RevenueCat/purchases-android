@@ -2933,7 +2933,7 @@ internal class PurchasesTest : BasePurchasesTest() {
     @Test
     fun `pollRewardVerification caches customer info from the poll on entitlement reward`() {
         val customerInfo = createCustomerInfo(Responses.validFullPurchaserResponse)
-        every { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache() } just Runs
+        every { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId) } just Runs
 
         val result = runBlocking {
             purchases.pollRewardVerification(
@@ -2952,7 +2952,7 @@ internal class PurchasesTest : BasePurchasesTest() {
 
         assertThat(result.failed).isFalse
         verifyOrder {
-            mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache()
+            mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId)
             mockCustomerInfoUpdateHandler.cacheAndNotifyListeners(customerInfo, appUserId)
         }
         verify(exactly = 0) {
@@ -2963,7 +2963,7 @@ internal class PurchasesTest : BasePurchasesTest() {
     @Test
     fun `pollRewardVerification caches customer info under the user it was polled for`() {
         val customerInfo = createCustomerInfo(Responses.validFullPurchaserResponse)
-        every { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache() } just Runs
+        every { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId) } just Runs
         var receivedAppUserID: String? = null
 
         runBlocking {
@@ -2984,6 +2984,7 @@ internal class PurchasesTest : BasePurchasesTest() {
         }
 
         assertThat(receivedAppUserID).isEqualTo(appUserId)
+        verify { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId) }
         verify(exactly = 1) { mockCustomerInfoUpdateHandler.cacheAndNotifyListeners(customerInfo, appUserId) }
         verify(exactly = 0) { mockCustomerInfoUpdateHandler.cacheAndNotifyListeners(any(), "other-user") }
     }

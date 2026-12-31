@@ -193,7 +193,7 @@ internal class CustomerInfoHelper(
             appInBackground,
             { info ->
                 log(LogIntent.RC_SUCCESS) { CustomerInfoStrings.CUSTOMERINFO_UPDATED_FROM_NETWORK }
-                offlineEntitlementsManager.resetOfflineCustomerInfoCache()
+                offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID)
                 customerInfoUpdateHandler.cacheAndNotifyListeners(info, appUserID)
                 dispatch { callback?.invoke(Result.Success(info)) }
             },
@@ -263,7 +263,7 @@ internal class CustomerInfoHelper(
     }
 
     private fun getCachedCustomerInfo(appUserID: String): CustomerInfo? {
-        return offlineEntitlementsManager.offlineCustomerInfo
+        return offlineEntitlementsManager.getOfflineCustomerInfo(appUserID)
             ?: deviceCache.getCachedCustomerInfo(appUserID)
     }
 

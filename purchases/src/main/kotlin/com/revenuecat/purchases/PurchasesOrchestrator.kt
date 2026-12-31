@@ -1499,7 +1499,7 @@ internal class PurchasesOrchestrator(
     }
 
     fun cacheCustomerInfo(customerInfo: CustomerInfo, appUserID: String) {
-        offlineEntitlementsManager.resetOfflineCustomerInfoCache()
+        offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID)
         customerInfoUpdateHandler.cacheAndNotifyListeners(customerInfo, appUserID)
     }
 

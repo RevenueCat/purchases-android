@@ -480,7 +480,7 @@ class PostReceiptHelperTest {
         postTransaction()
 
         verify(exactly = 1) {
-            offlineEntitlementsManager.resetOfflineCustomerInfoCache()
+            offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID)
         }
     }
 
@@ -955,7 +955,7 @@ class PostReceiptHelperTest {
         postToken()
 
         verify(exactly = 1) {
-            offlineEntitlementsManager.resetOfflineCustomerInfoCache()
+            offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID)
         }
     }
 
@@ -2063,7 +2063,7 @@ class PostReceiptHelperTest {
             )
         }
 
-        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache() } just Runs
+        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID) } just Runs
         every { subscriberAttributesManager.markAsSynced(appUserID, any(), any()) } just Runs
         every { customerInfoUpdateHandler.cacheAndNotifyListeners(any(), any()) } just Runs
         if (postType == PostType.TRANSACTION_AND_CONSUME) {
@@ -2199,7 +2199,7 @@ class PostReceiptHelperTest {
         )
         every { localTransactionMetadataStore.getAllLocalTransactionMetadata() } returns listOf(metadata)
         mockUnsyncedSubscriberAttributes()
-        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache() } just Runs
+        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID) } just Runs
         every { subscriberAttributesManager.markAsSynced(appUserID, emptyMap(), emptyList()) } just Runs
         every { customerInfoUpdateHandler.cacheAndNotifyListeners(defaultCustomerInfo, appUserID) } just Runs
         every { deviceCache.addSuccessfullyPostedToken("cached-token") } just Runs
@@ -2259,7 +2259,7 @@ class PostReceiptHelperTest {
         )
         every { localTransactionMetadataStore.getAllLocalTransactionMetadata() } returns listOf(metadata)
         mockUnsyncedSubscriberAttributes()
-        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache() } just Runs
+        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID) } just Runs
         every { subscriberAttributesManager.markAsSynced(appUserID, emptyMap(), emptyList()) } just Runs
         every { customerInfoUpdateHandler.cacheAndNotifyListeners(defaultCustomerInfo, appUserID) } just Runs
         every { deviceCache.addSuccessfullyPostedToken("cached-token") } just Runs
@@ -2328,7 +2328,7 @@ class PostReceiptHelperTest {
         )
         every { localTransactionMetadataStore.getAllLocalTransactionMetadata() } returns listOf(metadata)
         mockUnsyncedSubscriberAttributes()
-        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache() } just Runs
+        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID) } just Runs
         every { subscriberAttributesManager.markAsSynced(appUserID, emptyMap(), emptyList()) } just Runs
         every { customerInfoUpdateHandler.cacheAndNotifyListeners(defaultCustomerInfo, appUserID) } just Runs
         every { deviceCache.addSuccessfullyPostedToken("cached-token") } just Runs
@@ -2383,7 +2383,7 @@ class PostReceiptHelperTest {
         )
         every { localTransactionMetadataStore.getAllLocalTransactionMetadata() } returns listOf(metadata)
         mockUnsyncedSubscriberAttributes()
-        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache() } just Runs
+        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID) } just Runs
         every { subscriberAttributesManager.markAsSynced(appUserID, emptyMap(), emptyList()) } just Runs
         every { customerInfoUpdateHandler.cacheAndNotifyListeners(defaultCustomerInfo, appUserID) } just Runs
         every { deviceCache.addSuccessfullyPostedToken("cached-token") } just Runs
@@ -2492,7 +2492,7 @@ class PostReceiptHelperTest {
         )
         every { localTransactionMetadataStore.getAllLocalTransactionMetadata() } returns listOf(metadata1, metadata2)
         mockUnsyncedSubscriberAttributes()
-        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache() } just Runs
+        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID) } just Runs
         every { subscriberAttributesManager.markAsSynced(appUserID, emptyMap(), emptyList()) } just Runs
         every { customerInfoUpdateHandler.cacheAndNotifyListeners(defaultCustomerInfo, appUserID) } just Runs
         every { deviceCache.addSuccessfullyPostedToken(any()) } just Runs
@@ -2617,7 +2617,7 @@ class PostReceiptHelperTest {
 
         every { localTransactionMetadataStore.getAllLocalTransactionMetadata() } returns metadata
         mockUnsyncedSubscriberAttributes()
-        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache() } just Runs
+        every { offlineEntitlementsManager.resetOfflineCustomerInfoCache(appUserID) } just Runs
         every { subscriberAttributesManager.markAsSynced(appUserID, emptyMap(), emptyList()) } just Runs
         every { customerInfoUpdateHandler.cacheAndNotifyListeners(defaultCustomerInfo, appUserID) } just Runs
         every { deviceCache.addSuccessfullyPostedToken(any()) } just Runs

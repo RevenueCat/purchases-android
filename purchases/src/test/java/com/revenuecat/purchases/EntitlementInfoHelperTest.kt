@@ -55,7 +55,7 @@ class EntitlementInfoHelperTest {
         setupCustomerInfoUpdateHandlerMock()
         setupPostPendingTransactionsHelperNoPendingPurchases()
 
-        every { mockOfflineEntitlementsManager.offlineCustomerInfo } returns null
+        every { mockOfflineEntitlementsManager.getOfflineCustomerInfo(appUserId) } returns null
         every { mockDateProvider.now } returns Date()
 
         customerInfoHelper = CustomerInfoHelper(
@@ -144,7 +144,7 @@ class EntitlementInfoHelperTest {
     @Test
     fun `retrieving customer info from cache gets offline calculated customer info even if cached version`() {
         val mockInfo2 = mockk<CustomerInfo>(relaxed = true)
-        every { mockOfflineEntitlementsManager.offlineCustomerInfo } returns mockInfo2
+        every { mockOfflineEntitlementsManager.getOfflineCustomerInfo(appUserId) } returns mockInfo2
         val callbackMock = mockk<ReceiveCustomerInfoCallback>(relaxed = true)
         customerInfoHelper.retrieveCustomerInfo(
             appUserId,
@@ -310,7 +310,7 @@ class EntitlementInfoHelperTest {
             appInBackground,
             allowSharingPlayStoreAccount,
         )
-        verify(exactly = 1) { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache() }
+        verify(exactly = 1) { mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId) }
     }
 
     @Test
@@ -1004,7 +1004,7 @@ class EntitlementInfoHelperTest {
                     lambda<(CustomerInfo) -> Unit>().captured.invoke(customerInfo)
                 }
                 every {
-                    mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache()
+                    mockOfflineEntitlementsManager.resetOfflineCustomerInfoCache(appUserId)
                 } just Runs
             }
         }

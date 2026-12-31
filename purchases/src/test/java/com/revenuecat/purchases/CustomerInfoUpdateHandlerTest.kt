@@ -55,7 +55,7 @@ class CustomerInfoUpdateHandlerTest {
         every { deviceCache.getCachedCustomerInfo(appUserId) } returns mockInfo
         every { deviceCache.cacheCustomerInfo(appUserId, mockInfo) } just Runs
         every { subscriberAttributesManager.mergeAttributes(any(), any()) } just Runs
-        every { offlineEntitlementsManager.offlineCustomerInfo } returns null
+        every { offlineEntitlementsManager.getOfflineCustomerInfo(appUserId) } returns null
         every { appConfig.customEntitlementComputation } returns false
         every { appConfig.uiPreviewMode } returns false
         every { diagnosticsTracker.trackCustomerInfoVerificationResultIfNeeded(any()) } just Runs
@@ -94,7 +94,7 @@ class CustomerInfoUpdateHandlerTest {
     @Test
     fun `setting listener sends offline customer info cached value if it exists over cached value`() {
         val mockCustomerInfo2 = mockk<CustomerInfo>()
-        every { offlineEntitlementsManager.offlineCustomerInfo } returns mockCustomerInfo2
+        every { offlineEntitlementsManager.getOfflineCustomerInfo(appUserId) } returns mockCustomerInfo2
         val listenerMock = mockk<UpdatedCustomerInfoListener>(relaxed = true)
         customerInfoUpdateHandler.updatedCustomerInfoListener = listenerMock
 
