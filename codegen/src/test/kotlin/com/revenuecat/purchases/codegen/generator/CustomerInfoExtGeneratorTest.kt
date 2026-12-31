@@ -8,7 +8,6 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
-import kotlin.test.assertTrue
 
 class CustomerInfoExtGeneratorTest {
 
@@ -22,12 +21,6 @@ class CustomerInfoExtGeneratorTest {
     @AfterTest
     fun tearDown() {
         outputDir.deleteRecursively()
-    }
-
-    @Test
-    fun `generates CustomerInfoExt file`() {
-        generate(listOf(ent("premium_access", "Premium")))
-        assertTrue(extFile().exists())
     }
 
     @Test

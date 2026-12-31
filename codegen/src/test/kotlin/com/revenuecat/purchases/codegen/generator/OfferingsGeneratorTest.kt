@@ -8,7 +8,6 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
-import kotlin.test.assertTrue
 
 class OfferingsGeneratorTest {
 
@@ -25,12 +24,6 @@ class OfferingsGeneratorTest {
     }
 
     // --- RCOfferingId object ---
-
-    @Test
-    fun `generates RCOfferingId file`() {
-        generate(listOf(offering("default", "Default")))
-        assertTrue(idFile().exists())
-    }
 
     @Test
     fun `RCOfferingId contains const val for each offering`() {
@@ -56,12 +49,6 @@ class OfferingsGeneratorTest {
     }
 
     // --- OfferingsExt extensions ---
-
-    @Test
-    fun `generates OfferingsExt file`() {
-        generate(listOf(offering("default", "Default")))
-        assertTrue(extFile().exists())
-    }
 
     @Test
     fun `OfferingsExt has nullable Offering extension property`() {

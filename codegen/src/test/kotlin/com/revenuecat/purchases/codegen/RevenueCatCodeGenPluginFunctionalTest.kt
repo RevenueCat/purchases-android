@@ -68,24 +68,11 @@ class RevenueCatCodeGenPluginFunctionalTest {
         assertEquals(TaskOutcome.SUCCESS, result.task(":rcGenerateCode")?.outcome)
 
         val generatedDir = File(projectDir, "build/generated/revenuecat/kotlin/com/example/rc")
-        assertTrue(File(generatedDir, "RCEntitlementId.kt").exists())
+        val idFileContent = File(generatedDir, "RCEntitlementId.kt").readText()
+        assertTrue(idFileContent.contains("PREMIUM_ACCESS"))
+        assertTrue(idFileContent.contains(""""premium_access""""))
         assertTrue(File(generatedDir, "EntitlementInfosExt.kt").exists())
         assertTrue(File(generatedDir, "CustomerInfoExt.kt").exists())
-    }
-
-    @Test
-    fun `rcGenerateCode creates correct entitlement constant value`() {
-        writeCache(
-            entitlements = listOf(CacheEntitlement("ent_1", "premium_access", "Premium Access")),
-            offerings = emptyList()
-        )
-
-        buildProject("rcGenerateCode")
-
-        val idFile = File(projectDir, "build/generated/revenuecat/kotlin/com/example/rc/RCEntitlementId.kt")
-        val content = idFile.readText()
-        assertTrue(content.contains("PREMIUM_ACCESS"))
-        assertTrue(content.contains(""""premium_access""""))
     }
 
     @Test

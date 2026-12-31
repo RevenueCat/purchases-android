@@ -9,7 +9,6 @@ import com.google.android.libraries.ads.mobile.sdk.common.AdLoadCallback
 import com.google.android.libraries.ads.mobile.sdk.common.AdLoadResult
 import com.google.android.libraries.ads.mobile.sdk.common.AdRequest
 import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
-import com.google.android.libraries.ads.mobile.sdk.common.ResponseInfo
 import com.revenuecat.purchases.InternalRevenueCatAPI
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.admob.nextgen.tracking.TrackingAppOpenAdEventCallback
@@ -66,10 +65,7 @@ class AppOpenAdFlowTest {
         val adRequest = mockk<AdRequest> {
             every { adUnitId } returns values.adUnitId
         }
-        val responseInfo = mockk<ResponseInfo>(relaxed = true) {
-            every { adapterClassName } returns "test-network"
-            every { responseId } returns "response-id"
-        }
+        val responseInfo = responseInfo("test-network", "response-id")
         var installedCallback: AppOpenAdEventCallback? = null
         val appOpenAd = mockk<AppOpenAd>(relaxed = true) {
             every { getResponseInfo() } returns responseInfo
@@ -154,10 +150,7 @@ class AppOpenAdFlowTest {
         val adRequest = mockk<AdRequest> {
             every { adUnitId } returns suspendingValues.adUnitId
         }
-        val responseInfo = mockk<ResponseInfo>(relaxed = true) {
-            every { adapterClassName } returns "suspend-test-network"
-            every { responseId } returns "suspend-response-id"
-        }
+        val responseInfo = responseInfo("suspend-test-network", "suspend-response-id")
         var installedCallback: AppOpenAdEventCallback? = null
         val appOpenAd = mockk<AppOpenAd>(relaxed = true) {
             every { getResponseInfo() } returns responseInfo

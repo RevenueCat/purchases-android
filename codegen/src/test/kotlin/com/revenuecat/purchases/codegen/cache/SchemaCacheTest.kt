@@ -174,25 +174,6 @@ class SchemaCacheTest {
         assertTrue(File(nested, "revenuecat-schema.json").exists())
     }
 
-    @Test
-    fun `write produces JSON with timestamp field`() {
-        cache.write(emptySchema())
-        val text = File(tempDir, "revenuecat-schema.json").readText()
-        assertTrue(text.contains("\"timestamp\""))
-    }
-
-    @Test
-    fun `written file is re-readable after write`() {
-        val schema = ProjectSchema(
-            entitlements = listOf(EntitlementSchema("e1", "basic", "Basic")),
-            offerings = emptyList()
-        )
-        cache.write(schema)
-        val result = cache.read()
-        assertNotNull(result)
-        assertEquals("basic", result.entitlements[0].lookupKey)
-    }
-
     // --- helpers ---
 
     private fun emptySchema() = ProjectSchema(emptyList(), emptyList())

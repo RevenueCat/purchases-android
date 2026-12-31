@@ -27,12 +27,6 @@ class EntitlementsGeneratorTest {
     // --- RCEntitlementId object ---
 
     @Test
-    fun `generates RCEntitlementId file`() {
-        generate(listOf(ent("premium_access", "Premium Access")))
-        assertTrue(idFile().exists())
-    }
-
-    @Test
     fun `RCEntitlementId contains const val for each entitlement`() {
         generate(
             listOf(
@@ -57,12 +51,6 @@ class EntitlementsGeneratorTest {
     }
 
     // --- EntitlementInfosExt extensions ---
-
-    @Test
-    fun `generates EntitlementInfosExt file`() {
-        generate(listOf(ent("premium_access", "Premium")))
-        assertTrue(extFile().exists())
-    }
 
     @Test
     fun `EntitlementInfosExt has nullable accessor property`() {

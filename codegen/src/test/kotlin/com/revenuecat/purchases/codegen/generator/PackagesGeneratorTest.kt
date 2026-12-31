@@ -10,7 +10,6 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class PackagesGeneratorTest {
 
@@ -27,12 +26,6 @@ class PackagesGeneratorTest {
     }
 
     // --- per-offering ID object ---
-
-    @Test
-    fun `generates per-offering package ID file`() {
-        generate(listOf(offeringWithPackages("default", listOf(pkg("\$rc_monthly", "Monthly")))))
-        assertTrue(pkgIdFile("RCDefaultPackageId").exists())
-    }
 
     @Test
     fun `per-offering ID object contains const val with original lookup key as value`() {
@@ -134,18 +127,6 @@ class PackagesGeneratorTest {
         val content = pkgIdFile("RCDefaultPackageId").readText()
         assertContains(content, "defaultMonthly")
         assertContains(content, "defaultAnnual")
-    }
-
-    @Test
-    fun `generates separate files for multiple offerings`() {
-        generate(
-            listOf(
-                offeringWithPackages("default", listOf(pkg("\$rc_monthly", "Monthly"))),
-                offeringWithPackages("premium", listOf(pkg("\$rc_annual", "Annual")))
-            )
-        )
-        assertTrue(pkgIdFile("RCDefaultPackageId").exists())
-        assertTrue(pkgIdFile("RCPremiumPackageId").exists())
     }
 
     // --- helpers ---

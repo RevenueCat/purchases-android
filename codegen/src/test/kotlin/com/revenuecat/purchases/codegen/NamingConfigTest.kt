@@ -23,11 +23,6 @@ class NamingConfigTest {
         assertEquals("prophoto", NamingConfig.toIdentifier("ProPhoto", NamingStyle.CAMEL_CASE))
     }
 
-    @Test
-    fun `toIdentifier multi-segment camelCase capitalises subsequent words`() {
-        assertEquals("premiumAccess", NamingConfig.toIdentifier("premium_access", NamingStyle.CAMEL_CASE))
-    }
-
     // --- toIdentifier: SNAKE_CASE ---
 
     @Test

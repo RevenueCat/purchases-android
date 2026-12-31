@@ -79,7 +79,8 @@ internal class FullScreenAdResponseFlowContract<AdT, CallbackT : AdEventCallback
     ) {
         val order = mutableListOf<String>()
         val installedCallback = CallbackHolder<CallbackT>()
-        val expectedAd = adapter.createAd(responseInfo(), installedCallback) { order += "event-callback" }
+        val responseInfo = responseInfo("test-network", "response-id")
+        val expectedAd = adapter.createAd(responseInfo, installedCallback) { order += "event-callback" }
         val loadCallback = object : AdLoadCallback<AdT> {
             override fun onAdLoaded(ad: AdT) {
                 order += "load-callback"
@@ -139,11 +140,6 @@ internal class FullScreenAdResponseFlowContract<AdT, CallbackT : AdEventCallback
 
         assertEquals(listOf("tracked", "load-callback"), order)
         adTracker.assertFailedData(failedData, adapter.values)
-    }
-
-    private fun responseInfo(): ResponseInfo = mockk(relaxed = true) {
-        every { adapterClassName } returns "test-network"
-        every { responseId } returns "response-id"
     }
 }
 

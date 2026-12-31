@@ -8,17 +8,17 @@ import kotlin.test.assertEquals
 
 class HideInternalRevenueCatAPIPluginTest: BaseAbstractTest() {
 
-    @Test
-    fun `Should hide annotated functions`() {
-        val configuration = dokkaConfiguration {
-            sourceSets {
-                sourceSet {
-                    sourceRoots = listOf("src/main/kotlin/basic/Test.kt")
-                }
+    private val configuration = dokkaConfiguration {
+        sourceSets {
+            sourceSet {
+                sourceRoots = listOf("src/main/kotlin/basic/Test.kt")
             }
         }
-        val hideInternalPlugin = HideInternalRevenueCatAPIPlugin()
+    }
+    private val hideInternalPlugin = HideInternalRevenueCatAPIPlugin()
 
+    @Test
+    fun `Should hide annotated functions`() {
         testInline(
             """
             |/src/main/kotlin/basic/Test.kt
@@ -47,15 +47,6 @@ class HideInternalRevenueCatAPIPluginTest: BaseAbstractTest() {
 
     @Test
     fun `Should hide annotated classes`() {
-        val configuration = dokkaConfiguration {
-            sourceSets {
-                sourceSet {
-                    sourceRoots = listOf("src/main/kotlin/basic/Test.kt")
-                }
-            }
-        }
-        val hideInternalPlugin = HideInternalRevenueCatAPIPlugin()
-
         testInline(
             """
             |/src/main/kotlin/basic/Test.kt
@@ -84,15 +75,6 @@ class HideInternalRevenueCatAPIPluginTest: BaseAbstractTest() {
 
     @Test
     fun `Should hide annotated objects`() {
-        val configuration = dokkaConfiguration {
-            sourceSets {
-                sourceSet {
-                    sourceRoots = listOf("src/main/kotlin/basic/Test.kt")
-                }
-            }
-        }
-        val hideInternalPlugin = HideInternalRevenueCatAPIPlugin()
-
         testInline(
             """
             |/src/main/kotlin/basic/Test.kt
@@ -121,15 +103,6 @@ class HideInternalRevenueCatAPIPluginTest: BaseAbstractTest() {
 
     @Test
     fun `Should hide functions annotated with InviteOnlyCheckpointsAPI`() {
-        val configuration = dokkaConfiguration {
-            sourceSets {
-                sourceSet {
-                    sourceRoots = listOf("src/main/kotlin/basic/Test.kt")
-                }
-            }
-        }
-        val hideInternalPlugin = HideInternalRevenueCatAPIPlugin()
-
         testInline(
             """
             |/src/main/kotlin/basic/Test.kt

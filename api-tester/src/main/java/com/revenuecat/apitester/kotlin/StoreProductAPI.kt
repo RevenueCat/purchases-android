@@ -129,20 +129,6 @@ private class StoreProductAPI {
             googleStoreProduct.productDetails,
         )
 
-        val constructedGoogleStoreProductWithNameButNoOfferingId = GoogleStoreProduct(
-            googleStoreProduct.id,
-            null,
-            googleStoreProduct.type,
-            googleStoreProduct.price,
-            googleStoreProduct.name,
-            googleStoreProduct.title,
-            googleStoreProduct.description,
-            googleStoreProduct.period,
-            googleStoreProduct.subscriptionOptions,
-            googleStoreProduct.defaultOption,
-            googleStoreProduct.productDetails,
-        )
-
         val productId: String = constructedGoogleStoreProduct.productId
         val basePlanId: String? = constructedGoogleStoreProduct.basePlanId
         val productDetails: ProductDetails = googleStoreProduct.productDetails

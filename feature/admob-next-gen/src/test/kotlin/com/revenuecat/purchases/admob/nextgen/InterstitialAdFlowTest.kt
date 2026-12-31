@@ -7,7 +7,6 @@ import com.google.android.libraries.ads.mobile.sdk.common.AdLoadCallback
 import com.google.android.libraries.ads.mobile.sdk.common.AdLoadResult
 import com.google.android.libraries.ads.mobile.sdk.common.AdRequest
 import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
-import com.google.android.libraries.ads.mobile.sdk.common.ResponseInfo
 import com.google.android.libraries.ads.mobile.sdk.interstitial.InterstitialAd
 import com.google.android.libraries.ads.mobile.sdk.interstitial.InterstitialAdEventCallback
 import com.revenuecat.purchases.InternalRevenueCatAPI
@@ -64,10 +63,7 @@ class InterstitialAdFlowTest {
     @Test
     fun `interstitial success installs tracking and supports placement and delegate updates`() {
         val adRequest = mockk<AdRequest> { every { adUnitId } returns values.adUnitId }
-        val responseInfo = mockk<ResponseInfo>(relaxed = true) {
-            every { adapterClassName } returns "test-network"
-            every { responseId } returns "response-id"
-        }
+        val responseInfo = responseInfo("test-network", "response-id")
         var installedCallback: InterstitialAdEventCallback? = null
         val interstitialAd = mockk<InterstitialAd>(relaxed = true) {
             every { getResponseInfo() } returns responseInfo
@@ -147,10 +143,7 @@ class InterstitialAdFlowTest {
     @Test
     fun `suspending interstitial success tracks and installs callback before returning original result`() = runBlocking {
         val adRequest = mockk<AdRequest> { every { adUnitId } returns suspendingValues.adUnitId }
-        val responseInfo = mockk<ResponseInfo>(relaxed = true) {
-            every { adapterClassName } returns "suspend-test-network"
-            every { responseId } returns "suspend-response-id"
-        }
+        val responseInfo = responseInfo("suspend-test-network", "suspend-response-id")
         var installedCallback: InterstitialAdEventCallback? = null
         val interstitialAd = mockk<InterstitialAd>(relaxed = true) {
             every { getResponseInfo() } returns responseInfo
