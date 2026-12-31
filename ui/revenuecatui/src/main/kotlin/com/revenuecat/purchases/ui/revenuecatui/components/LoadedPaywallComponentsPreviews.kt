@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.tooling.preview.Preview
-import com.revenuecat.purchases.Offering
+import com.revenuecat.purchases.Package
 import com.revenuecat.purchases.paywalls.components.ButtonComponent
 import com.revenuecat.purchases.paywalls.components.HeaderComponent
 import com.revenuecat.purchases.paywalls.components.IconComponent
@@ -52,14 +52,10 @@ import com.revenuecat.purchases.paywalls.components.properties.ThemeImageUrls
 import com.revenuecat.purchases.paywalls.components.properties.TwoDimensionalAlignment
 import com.revenuecat.purchases.paywalls.components.properties.TwoDimensionalAlignment.TOP_TRAILING
 import com.revenuecat.purchases.paywalls.components.properties.VerticalAlignment
-import com.revenuecat.purchases.ui.revenuecatui.data.MockPurchasesType
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
 import com.revenuecat.purchases.ui.revenuecatui.helpers.ProvidePreviewImageLoader
-import com.revenuecat.purchases.ui.revenuecatui.helpers.getOrThrow
-import com.revenuecat.purchases.ui.revenuecatui.helpers.toComponentsPaywallState
 import com.revenuecat.snapshots.SnapshotConfig
 import java.net.URL
-import java.util.Date
 
 @Suppress("LongMethod", "MagicNumber")
 @Preview(showSystemUi = true)
@@ -69,29 +65,6 @@ private fun LoadedPaywallComponents_Header_ZLayer_Preview() {
     val whiteColor = ColorScheme(light = ColorInfo.Hex(Color(0xFFFDFDFD).toArgb()))
 
     val imageUrl = URL("https://assets.pawwalls.com/1172568_1774614615_69db5d9d.webp")
-
-    val closeButtonIcon = IconComponent(
-        baseUrl = "https://icons.pawwalls.com/icons",
-        iconName = "x",
-        formats = IconComponent.Formats(webp = "x.webp"),
-        size = Size(width = Fixed(32u), height = Fixed(32u)),
-        color = ColorScheme(light = ColorInfo.Hex(Color.Black.toArgb())),
-        padding = Padding(top = 6.0, bottom = 6.0, leading = 6.0, trailing = 6.0),
-        iconBackground = IconComponent.IconBackground(
-            shape = MaskShape.Circle,
-            color = whiteColor,
-        ),
-    )
-
-    val closeButton = ButtonComponent(
-        action = ButtonComponent.Action.NavigateBack,
-        stack = StackComponent(
-            components = listOf(closeButtonIcon),
-            dimension = Vertical(alignment = LEADING, distribution = START),
-            size = Size(width = Fit(), height = Fit()),
-            margin = Padding(top = 16.0, bottom = 16.0, leading = 16.0, trailing = 16.0),
-        ),
-    )
 
     // ZLayer in the body: image with green text overlaid
     val imageWithTextOverlay = StackComponent(
@@ -145,38 +118,8 @@ private fun LoadedPaywallComponents_Header_ZLayer_Preview() {
                     spacing = 8f,
                 ),
                 background = Background.Color(whiteColor),
-                header = HeaderComponent(
-                    stack = StackComponent(
-                        components = listOf(
-                            // ZLayer with just the close button at top-trailing
-                            StackComponent(
-                                components = listOf(closeButton),
-                                dimension = ZLayer(alignment = TOP_TRAILING),
-                                size = Size(width = Fill(), height = Fit()),
-                            ),
-                        ),
-                        dimension = Vertical(alignment = LEADING, distribution = START),
-                        size = Size(width = Fill(), height = Fit()),
-                        shadow = Shadow(
-                            color = ColorScheme(light = ColorInfo.Hex(Color(0x33000000).toArgb())),
-                            radius = 16.0,
-                            x = 0.0,
-                            y = 4.0,
-                        ),
-                    ),
-                ),
-                stickyFooter = StickyFooterComponent(
-                    stack = StackComponent(
-                        components = listOf(
-                            TextComponent(
-                                text = LocalizationKey("footer"),
-                                color = textColor,
-                            ),
-                        ),
-                        dimension = Vertical(alignment = CENTER, distribution = START),
-                        backgroundColor = whiteColor,
-                    ),
-                ),
+                header = previewCloseButtonHeader(closeButtonBackground = whiteColor),
+                stickyFooter = previewTextFooter(textColor = textColor, backgroundColor = whiteColor),
             ),
         ),
         componentsLocalizations = mapOf(
@@ -188,29 +131,7 @@ private fun LoadedPaywallComponents_Header_ZLayer_Preview() {
         ),
         defaultLocaleIdentifier = LocaleId("en_US"),
     )
-    val offering = Offering(
-        identifier = "header_zlayer",
-        serverDescription = "Header with ZLayer image + text",
-        metadata = emptyMap(),
-        availablePackages = listOf(TestData.Packages.monthly),
-        paywallComponents = Offering.PaywallComponents(previewUiConfig(), data),
-    )
-    val validated = offering.validatePaywallComponentsDataOrNullForPreviews()?.getOrThrow()!!
-    val state = offering.toComponentsPaywallState(
-        validationResult = validated,
-        storefrontCountryCode = null,
-        dateProvider = { Date(MILLIS_2025_01_25) },
-        purchases = MockPurchasesType(),
-    )
-
-    ProvidePreviewImageLoader(previewImageLoader()) {
-        LoadedPaywallComponents(
-            state = state,
-            clickHandler = { },
-            modifier = Modifier
-                .fillMaxSize(),
-        )
-    }
+    LoadedPaywallComponentsPreview(data, TestData.Packages.monthly, storefrontCountryCode = null)
 }
 
 @Suppress("LongMethod", "MagicNumber")
@@ -236,29 +157,6 @@ private fun LoadedPaywallComponents_Preview_HeaderDirectHeroImage() {
         fitMode = FitMode.FIT,
         size = Size(width = Fill(), height = Fit()),
         colorOverlay = ColorScheme(light = ColorInfo.Hex(Color(0x33000000).toArgb())),
-    )
-
-    val closeButtonIcon = IconComponent(
-        baseUrl = "https://icons.pawwalls.com/icons",
-        iconName = "x",
-        formats = IconComponent.Formats(webp = "x.webp"),
-        size = Size(width = Fixed(32u), height = Fixed(32u)),
-        color = ColorScheme(light = ColorInfo.Hex(Color.Black.toArgb())),
-        padding = Padding(top = 6.0, bottom = 6.0, leading = 6.0, trailing = 6.0),
-        iconBackground = IconComponent.IconBackground(
-            shape = MaskShape.Circle,
-            color = whiteColor,
-        ),
-    )
-
-    val closeButton = ButtonComponent(
-        action = ButtonComponent.Action.NavigateBack,
-        stack = StackComponent(
-            components = listOf(closeButtonIcon),
-            dimension = Vertical(alignment = LEADING, distribution = START),
-            size = Size(width = Fit(), height = Fit()),
-            margin = Padding(top = 16.0, bottom = 16.0, leading = 16.0, trailing = 16.0),
-        ),
     )
 
     val data = PaywallComponentsData(
@@ -297,7 +195,7 @@ private fun LoadedPaywallComponents_Preview_HeaderDirectHeroImage() {
                     stack = StackComponent(
                         components = listOf(
                             heroImage,
-                            closeButton,
+                            previewCloseButton(backgroundColor = whiteColor),
                         ),
                         dimension = ZLayer(alignment = TOP_TRAILING),
                         size = Size(width = Fill(), height = Fit()),
@@ -333,90 +231,17 @@ private fun LoadedPaywallComponents_Preview_HeaderDirectHeroImage() {
                                     ),
                                 ),
                             ),
-                            PurchaseButtonComponent(
-                                stack = StackComponent(
-                                    components = listOf(
-                                        TextComponent(
-                                            text = LocalizationKey("cta"),
-                                            color = ColorScheme(
-                                                light = ColorInfo.Hex(Color(0xFF0C0C0C).toArgb()),
-                                            ),
-                                            fontWeight = FontWeight.SEMI_BOLD,
-                                            fontSize = 16,
-                                            horizontalAlignment = CENTER,
-                                            size = Size(width = Fit(), height = Fit()),
-                                        ),
+                            previewPurchaseButton(
+                                shadow = Shadow(
+                                    color = ColorScheme(
+                                        light = ColorInfo.Hex(Color(0x808CFFBC).toArgb()),
                                     ),
-                                    dimension = Vertical(
-                                        alignment = CENTER,
-                                        distribution = START,
-                                    ),
-                                    size = Size(width = Fill(), height = Fit()),
-                                    padding = Padding(
-                                        top = 12.0,
-                                        bottom = 12.0,
-                                        leading = 8.0,
-                                        trailing = 8.0,
-                                    ),
-                                    backgroundColor = ColorScheme(
-                                        light = ColorInfo.Gradient.Linear(
-                                            degrees = 15f,
-                                            points = listOf(
-                                                ColorInfo.Gradient.Point(
-                                                    color = Color(0xFF7CECA7).toArgb(),
-                                                    percent = 0f,
-                                                ),
-                                                ColorInfo.Gradient.Point(
-                                                    color = Color(0xFF7EF0E3).toArgb(),
-                                                    percent = 100f,
-                                                ),
-                                            ),
-                                        ),
-                                    ),
-                                    shape = Shape.Rectangle(
-                                        corners = CornerRadiuses.Dp(all = 12.0),
-                                    ),
-                                    shadow = Shadow(
-                                        color = ColorScheme(
-                                            light = ColorInfo.Hex(Color(0x808CFFBC).toArgb()),
-                                        ),
-                                        radius = 8.0,
-                                        x = 4.0,
-                                        y = 4.0,
-                                    ),
+                                    radius = 8.0,
+                                    x = 4.0,
+                                    y = 4.0,
                                 ),
                             ),
-                            StackComponent(
-                                components = listOf(
-                                    ButtonComponent(
-                                        action = ButtonComponent.Action.RestorePurchases,
-                                        stack = StackComponent(
-                                            components = listOf(
-                                                TextComponent(
-                                                    text = LocalizationKey("restore"),
-                                                    color = subtleTextColor,
-                                                    fontWeight = FontWeight.SEMI_BOLD,
-                                                    fontSize = 13,
-                                                    horizontalAlignment = LEADING,
-                                                    size = Size(width = Fit(), height = Fit()),
-                                                ),
-                                            ),
-                                            dimension = Vertical(
-                                                alignment = LEADING,
-                                                distribution = FlexDistribution.SPACE_BETWEEN,
-                                            ),
-                                            size = Size(width = Fit(), height = Fit()),
-                                        ),
-                                    ),
-                                ),
-                                dimension = Horizontal(
-                                    alignment = VerticalAlignment.TOP,
-                                    distribution = FlexDistribution.CENTER,
-                                ),
-                                size = Size(width = Fill(), height = Fit()),
-                                margin = Padding(top = 12.0, bottom = 0.0, leading = 0.0, trailing = 0.0),
-                                spacing = 32f,
-                            ),
+                            previewRestoreRow(textColor = subtleTextColor),
                         ),
                         dimension = Vertical(alignment = LEADING, distribution = START),
                         size = Size(width = Fill(), height = Fit()),
@@ -447,28 +272,7 @@ private fun LoadedPaywallComponents_Preview_HeaderDirectHeroImage() {
         ),
         defaultLocaleIdentifier = LocaleId("en_US"),
     )
-    val offering = Offering(
-        identifier = "header_direct_hero",
-        serverDescription = "Header with direct hero image",
-        metadata = emptyMap(),
-        availablePackages = listOf(TestData.Packages.annual),
-        paywallComponents = Offering.PaywallComponents(previewUiConfig(), data),
-    )
-    val validated = offering.validatePaywallComponentsDataOrNullForPreviews()?.getOrThrow()!!
-    val state = offering.toComponentsPaywallState(
-        validationResult = validated,
-        storefrontCountryCode = "US",
-        dateProvider = { Date(MILLIS_2025_01_25) },
-        purchases = MockPurchasesType(),
-    )
-
-    ProvidePreviewImageLoader(previewImageLoader()) {
-        LoadedPaywallComponents(
-            state = state,
-            clickHandler = { },
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+    LoadedPaywallComponentsPreview(data, TestData.Packages.annual, storefrontCountryCode = "US")
 }
 
 @Suppress("LongMethod", "MagicNumber")
@@ -478,29 +282,6 @@ private fun LoadedPaywallComponents_Preview_HeaderTextOnly() {
     val textColor = ColorScheme(light = ColorInfo.Hex(Color(0xFF272727).toArgb()))
     val whiteColor = ColorScheme(light = ColorInfo.Hex(Color(0xFFFDFDFD).toArgb()))
     val subtleTextColor = ColorScheme(light = ColorInfo.Hex(Color(0xFF4B4949).toArgb()))
-
-    val closeButtonIcon = IconComponent(
-        baseUrl = "https://icons.pawwalls.com/icons",
-        iconName = "x",
-        formats = IconComponent.Formats(webp = "x.webp"),
-        size = Size(width = Fixed(32u), height = Fixed(32u)),
-        color = ColorScheme(light = ColorInfo.Hex(Color.Black.toArgb())),
-        padding = Padding(top = 6.0, bottom = 6.0, leading = 6.0, trailing = 6.0),
-        iconBackground = IconComponent.IconBackground(
-            shape = MaskShape.Circle,
-            color = whiteColor,
-        ),
-    )
-
-    val closeButton = ButtonComponent(
-        action = ButtonComponent.Action.NavigateBack,
-        stack = StackComponent(
-            components = listOf(closeButtonIcon),
-            dimension = Vertical(alignment = LEADING, distribution = START),
-            size = Size(width = Fit(), height = Fit()),
-            margin = Padding(top = 16.0, bottom = 16.0, leading = 16.0, trailing = 16.0),
-        ),
-    )
 
     // Feature list items
     val featureTexts = listOf("feature-1", "feature-2").map { key ->
@@ -561,103 +342,12 @@ private fun LoadedPaywallComponents_Preview_HeaderTextOnly() {
                     spacing = 8f,
                 ),
                 background = Background.Color(whiteColor),
-                header = HeaderComponent(
-                    stack = StackComponent(
-                        components = listOf(
-                            StackComponent(
-                                components = listOf(closeButton),
-                                dimension = ZLayer(alignment = TOP_TRAILING),
-                                size = Size(width = Fill(), height = Fit()),
-                            ),
-                        ),
-                        dimension = Vertical(alignment = LEADING, distribution = START),
-                        size = Size(width = Fill(), height = Fit()),
-                        shadow = Shadow(
-                            color = ColorScheme(light = ColorInfo.Hex(Color(0x33000000).toArgb())),
-                            radius = 16.0,
-                            x = 0.0,
-                            y = 4.0,
-                        ),
-                    ),
-                ),
+                header = previewCloseButtonHeader(closeButtonBackground = whiteColor),
                 stickyFooter = StickyFooterComponent(
                     stack = StackComponent(
                         components = listOf(
-                            PurchaseButtonComponent(
-                                stack = StackComponent(
-                                    components = listOf(
-                                        TextComponent(
-                                            text = LocalizationKey("cta"),
-                                            color = ColorScheme(
-                                                light = ColorInfo.Hex(Color(0xFF0C0C0C).toArgb()),
-                                            ),
-                                            fontWeight = FontWeight.SEMI_BOLD,
-                                            fontSize = 16,
-                                            horizontalAlignment = CENTER,
-                                            size = Size(width = Fit(), height = Fit()),
-                                        ),
-                                    ),
-                                    dimension = Vertical(
-                                        alignment = CENTER,
-                                        distribution = START,
-                                    ),
-                                    size = Size(width = Fill(), height = Fit()),
-                                    padding = Padding(
-                                        top = 12.0,
-                                        bottom = 12.0,
-                                        leading = 8.0,
-                                        trailing = 8.0,
-                                    ),
-                                    backgroundColor = ColorScheme(
-                                        light = ColorInfo.Gradient.Linear(
-                                            degrees = 15f,
-                                            points = listOf(
-                                                ColorInfo.Gradient.Point(
-                                                    color = Color(0xFF7CECA7).toArgb(),
-                                                    percent = 0f,
-                                                ),
-                                                ColorInfo.Gradient.Point(
-                                                    color = Color(0xFF7EF0E3).toArgb(),
-                                                    percent = 100f,
-                                                ),
-                                            ),
-                                        ),
-                                    ),
-                                    shape = Shape.Rectangle(
-                                        corners = CornerRadiuses.Dp(all = 12.0),
-                                    ),
-                                ),
-                            ),
-                            StackComponent(
-                                components = listOf(
-                                    ButtonComponent(
-                                        action = ButtonComponent.Action.RestorePurchases,
-                                        stack = StackComponent(
-                                            components = listOf(
-                                                TextComponent(
-                                                    text = LocalizationKey("restore"),
-                                                    color = subtleTextColor,
-                                                    fontWeight = FontWeight.SEMI_BOLD,
-                                                    fontSize = 13,
-                                                    horizontalAlignment = LEADING,
-                                                    size = Size(width = Fit(), height = Fit()),
-                                                ),
-                                            ),
-                                            dimension = Vertical(
-                                                alignment = LEADING,
-                                                distribution = FlexDistribution.SPACE_BETWEEN,
-                                            ),
-                                            size = Size(width = Fit(), height = Fit()),
-                                        ),
-                                    ),
-                                ),
-                                dimension = Horizontal(
-                                    alignment = VerticalAlignment.TOP,
-                                    distribution = FlexDistribution.CENTER,
-                                ),
-                                size = Size(width = Fill(), height = Fit()),
-                                margin = Padding(top = 12.0, bottom = 0.0, leading = 0.0, trailing = 0.0),
-                            ),
+                            previewPurchaseButton(),
+                            previewRestoreRow(textColor = subtleTextColor),
                         ),
                         dimension = Vertical(alignment = LEADING, distribution = START),
                         size = Size(width = Fill(), height = Fit()),
@@ -685,28 +375,7 @@ private fun LoadedPaywallComponents_Preview_HeaderTextOnly() {
         ),
         defaultLocaleIdentifier = LocaleId("en_US"),
     )
-    val offering = Offering(
-        identifier = "header_text_only",
-        serverDescription = "Header with text only (no hero image)",
-        metadata = emptyMap(),
-        availablePackages = listOf(TestData.Packages.annual),
-        paywallComponents = Offering.PaywallComponents(previewUiConfig(), data),
-    )
-    val validated = offering.validatePaywallComponentsDataOrNullForPreviews()?.getOrThrow()!!
-    val state = offering.toComponentsPaywallState(
-        validationResult = validated,
-        storefrontCountryCode = "US",
-        dateProvider = { Date(MILLIS_2025_01_25) },
-        purchases = MockPurchasesType(),
-    )
-
-    ProvidePreviewImageLoader(previewImageLoader()) {
-        LoadedPaywallComponents(
-            state = state,
-            clickHandler = { },
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+    LoadedPaywallComponentsPreview(data, TestData.Packages.annual, storefrontCountryCode = "US")
 }
 
 @Suppress("LongMethod", "MagicNumber")
@@ -715,29 +384,6 @@ private fun LoadedPaywallComponents_Preview_HeaderTextOnly() {
 private fun LoadedPaywallComponents_Preview_HeaderNoZStackNoImage() {
     val textColor = ColorScheme(light = ColorInfo.Hex(Color(0xFF272727).toArgb()))
     val whiteColor = ColorScheme(light = ColorInfo.Hex(Color(0xFFFDFDFD).toArgb()))
-
-    val closeButtonIcon = IconComponent(
-        baseUrl = "https://icons.pawwalls.com/icons",
-        iconName = "x",
-        formats = IconComponent.Formats(webp = "x.webp"),
-        size = Size(width = Fixed(32u), height = Fixed(32u)),
-        color = ColorScheme(light = ColorInfo.Hex(Color.Black.toArgb())),
-        padding = Padding(top = 6.0, bottom = 6.0, leading = 6.0, trailing = 6.0),
-        iconBackground = IconComponent.IconBackground(
-            shape = MaskShape.Circle,
-            color = whiteColor,
-        ),
-    )
-
-    val closeButton = ButtonComponent(
-        action = ButtonComponent.Action.NavigateBack,
-        stack = StackComponent(
-            components = listOf(closeButtonIcon),
-            dimension = Vertical(alignment = LEADING, distribution = START),
-            size = Size(width = Fit(), height = Fit()),
-            margin = Padding(top = 16.0, bottom = 16.0, leading = 16.0, trailing = 16.0),
-        ),
-    )
 
     val data = PaywallComponentsData(
         id = "preview_header_no_zstack_no_image",
@@ -763,37 +409,8 @@ private fun LoadedPaywallComponents_Preview_HeaderNoZStackNoImage() {
                     spacing = 8f,
                 ),
                 background = Background.Color(whiteColor),
-                header = HeaderComponent(
-                    stack = StackComponent(
-                        components = listOf(
-                            StackComponent(
-                                components = listOf(closeButton),
-                                dimension = ZLayer(alignment = TOP_TRAILING),
-                                size = Size(width = Fill(), height = Fit()),
-                            ),
-                        ),
-                        dimension = Vertical(alignment = LEADING, distribution = START),
-                        size = Size(width = Fill(), height = Fit()),
-                        shadow = Shadow(
-                            color = ColorScheme(light = ColorInfo.Hex(Color(0x33000000).toArgb())),
-                            radius = 16.0,
-                            x = 0.0,
-                            y = 4.0,
-                        ),
-                    ),
-                ),
-                stickyFooter = StickyFooterComponent(
-                    stack = StackComponent(
-                        components = listOf(
-                            TextComponent(
-                                text = LocalizationKey("footer"),
-                                color = textColor,
-                            ),
-                        ),
-                        dimension = Vertical(alignment = CENTER, distribution = START),
-                        backgroundColor = whiteColor,
-                    ),
-                ),
+                header = previewCloseButtonHeader(closeButtonBackground = whiteColor),
+                stickyFooter = previewTextFooter(textColor = textColor, backgroundColor = whiteColor),
             ),
         ),
         componentsLocalizations = mapOf(
@@ -804,28 +421,7 @@ private fun LoadedPaywallComponents_Preview_HeaderNoZStackNoImage() {
         ),
         defaultLocaleIdentifier = LocaleId("en_US"),
     )
-    val offering = Offering(
-        identifier = "header_no_zstack_no_image",
-        serverDescription = "Header with no ZStack and no image",
-        metadata = emptyMap(),
-        availablePackages = listOf(TestData.Packages.annual),
-        paywallComponents = Offering.PaywallComponents(previewUiConfig(), data),
-    )
-    val validated = offering.validatePaywallComponentsDataOrNullForPreviews()?.getOrThrow()!!
-    val state = offering.toComponentsPaywallState(
-        validationResult = validated,
-        storefrontCountryCode = "US",
-        dateProvider = { Date(MILLIS_2025_01_25) },
-        purchases = MockPurchasesType(),
-    )
-
-    ProvidePreviewImageLoader(previewImageLoader()) {
-        LoadedPaywallComponents(
-            state = state,
-            clickHandler = { },
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+    LoadedPaywallComponentsPreview(data, TestData.Packages.annual, storefrontCountryCode = "US")
 }
 
 @Suppress("LongMethod", "MagicNumber")
@@ -889,18 +485,7 @@ private fun LoadedPaywallComponents_Preview_DirectImageAsBackground() {
                     spacing = 8f,
                 ),
                 background = Background.Color(whiteColor),
-                stickyFooter = StickyFooterComponent(
-                    stack = StackComponent(
-                        components = listOf(
-                            TextComponent(
-                                text = LocalizationKey("footer"),
-                                color = textColor,
-                            ),
-                        ),
-                        dimension = Vertical(alignment = CENTER, distribution = START),
-                        backgroundColor = whiteColor,
-                    ),
-                ),
+                stickyFooter = previewTextFooter(textColor = textColor, backgroundColor = whiteColor),
             ),
         ),
         componentsLocalizations = mapOf(
@@ -912,28 +497,7 @@ private fun LoadedPaywallComponents_Preview_DirectImageAsBackground() {
         ),
         defaultLocaleIdentifier = LocaleId("en_US"),
     )
-    val offering = Offering(
-        identifier = "direct_image_background",
-        serverDescription = "Direct image as background, no header",
-        metadata = emptyMap(),
-        availablePackages = listOf(TestData.Packages.annual),
-        paywallComponents = Offering.PaywallComponents(previewUiConfig(), data),
-    )
-    val validated = offering.validatePaywallComponentsDataOrNullForPreviews()?.getOrThrow()!!
-    val state = offering.toComponentsPaywallState(
-        validationResult = validated,
-        storefrontCountryCode = "US",
-        dateProvider = { Date(MILLIS_2025_01_25) },
-        purchases = MockPurchasesType(),
-    )
-
-    ProvidePreviewImageLoader(previewImageLoader()) {
-        LoadedPaywallComponents(
-            state = state,
-            clickHandler = { },
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+    LoadedPaywallComponentsPreview(data, TestData.Packages.annual, storefrontCountryCode = "US")
 }
 
 @Suppress("LongMethod", "MagicNumber")
@@ -944,29 +508,6 @@ private fun LoadedPaywallComponents_Preview_HeaderNestedStackWithImage() {
     val whiteColor = ColorScheme(light = ColorInfo.Hex(Color(0xFFFDFDFD).toArgb()))
 
     val imageUrl = URL("https://assets.pawwalls.com/1172568_1774614837_7df8aa27.webp")
-
-    val closeButtonIcon = IconComponent(
-        baseUrl = "https://icons.pawwalls.com/icons",
-        iconName = "x",
-        formats = IconComponent.Formats(webp = "x.webp"),
-        size = Size(width = Fixed(32u), height = Fixed(32u)),
-        color = ColorScheme(light = ColorInfo.Hex(Color.Black.toArgb())),
-        padding = Padding(top = 6.0, bottom = 6.0, leading = 6.0, trailing = 6.0),
-        iconBackground = IconComponent.IconBackground(
-            shape = MaskShape.Circle,
-            color = whiteColor,
-        ),
-    )
-
-    val closeButton = ButtonComponent(
-        action = ButtonComponent.Action.NavigateBack,
-        stack = StackComponent(
-            components = listOf(closeButtonIcon),
-            dimension = Vertical(alignment = LEADING, distribution = START),
-            size = Size(width = Fit(), height = Fit()),
-            margin = Padding(top = 16.0, bottom = 16.0, leading = 16.0, trailing = 16.0),
-        ),
-    )
 
     // Nested ZLayer: image + text overlay inside a wrapper stack
     val nestedImageZLayer = StackComponent(
@@ -1027,37 +568,8 @@ private fun LoadedPaywallComponents_Preview_HeaderNestedStackWithImage() {
                     spacing = 8f,
                 ),
                 background = Background.Color(whiteColor),
-                header = HeaderComponent(
-                    stack = StackComponent(
-                        components = listOf(
-                            StackComponent(
-                                components = listOf(closeButton),
-                                dimension = ZLayer(alignment = TOP_TRAILING),
-                                size = Size(width = Fill(), height = Fit()),
-                            ),
-                        ),
-                        dimension = Vertical(alignment = LEADING, distribution = START),
-                        size = Size(width = Fill(), height = Fit()),
-                        shadow = Shadow(
-                            color = ColorScheme(light = ColorInfo.Hex(Color(0x33000000).toArgb())),
-                            radius = 16.0,
-                            x = 0.0,
-                            y = 4.0,
-                        ),
-                    ),
-                ),
-                stickyFooter = StickyFooterComponent(
-                    stack = StackComponent(
-                        components = listOf(
-                            TextComponent(
-                                text = LocalizationKey("footer"),
-                                color = textColor,
-                            ),
-                        ),
-                        dimension = Vertical(alignment = CENTER, distribution = START),
-                        backgroundColor = whiteColor,
-                    ),
-                ),
+                header = previewCloseButtonHeader(closeButtonBackground = whiteColor),
+                stickyFooter = previewTextFooter(textColor = textColor, backgroundColor = whiteColor),
             ),
         ),
         componentsLocalizations = mapOf(
@@ -1069,28 +581,7 @@ private fun LoadedPaywallComponents_Preview_HeaderNestedStackWithImage() {
         ),
         defaultLocaleIdentifier = LocaleId("en_US"),
     )
-    val offering = Offering(
-        identifier = "header_nested_stack_image",
-        serverDescription = "Header with nested stack containing image",
-        metadata = emptyMap(),
-        availablePackages = listOf(TestData.Packages.annual),
-        paywallComponents = Offering.PaywallComponents(previewUiConfig(), data),
-    )
-    val validated = offering.validatePaywallComponentsDataOrNullForPreviews()?.getOrThrow()!!
-    val state = offering.toComponentsPaywallState(
-        validationResult = validated,
-        storefrontCountryCode = "US",
-        dateProvider = { Date(MILLIS_2025_01_25) },
-        purchases = MockPurchasesType(),
-    )
-
-    ProvidePreviewImageLoader(previewImageLoader()) {
-        LoadedPaywallComponents(
-            state = state,
-            clickHandler = { },
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+    LoadedPaywallComponentsPreview(data, TestData.Packages.annual, storefrontCountryCode = "US")
 }
 
 /**
@@ -1192,26 +683,7 @@ private fun LoadedPaywallComponents_Preview_TransparentFooter() {
         ),
         defaultLocaleIdentifier = LocaleId("en_US"),
     )
-    val offering = Offering(
-        identifier = "transparent_footer",
-        serverDescription = "Transparent overlapping footer",
-        metadata = emptyMap(),
-        availablePackages = listOf(TestData.Packages.monthly),
-        paywallComponents = Offering.PaywallComponents(previewUiConfig(), data),
-    )
-    val validated = offering.validatePaywallComponentsDataOrNullForPreviews()?.getOrThrow()!!
-    val state = offering.toComponentsPaywallState(
-        validationResult = validated,
-        storefrontCountryCode = "US",
-        dateProvider = { Date(MILLIS_2025_01_25) },
-        purchases = MockPurchasesType(),
-    )
-
-    LoadedPaywallComponents(
-        state = state,
-        clickHandler = { },
-        modifier = Modifier.fillMaxSize(),
-    )
+    LoadedPaywallComponentsPreview(data, TestData.Packages.monthly, storefrontCountryCode = "US")
 }
 
 /**
@@ -1292,26 +764,7 @@ private fun LoadedPaywallComponents_Preview_CenteredBodyFooter() {
         ),
         defaultLocaleIdentifier = LocaleId("en_US"),
     )
-    val offering = Offering(
-        identifier = "centered_body_footer",
-        serverDescription = "Centered body with footer",
-        metadata = emptyMap(),
-        availablePackages = listOf(TestData.Packages.monthly),
-        paywallComponents = Offering.PaywallComponents(previewUiConfig(), data),
-    )
-    val validated = offering.validatePaywallComponentsDataOrNullForPreviews()?.getOrThrow()!!
-    val state = offering.toComponentsPaywallState(
-        validationResult = validated,
-        storefrontCountryCode = "US",
-        dateProvider = { Date(MILLIS_2025_01_25) },
-        purchases = MockPurchasesType(),
-    )
-
-    LoadedPaywallComponents(
-        state = state,
-        clickHandler = { },
-        modifier = Modifier.fillMaxSize(),
-    )
+    LoadedPaywallComponentsPreview(data, TestData.Packages.monthly, storefrontCountryCode = "US")
 }
 
 /**
@@ -1408,26 +861,7 @@ private fun LoadedPaywallComponents_Preview_LargeFooter() {
         ),
         defaultLocaleIdentifier = LocaleId("en_US"),
     )
-    val offering = Offering(
-        identifier = "large_footer",
-        serverDescription = "Footer taller than half the screen",
-        metadata = emptyMap(),
-        availablePackages = listOf(TestData.Packages.monthly),
-        paywallComponents = Offering.PaywallComponents(previewUiConfig(), data),
-    )
-    val validated = offering.validatePaywallComponentsDataOrNullForPreviews()?.getOrThrow()!!
-    val state = offering.toComponentsPaywallState(
-        validationResult = validated,
-        storefrontCountryCode = "US",
-        dateProvider = { Date(MILLIS_2025_01_25) },
-        purchases = MockPurchasesType(),
-    )
-
-    LoadedPaywallComponents(
-        state = state,
-        clickHandler = { },
-        modifier = Modifier.fillMaxSize(),
-    )
+    LoadedPaywallComponentsPreview(data, TestData.Packages.monthly, storefrontCountryCode = "US")
 }
 
 @Preview(name = "WindowSize - phone stacked", device = "spec:width=411dp,height=891dp", showSystemUi = true)
@@ -1449,3 +883,163 @@ private fun LoadedPaywallComponents_Preview_WindowSizeConditions() {
         modifier = Modifier.fillMaxSize(),
     )
 }
+
+@Composable
+private fun LoadedPaywallComponentsPreview(
+    data: PaywallComponentsData,
+    rcPackage: Package,
+    storefrontCountryCode: String?,
+) {
+    ProvidePreviewImageLoader(previewImageLoader()) {
+        LoadedPaywallComponents(
+            state = previewPaywallState(data, rcPackage, storefrontCountryCode),
+            clickHandler = { },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Suppress("MagicNumber")
+private fun previewCloseButton(backgroundColor: ColorScheme): ButtonComponent {
+    val closeButtonIcon = IconComponent(
+        baseUrl = "https://icons.pawwalls.com/icons",
+        iconName = "x",
+        formats = IconComponent.Formats(webp = "x.webp"),
+        size = Size(width = Fixed(32u), height = Fixed(32u)),
+        color = ColorScheme(light = ColorInfo.Hex(Color.Black.toArgb())),
+        padding = Padding(top = 6.0, bottom = 6.0, leading = 6.0, trailing = 6.0),
+        iconBackground = IconComponent.IconBackground(
+            shape = MaskShape.Circle,
+            color = backgroundColor,
+        ),
+    )
+
+    return ButtonComponent(
+        action = ButtonComponent.Action.NavigateBack,
+        stack = StackComponent(
+            components = listOf(closeButtonIcon),
+            dimension = Vertical(alignment = LEADING, distribution = START),
+            size = Size(width = Fit(), height = Fit()),
+            margin = Padding(top = 16.0, bottom = 16.0, leading = 16.0, trailing = 16.0),
+        ),
+    )
+}
+
+@Suppress("MagicNumber")
+private fun previewCloseButtonHeader(closeButtonBackground: ColorScheme): HeaderComponent =
+    HeaderComponent(
+        stack = StackComponent(
+            components = listOf(
+                // ZLayer with just the close button at top-trailing
+                StackComponent(
+                    components = listOf(previewCloseButton(closeButtonBackground)),
+                    dimension = ZLayer(alignment = TOP_TRAILING),
+                    size = Size(width = Fill(), height = Fit()),
+                ),
+            ),
+            dimension = Vertical(alignment = LEADING, distribution = START),
+            size = Size(width = Fill(), height = Fit()),
+            shadow = Shadow(
+                color = ColorScheme(light = ColorInfo.Hex(Color(0x33000000).toArgb())),
+                radius = 16.0,
+                x = 0.0,
+                y = 4.0,
+            ),
+        ),
+    )
+
+private fun previewTextFooter(textColor: ColorScheme, backgroundColor: ColorScheme): StickyFooterComponent =
+    StickyFooterComponent(
+        stack = StackComponent(
+            components = listOf(
+                TextComponent(
+                    text = LocalizationKey("footer"),
+                    color = textColor,
+                ),
+            ),
+            dimension = Vertical(alignment = CENTER, distribution = START),
+            backgroundColor = backgroundColor,
+        ),
+    )
+
+@Suppress("MagicNumber")
+private fun previewPurchaseButton(shadow: Shadow? = null): PurchaseButtonComponent =
+    PurchaseButtonComponent(
+        stack = StackComponent(
+            components = listOf(
+                TextComponent(
+                    text = LocalizationKey("cta"),
+                    color = ColorScheme(
+                        light = ColorInfo.Hex(Color(0xFF0C0C0C).toArgb()),
+                    ),
+                    fontWeight = FontWeight.SEMI_BOLD,
+                    fontSize = 16,
+                    horizontalAlignment = CENTER,
+                    size = Size(width = Fit(), height = Fit()),
+                ),
+            ),
+            dimension = Vertical(
+                alignment = CENTER,
+                distribution = START,
+            ),
+            size = Size(width = Fill(), height = Fit()),
+            padding = Padding(
+                top = 12.0,
+                bottom = 12.0,
+                leading = 8.0,
+                trailing = 8.0,
+            ),
+            backgroundColor = ColorScheme(
+                light = ColorInfo.Gradient.Linear(
+                    degrees = 15f,
+                    points = listOf(
+                        ColorInfo.Gradient.Point(
+                            color = Color(0xFF7CECA7).toArgb(),
+                            percent = 0f,
+                        ),
+                        ColorInfo.Gradient.Point(
+                            color = Color(0xFF7EF0E3).toArgb(),
+                            percent = 100f,
+                        ),
+                    ),
+                ),
+            ),
+            shape = Shape.Rectangle(
+                corners = CornerRadiuses.Dp(all = 12.0),
+            ),
+            shadow = shadow,
+        ),
+    )
+
+@Suppress("MagicNumber")
+private fun previewRestoreRow(textColor: ColorScheme): StackComponent =
+    StackComponent(
+        components = listOf(
+            ButtonComponent(
+                action = ButtonComponent.Action.RestorePurchases,
+                stack = StackComponent(
+                    components = listOf(
+                        TextComponent(
+                            text = LocalizationKey("restore"),
+                            color = textColor,
+                            fontWeight = FontWeight.SEMI_BOLD,
+                            fontSize = 13,
+                            horizontalAlignment = LEADING,
+                            size = Size(width = Fit(), height = Fit()),
+                        ),
+                    ),
+                    dimension = Vertical(
+                        alignment = LEADING,
+                        distribution = FlexDistribution.SPACE_BETWEEN,
+                    ),
+                    size = Size(width = Fit(), height = Fit()),
+                ),
+            ),
+        ),
+        dimension = Horizontal(
+            alignment = VerticalAlignment.TOP,
+            distribution = FlexDistribution.CENTER,
+        ),
+        size = Size(width = Fill(), height = Fit()),
+        margin = Padding(top = 12.0, bottom = 0.0, leading = 0.0, trailing = 0.0),
+    )

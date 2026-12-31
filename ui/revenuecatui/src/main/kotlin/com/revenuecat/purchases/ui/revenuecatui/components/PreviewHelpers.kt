@@ -15,6 +15,7 @@ import coil.ImageLoader
 import coil.decode.DataSource
 import coil.request.SuccessResult
 import com.revenuecat.purchases.Offering
+import com.revenuecat.purchases.Package
 import com.revenuecat.purchases.UiConfig
 import com.revenuecat.purchases.UiConfig.AppConfig
 import com.revenuecat.purchases.UiConfig.VariableConfig
@@ -174,22 +175,27 @@ internal fun previewWindowSizeConditionsState(): PaywallState.Loaded.Components 
         ),
         defaultLocaleIdentifier = LocaleId("en_US"),
     )
+    return previewPaywallState(data, TestData.Packages.monthly, storefrontCountryCode = null)
+}
+
+@Composable
+@JvmSynthetic
+internal fun previewPaywallState(
+    data: PaywallComponentsData,
+    rcPackage: Package,
+    storefrontCountryCode: String?,
+): PaywallState.Loaded.Components {
     val offering = Offering(
-        identifier = "window_size_conditions",
-        serverDescription = "serverDescription",
+        identifier = "id",
+        serverDescription = "description",
         metadata = emptyMap(),
-        availablePackages = listOf(TestData.Packages.monthly),
-        paywallComponents = Offering.PaywallComponents(
-            uiConfig = previewUiConfig(
-                localizations = nonEmptyMapOf(LocaleId("en_US") to variableLocalizationKeysForEnUs()),
-            ),
-            data = data,
-        ),
+        availablePackages = listOf(rcPackage),
+        paywallComponents = Offering.PaywallComponents(previewUiConfig(), data),
     )
     val validated = offering.validatePaywallComponentsDataOrNullForPreviews()?.getOrThrow()!!
     return offering.toComponentsPaywallState(
         validationResult = validated,
-        storefrontCountryCode = null,
+        storefrontCountryCode = storefrontCountryCode,
         dateProvider = { Date(MILLIS_2025_01_25) },
         purchases = MockPurchasesType(),
     )

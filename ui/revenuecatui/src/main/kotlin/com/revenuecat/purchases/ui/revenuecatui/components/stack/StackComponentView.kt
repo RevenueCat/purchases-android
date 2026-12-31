@@ -54,6 +54,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import com.revenuecat.purchases.paywalls.components.CountdownComponent
@@ -1755,11 +1756,8 @@ private class DistributionProvider : PreviewParameterProvider<Dimension> {
     }
 }
 
-@Preview
 @Composable
-private fun StackComponentView_Preview_Distribution_Without_Spacing_Fit_Size(
-    @PreviewParameter(DistributionProvider::class) dimension: Dimension,
-) {
+private fun DistributionPreview(dimension: Dimension, size: Size, spacing: Dp) {
     val distribution = when (dimension) {
         is Dimension.Horizontal -> dimension.distribution
         is Dimension.Vertical -> dimension.distribution
@@ -1786,9 +1784,8 @@ private fun StackComponentView_Preview_Distribution_Without_Spacing_Fit_Size(
             ),
             dimension = dimension,
             visible = true,
-            // It's all set to Fit, because we want to see the `spacing` being interpreted as a minimum.
-            size = Size(width = Fit(), height = Fit()),
-            spacing = 0.dp,
+            size = size,
+            spacing = spacing,
             background = BackgroundStyles.Color(ColorStyles(light = ColorStyle.Solid(Color.Red))),
             padding = PaddingValues(all = 0.dp),
             margin = PaddingValues(all = 16.dp),
@@ -1809,54 +1806,19 @@ private fun StackComponentView_Preview_Distribution_Without_Spacing_Fit_Size(
 
 @Preview
 @Composable
+private fun StackComponentView_Preview_Distribution_Without_Spacing_Fit_Size(
+    @PreviewParameter(DistributionProvider::class) dimension: Dimension,
+) {
+    // It's all set to Fit, because we want to see the `spacing` being interpreted as a minimum.
+    DistributionPreview(dimension, size = Size(width = Fit(), height = Fit()), spacing = 0.dp)
+}
+
+@Preview
+@Composable
 private fun StackComponentView_Preview_Distribution_Without_Spacing(
     @PreviewParameter(DistributionProvider::class) dimension: Dimension,
 ) {
-    val distribution = when (dimension) {
-        is Dimension.Horizontal -> dimension.distribution
-        is Dimension.Vertical -> dimension.distribution
-        is Dimension.ZLayer -> null
-    }
-    StackComponentView(
-        style = StackComponentStyle(
-            children = listOf(
-                previewTextComponentStyle(
-                    text = "Hello",
-                    backgroundColor = ColorStyles(ColorStyle.Solid(Color.Yellow)),
-                    size = Size(width = Fit(), height = Fit()),
-                ),
-                previewTextComponentStyle(
-                    text = distribution?.name ?: "null",
-                    backgroundColor = ColorStyles(ColorStyle.Solid(Color.Green)),
-                    size = Size(width = Fit(), height = Fit()),
-                ),
-                previewTextComponentStyle(
-                    text = "World",
-                    backgroundColor = ColorStyles(ColorStyle.Solid(Color.Blue)),
-                    size = Size(width = Fit(), height = Fit()),
-                ),
-            ),
-            dimension = dimension,
-            visible = true,
-            // It's all set to Fit, because we want to see the `spacing` being interpreted as a minimum.
-            size = Size(width = Fixed(300u), height = Fixed(300u)),
-            spacing = 0.dp,
-            background = BackgroundStyles.Color(ColorStyles(light = ColorStyle.Solid(Color.Red))),
-            padding = PaddingValues(all = 0.dp),
-            margin = PaddingValues(all = 16.dp),
-            shape = Shape.Rectangle(),
-            border = null,
-            shadow = null,
-            badge = null,
-            rcPackage = null,
-            tabIndex = null,
-            countdownDate = null,
-            countFrom = CountdownComponent.CountFrom.DAYS,
-            overrides = emptyList(),
-        ),
-        state = previewEmptyState(),
-        clickHandler = { },
-    )
+    DistributionPreview(dimension, size = Size(width = Fixed(300u), height = Fixed(300u)), spacing = 0.dp)
 }
 
 @Preview
@@ -1912,51 +1874,7 @@ private fun StackComponentView_Preview_Distribution_SpaceAround_With_Fill_Childr
 private fun StackComponentView_Preview_Distribution_With_Spacing(
     @PreviewParameter(DistributionProvider::class) dimension: Dimension,
 ) {
-    val distribution = when (dimension) {
-        is Dimension.Horizontal -> dimension.distribution
-        is Dimension.Vertical -> dimension.distribution
-        is Dimension.ZLayer -> null
-    }
-    StackComponentView(
-        style = StackComponentStyle(
-            children = listOf(
-                previewTextComponentStyle(
-                    text = "Hello",
-                    backgroundColor = ColorStyles(ColorStyle.Solid(Color.Yellow)),
-                    size = Size(width = Fit(), height = Fit()),
-                ),
-                previewTextComponentStyle(
-                    text = distribution?.name ?: "null",
-                    backgroundColor = ColorStyles(ColorStyle.Solid(Color.Green)),
-                    size = Size(width = Fit(), height = Fit()),
-                ),
-                previewTextComponentStyle(
-                    text = "World",
-                    backgroundColor = ColorStyles(ColorStyle.Solid(Color.Blue)),
-                    size = Size(width = Fit(), height = Fit()),
-                ),
-            ),
-            dimension = dimension,
-            visible = true,
-            // It's all set to Fit, because we want to see the `spacing` being interpreted as a minimum.
-            size = Size(width = Fixed(300u), height = Fixed(300u)),
-            spacing = 16.dp,
-            background = BackgroundStyles.Color(ColorStyles(light = ColorStyle.Solid(Color.Red))),
-            padding = PaddingValues(all = 0.dp),
-            margin = PaddingValues(all = 16.dp),
-            shape = Shape.Rectangle(),
-            border = null,
-            shadow = null,
-            badge = null,
-            rcPackage = null,
-            tabIndex = null,
-            countdownDate = null,
-            countFrom = CountdownComponent.CountFrom.DAYS,
-            overrides = emptyList(),
-        ),
-        state = previewEmptyState(),
-        clickHandler = { },
-    )
+    DistributionPreview(dimension, size = Size(width = Fixed(300u), height = Fixed(300u)), spacing = 16.dp)
 }
 
 @Preview

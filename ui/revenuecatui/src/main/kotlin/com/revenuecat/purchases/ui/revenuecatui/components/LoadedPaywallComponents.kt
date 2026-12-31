@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.offset
 import com.revenuecat.purchases.InternalRevenueCatAPI
-import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.paywalls.components.StackComponent
 import com.revenuecat.purchases.paywalls.components.StickyFooterComponent
 import com.revenuecat.purchases.paywalls.components.TextComponent
@@ -65,19 +64,15 @@ import com.revenuecat.purchases.ui.revenuecatui.components.style.ButtonComponent
 import com.revenuecat.purchases.ui.revenuecatui.components.style.SheetPresentationKey
 import com.revenuecat.purchases.ui.revenuecatui.composables.SimpleBottomSheetScaffold
 import com.revenuecat.purchases.ui.revenuecatui.composables.SimpleSheetState
-import com.revenuecat.purchases.ui.revenuecatui.data.MockPurchasesType
 import com.revenuecat.purchases.ui.revenuecatui.data.PaywallState
 import com.revenuecat.purchases.ui.revenuecatui.data.testdata.TestData
 import com.revenuecat.purchases.ui.revenuecatui.extensions.applyIfNotNull
 import com.revenuecat.purchases.ui.revenuecatui.extensions.conditional
 import com.revenuecat.purchases.ui.revenuecatui.helpers.PaywallComponentInteractionTracker
 import com.revenuecat.purchases.ui.revenuecatui.helpers.WithPaywallLayoutDirection
-import com.revenuecat.purchases.ui.revenuecatui.helpers.getOrThrow
 import com.revenuecat.purchases.ui.revenuecatui.helpers.paywallPackageSelectionSheetClose
 import com.revenuecat.purchases.ui.revenuecatui.helpers.paywallPackageSelectionSheetOpen
-import com.revenuecat.purchases.ui.revenuecatui.helpers.toComponentsPaywallState
 import java.net.URL
-import java.util.Date
 
 @Suppress("LongMethod")
 @Composable
@@ -432,7 +427,7 @@ private fun LoadedPaywallComponents_BottomSheet_FitSize_Preview() {
     )
 }
 
-@Suppress("LongMethod")
+@Suppress("LongMethod", "MagicNumber")
 @Preview
 @Composable
 private fun LoadedPaywallComponents_Preview_Bless() {
@@ -444,6 +439,15 @@ private fun LoadedPaywallComponents_Preview_Bless() {
         light = ColorInfo.Hex(Color.White.toArgb()),
         dark = ColorInfo.Hex(Color.Black.toArgb()),
     )
+    val featureRows = (1..6).map { index ->
+        TextComponent(
+            text = LocalizationKey("feature-$index"),
+            color = textColor,
+            horizontalAlignment = LEADING,
+            size = Size(width = Fill(), height = Fit()),
+            margin = Padding(top = 8.0, bottom = 8.0, leading = 0.0, trailing = 0.0),
+        )
+    }
     val data = PaywallComponentsData(
         id = "preview_paywall_id",
         templateName = "template",
@@ -484,48 +488,7 @@ private fun LoadedPaywallComponents_Preview_Bless() {
                                     size = Size(width = Fill(), height = Fit()),
                                     margin = Padding(top = 0.0, bottom = 40.0, leading = 0.0, trailing = 0.0),
                                 ),
-                                TextComponent(
-                                    text = LocalizationKey("feature-1"),
-                                    color = textColor,
-                                    horizontalAlignment = LEADING,
-                                    size = Size(width = Fill(), height = Fit()),
-                                    margin = Padding(top = 8.0, bottom = 8.0, leading = 0.0, trailing = 0.0),
-                                ),
-                                TextComponent(
-                                    text = LocalizationKey("feature-2"),
-                                    color = textColor,
-                                    horizontalAlignment = LEADING,
-                                    size = Size(width = Fill(), height = Fit()),
-                                    margin = Padding(top = 8.0, bottom = 8.0, leading = 0.0, trailing = 0.0),
-                                ),
-                                TextComponent(
-                                    text = LocalizationKey("feature-3"),
-                                    color = textColor,
-                                    horizontalAlignment = LEADING,
-                                    size = Size(width = Fill(), height = Fit()),
-                                    margin = Padding(top = 8.0, bottom = 8.0, leading = 0.0, trailing = 0.0),
-                                ),
-                                TextComponent(
-                                    text = LocalizationKey("feature-4"),
-                                    color = textColor,
-                                    horizontalAlignment = LEADING,
-                                    size = Size(width = Fill(), height = Fit()),
-                                    margin = Padding(top = 8.0, bottom = 8.0, leading = 0.0, trailing = 0.0),
-                                ),
-                                TextComponent(
-                                    text = LocalizationKey("feature-5"),
-                                    color = textColor,
-                                    horizontalAlignment = LEADING,
-                                    size = Size(width = Fill(), height = Fit()),
-                                    margin = Padding(top = 8.0, bottom = 8.0, leading = 0.0, trailing = 0.0),
-                                ),
-                                TextComponent(
-                                    text = LocalizationKey("feature-6"),
-                                    color = textColor,
-                                    horizontalAlignment = LEADING,
-                                    size = Size(width = Fill(), height = Fit()),
-                                    margin = Padding(top = 8.0, bottom = 8.0, leading = 0.0, trailing = 0.0),
-                                ),
+                            ) + featureRows + listOf(
                                 TextComponent(
                                     text = LocalizationKey("offer"),
                                     color = textColor,
@@ -590,20 +553,7 @@ private fun LoadedPaywallComponents_Preview_Bless() {
         ),
         defaultLocaleIdentifier = LocaleId("en_US"),
     )
-    val offering = Offering(
-        identifier = "id",
-        serverDescription = "description",
-        metadata = emptyMap(),
-        availablePackages = listOf(TestData.Packages.monthly),
-        paywallComponents = Offering.PaywallComponents(previewUiConfig(), data),
-    )
-    val validated = offering.validatePaywallComponentsDataOrNullForPreviews()?.getOrThrow()!!
-    val state = offering.toComponentsPaywallState(
-        validationResult = validated,
-        storefrontCountryCode = null,
-        dateProvider = { Date(MILLIS_2025_01_25) },
-        purchases = MockPurchasesType(),
-    )
+    val state = previewPaywallState(data, TestData.Packages.monthly, storefrontCountryCode = null)
 
     LoadedPaywallComponents(
         state = state,
@@ -678,20 +628,7 @@ private fun previewHelloWorldPaywallState(): PaywallState.Loaded.Components {
         ),
         defaultLocaleIdentifier = LocaleId("en_US"),
     )
-    val offering = Offering(
-        identifier = "id",
-        serverDescription = "description",
-        metadata = emptyMap(),
-        availablePackages = listOf(TestData.Packages.monthly),
-        paywallComponents = Offering.PaywallComponents(previewUiConfig(), data),
-    )
-    val validated = offering.validatePaywallComponentsDataOrNullForPreviews()?.getOrThrow()!!
-    return offering.toComponentsPaywallState(
-        validationResult = validated,
-        storefrontCountryCode = null,
-        dateProvider = { Date(MILLIS_2025_01_25) },
-        purchases = MockPurchasesType(),
-    )
+    return previewPaywallState(data, TestData.Packages.monthly, storefrontCountryCode = null)
 }
 
 private fun previewBottomSheet(
