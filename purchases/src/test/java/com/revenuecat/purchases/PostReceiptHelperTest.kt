@@ -23,6 +23,7 @@ import com.revenuecat.purchases.common.offlineentitlements.OfflineEntitlementsMa
 import com.revenuecat.purchases.common.subscriberdimensions.SubscriberDimensionsReceiptStore
 import com.revenuecat.purchases.google.toStoreTransaction
 import com.revenuecat.purchases.models.Period
+import com.revenuecat.purchases.models.StoreProduct
 import com.revenuecat.purchases.models.StoreReplacementMode
 import com.revenuecat.purchases.models.StoreTransaction
 import com.revenuecat.purchases.paywalls.PaywallPresentedCache
@@ -184,15 +185,9 @@ class PostReceiptHelperTest {
 
         val allowSharingPlayStoreAccount = true
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
+        postTransaction(
             isRestore = allowSharingPlayStoreAccount,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.PURCHASE,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
+            initiationSource = PostReceiptInitiationSource.PURCHASE
         )
 
         val expectedReceiptInfo = ReceiptInfo(
@@ -236,16 +231,7 @@ class PostReceiptHelperTest {
         mockUnsyncedSubscriberAttributes(unsyncedSubscriberAttributes)
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
 
         verify(exactly = 1) {
             backend.postReceiptData(
@@ -269,16 +255,7 @@ class PostReceiptHelperTest {
         mockUnsyncedSubscriberAttributes(unsyncedSubscriberAttributes)
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
 
         verify(exactly = 1) {
             subscriberAttributesManager.markAsSynced(
@@ -294,16 +271,7 @@ class PostReceiptHelperTest {
         val body = JSONObject(Responses.validFullPurchaserResponse)
         mockPostReceiptSuccess(jsonBody = body)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
 
         verify(exactly = 1) { subscriberDimensionsReceiptStore.store(appUserID, body) }
     }
@@ -312,13 +280,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded does not store subscriber dimensions on error`() {
         mockPostReceiptError(errorHandlingBehavior = PostReceiptErrorHandlingBehavior.SHOULD_BE_MARKED_SYNCED)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postTransaction(
             onSuccess = { _, _ -> fail("Expected error") },
             onError = { _, _ -> }
         )
@@ -330,16 +292,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded caches and notifies listeners on success`() {
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
 
         verify(exactly = 1) {
             customerInfoUpdateHandler.cacheAndNotifyListeners(defaultCustomerInfo, appUserID)
@@ -353,16 +306,7 @@ class PostReceiptHelperTest {
 
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
 
         verify(exactly = 1) {
             billing.consumeAndSave(
@@ -382,16 +326,7 @@ class PostReceiptHelperTest {
 
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
 
         verify(exactly = 1) {
             billing.consumeAndSave(
@@ -409,18 +344,11 @@ class PostReceiptHelperTest {
 
         var successTransaction: StoreTransaction? = null
         var successCustomerInfo: CustomerInfo? = null
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postTransaction(
             onSuccess = { transaction, customerInfo ->
                 successTransaction = transaction
                 successCustomerInfo = customerInfo
-            },
-            onError = { _, _ -> fail("Should succeed") }
+            }
         )
 
         assertThat(successTransaction).isEqualTo(mockStoreTransaction)
@@ -432,13 +360,7 @@ class PostReceiptHelperTest {
         mockUnsyncedSubscriberAttributes(unsyncedSubscriberAttributes)
         mockPostReceiptError(errorHandlingBehavior = PostReceiptErrorHandlingBehavior.SHOULD_BE_MARKED_SYNCED)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postTransaction(
             onSuccess = { _, _ -> fail("Expected error") },
             onError = { _, _ -> }
         )
@@ -457,13 +379,7 @@ class PostReceiptHelperTest {
         mockUnsyncedSubscriberAttributes(unsyncedSubscriberAttributes)
         mockPostReceiptError(errorHandlingBehavior = PostReceiptErrorHandlingBehavior.SHOULD_NOT_CONSUME)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postTransaction(
             onSuccess = { _, _ -> fail("Expected error") },
             onError = { _, _ -> }
         )
@@ -482,13 +398,7 @@ class PostReceiptHelperTest {
         every { appConfig.finishTransactions } returns true
         mockPostReceiptError(errorHandlingBehavior = PostReceiptErrorHandlingBehavior.SHOULD_BE_MARKED_SYNCED)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postTransaction(
             onSuccess = { _, _ -> fail("Expected error") },
             onError = { _, _ -> }
         )
@@ -509,13 +419,7 @@ class PostReceiptHelperTest {
         every { appConfig.purchasesAreCompletedBy } returns PurchasesAreCompletedBy.MY_APP
         mockPostReceiptError(errorHandlingBehavior = PostReceiptErrorHandlingBehavior.SHOULD_BE_MARKED_SYNCED)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postTransaction(
             onSuccess = { _, _ -> fail("Expected error") },
             onError = { _, _ -> }
         )
@@ -534,13 +438,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded does not call consume transaction on error if not finishable error`() {
         mockPostReceiptError(errorHandlingBehavior = PostReceiptErrorHandlingBehavior.SHOULD_NOT_CONSUME)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postTransaction(
             onSuccess = { _, _ -> fail("Expected error") },
             onError = { _, _ -> }
         )
@@ -561,13 +459,7 @@ class PostReceiptHelperTest {
 
         var errorTransaction: StoreTransaction? = null
         var purchasesError: PurchasesError? = null
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postTransaction(
             onSuccess = { _, _ -> fail("Expected error") },
             onError = { transaction, error ->
                 errorTransaction = transaction
@@ -585,16 +477,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded resets offline consumer info cache on success`() {
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
 
         verify(exactly = 1) {
             offlineEntitlementsManager.resetOfflineCustomerInfoCache()
@@ -605,13 +488,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded does not calculate offline entitlements customer info if not server error`() {
         mockPostReceiptError(errorHandlingBehavior = PostReceiptErrorHandlingBehavior.SHOULD_NOT_CONSUME)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postTransaction(
             onSuccess = { _, _ -> fail("Expected error") },
             onError = { _, _ -> }
         )
@@ -626,13 +503,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded calculates offline entitlements customer info if server error`() {
         mockPostReceiptError(errorHandlingBehavior = PostReceiptErrorHandlingBehavior.SHOULD_USE_OFFLINE_ENTITLEMENTS_AND_NOT_CONSUME)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postTransaction(
             onSuccess = { _, _ -> fail("Expected error") },
             onError = { _, _ -> }
         )
@@ -661,16 +532,7 @@ class PostReceiptHelperTest {
         } just Runs
 
         var receivedCustomerInfo: CustomerInfo? = null
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, customerInfo -> receivedCustomerInfo = customerInfo },
-            onError = { _, _ -> fail("Expected success") }
-        )
+        postTransaction(onSuccess = { _, customerInfo -> receivedCustomerInfo = customerInfo })
 
         assertThat(receivedCustomerInfo).isEqualTo(defaultCustomerInfo)
         verify(exactly = 1) { customerInfoUpdateHandler.notifyListeners(defaultCustomerInfo, appUserID) }
@@ -689,16 +551,7 @@ class PostReceiptHelperTest {
             customerInfoUpdateHandler.notifyListeners(defaultCustomerInfo, appUserID)
         } just Runs
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ ->  },
-            onError = { _, _ -> fail("Expected success") }
-        )
+        postTransaction()
 
         verify(exactly = 0) { customerInfoUpdateHandler.cacheAndNotifyListeners(any(), any()) }
         verify(exactly = 1) { customerInfoUpdateHandler.notifyListeners(any(), any()) }
@@ -717,16 +570,7 @@ class PostReceiptHelperTest {
             customerInfoUpdateHandler.notifyListeners(defaultCustomerInfo, appUserID)
         } just Runs
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ ->  },
-            onError = { _, _ -> fail("Expected success") }
-        )
+        postTransaction()
 
         verify(exactly = 0) { billing.consumeAndSave(
             finishTransactions = any(),
@@ -751,16 +595,7 @@ class PostReceiptHelperTest {
             customerInfoUpdateHandler.notifyListeners(defaultCustomerInfo, appUserID)
         } just Runs
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ ->  },
-            onError = { _, _ -> fail("Expected success") }
-        )
+        postTransaction()
 
         verify(exactly = 0) { subscriberAttributesManager.markAsSynced(any(), any(), any()) }
     }
@@ -771,16 +606,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded posts product durations`() {
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
         assertThat(postedReceiptInfoSlot.isCaptured).isTrue
         assertThat(postedReceiptInfoSlot.captured.duration).isEqualTo("P1M")
     }
@@ -789,16 +615,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded posts replacement mode`() {
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
         assertThat(postedReceiptInfoSlot.isCaptured).isTrue
         assertThat(postedReceiptInfoSlot.captured.replacementMode).isEqualTo(StoreReplacementMode.CHARGE_FULL_PRICE)
     }
@@ -808,16 +625,7 @@ class PostReceiptHelperTest {
         mockPostReceiptSuccess()
 
         val mockInAppProduct = stubINAPPStoreProduct("productId")
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockInAppProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(storeProduct = mockInAppProduct)
         assertThat(postedReceiptInfoSlot.isCaptured).isTrue
         assertThat(postedReceiptInfoSlot.captured.duration).isNull()
     }
@@ -826,16 +634,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded posts productIds`() {
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
         assertThat(postedReceiptInfoSlot.isCaptured).isTrue
         assertThat(postedReceiptInfoSlot.captured.productIDs).isEqualTo(listOf("lifetime_product", "dos"))
     }
@@ -858,16 +657,7 @@ class PostReceiptHelperTest {
         )
         } just Runs
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = purchase,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(purchase = purchase)
         assertThat(postedReceiptInfoSlot.isCaptured).isTrue
         assertThat(postedReceiptInfoSlot.captured.presentedOfferingContext).isEqualTo(expectedPresentedOfferingContext)
     }
@@ -876,16 +666,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded posts storeProduct info`() {
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
         assertThat(postedReceiptInfoSlot.isCaptured).isTrue
         assertThat(postedReceiptInfoSlot.captured.price).isEqualTo(4.99)
         assertThat(postedReceiptInfoSlot.captured.currency).isEqualTo("USD")
@@ -902,16 +683,7 @@ class PostReceiptHelperTest {
         val expectedSubscriberAttributeErrors = listOf(
             SubscriberAttributeError("invalid_name", "Attribute key name is not valid.")
         )
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
 
         verify(exactly = 1) {
             subscriberAttributesManager.markAsSynced(
@@ -935,14 +707,9 @@ class PostReceiptHelperTest {
 
         val allowSharingPlayStoreAccount = true
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
+        postToken(
             isRestore = allowSharingPlayStoreAccount,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.RESTORE,
-            onSuccess = { },
-            onError = { fail("Should succeed") }
+            initiationSource = PostReceiptInitiationSource.RESTORE
         )
 
         verify(exactly = 1) {
@@ -967,15 +734,7 @@ class PostReceiptHelperTest {
         mockUnsyncedSubscriberAttributes(unsyncedSubscriberAttributes)
         mockPostReceiptSuccess(postType = PostType.TOKEN_WITHOUT_CONSUMING)
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.PURCHASE,
-            onSuccess = { },
-            onError = { fail("Should succeed") }
-        )
+        postToken(initiationSource = PostReceiptInitiationSource.PURCHASE)
 
         verify(exactly = 1) {
             backend.postReceiptData(
@@ -999,15 +758,7 @@ class PostReceiptHelperTest {
         mockUnsyncedSubscriberAttributes(unsyncedSubscriberAttributes)
         mockPostReceiptSuccess(postType = PostType.TOKEN_WITHOUT_CONSUMING)
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { },
-            onError = { fail("Should succeed") }
-        )
+        postToken()
 
         verify(exactly = 1) {
             subscriberAttributesManager.markAsSynced(
@@ -1022,15 +773,7 @@ class PostReceiptHelperTest {
     fun `postTokenWithoutConsuming caches and notifies listeners with new customer info on success`() {
         mockPostReceiptSuccess(postType = PostType.TOKEN_WITHOUT_CONSUMING)
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { },
-            onError = { fail("Should succeed") }
-        )
+        postToken()
 
         verify(exactly = 1) {
             customerInfoUpdateHandler.cacheAndNotifyListeners(defaultCustomerInfo, appUserID)
@@ -1042,15 +785,7 @@ class PostReceiptHelperTest {
         mockPostReceiptSuccess(postType = PostType.TOKEN_WITHOUT_CONSUMING)
 
         var receivedCustomerInfo: CustomerInfo? = null
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { receivedCustomerInfo = it },
-            onError = { fail("Should succeed") }
-        )
+        postToken(onSuccess = { receivedCustomerInfo = it })
 
         assertThat(receivedCustomerInfo).isEqualTo(defaultCustomerInfo)
     }
@@ -1062,15 +797,7 @@ class PostReceiptHelperTest {
 
         mockPostReceiptSuccess(postType = PostType.TOKEN_WITHOUT_CONSUMING)
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { },
-            onError = { fail("Should succeed") }
-        )
+        postToken()
 
         verify(exactly = 1) {
             deviceCache.addSuccessfullyPostedToken(postToken)
@@ -1082,15 +809,7 @@ class PostReceiptHelperTest {
         mockPostReceiptSuccess(postType = PostType.TOKEN_WITHOUT_CONSUMING)
 
         var successCalledCount = 0
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { successCalledCount++ },
-            onError = { fail("Should succeed") }
-        )
+        postToken(onSuccess = { successCalledCount++ })
 
         assertThat(successCalledCount).isEqualTo(1)
     }
@@ -1103,12 +822,7 @@ class PostReceiptHelperTest {
             postType = PostType.TOKEN_WITHOUT_CONSUMING
         )
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postToken(
             onSuccess = { fail("Should fail") },
             onError = { }
         )
@@ -1130,12 +844,7 @@ class PostReceiptHelperTest {
             postType = PostType.TOKEN_WITHOUT_CONSUMING
         )
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postToken(
             onSuccess = { fail("Should fail") },
             onError = { }
         )
@@ -1156,12 +865,7 @@ class PostReceiptHelperTest {
             postType = PostType.TOKEN_WITHOUT_CONSUMING
         )
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postToken(
             onSuccess = { fail("Should fail") },
             onError = { }
         )
@@ -1178,12 +882,7 @@ class PostReceiptHelperTest {
             postType = PostType.TOKEN_WITHOUT_CONSUMING
         )
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postToken(
             onSuccess = { fail("Should fail") },
             onError = { }
         )
@@ -1201,12 +900,7 @@ class PostReceiptHelperTest {
         )
 
         var purchasesError: PurchasesError? = null
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postToken(
             onSuccess = { fail("Should fail") },
             onError = { purchasesError = it }
         )
@@ -1218,15 +912,7 @@ class PostReceiptHelperTest {
     fun `postTokenWithoutConsuming does not consume on success`() {
         mockPostReceiptSuccess(postType = PostType.TOKEN_WITHOUT_CONSUMING)
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { },
-            onError = { fail("Should succeed") }
-        )
+        postToken()
 
         verify(exactly = 0) {
             billing.consumeAndSave(
@@ -1245,12 +931,7 @@ class PostReceiptHelperTest {
             postType = PostType.TOKEN_WITHOUT_CONSUMING
         )
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postToken(
             onSuccess = { fail("Should fail") },
             onError = { }
         )
@@ -1271,15 +952,7 @@ class PostReceiptHelperTest {
     fun `postTokenWithoutConsuming resets offline consumer info cache on success`() {
         mockPostReceiptSuccess(postType = PostType.TOKEN_WITHOUT_CONSUMING)
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { },
-            onError = { fail("Should succeed") }
-        )
+        postToken()
 
         verify(exactly = 1) {
             offlineEntitlementsManager.resetOfflineCustomerInfoCache()
@@ -1293,12 +966,7 @@ class PostReceiptHelperTest {
             postType = PostType.TOKEN_WITHOUT_CONSUMING
         )
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postToken(
             onSuccess = { fail("Expected error") },
             onError = { }
         )
@@ -1320,12 +988,7 @@ class PostReceiptHelperTest {
             postType = PostType.TOKEN_WITHOUT_CONSUMING
         )
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postToken(
             onSuccess = { fail("Expected error") },
             onError = { }
         )
@@ -1353,15 +1016,7 @@ class PostReceiptHelperTest {
         } just Runs
 
         var successCallCount = 0
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { successCallCount++ },
-            onError = { fail("Should succeed") }
-        )
+        postToken(onSuccess = { successCallCount++ })
 
         assertThat(successCallCount).isEqualTo(1)
         verify(exactly = 1) { customerInfoUpdateHandler.notifyListeners(defaultCustomerInfo, appUserID) }
@@ -1383,15 +1038,7 @@ class PostReceiptHelperTest {
             customerInfoUpdateHandler.notifyListeners(defaultCustomerInfo, appUserID)
         } just Runs
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { },
-            onError = { fail("Should succeed") }
-        )
+        postToken()
 
         verify(exactly = 0) { customerInfoUpdateHandler.cacheAndNotifyListeners(any(), any()) }
         verify(exactly = 1) { customerInfoUpdateHandler.notifyListeners(any(), any()) }
@@ -1413,15 +1060,7 @@ class PostReceiptHelperTest {
             customerInfoUpdateHandler.notifyListeners(defaultCustomerInfo, appUserID)
         } just Runs
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { },
-            onError = { fail("Should succeed") }
-        )
+        postToken()
 
         verify(exactly = 0) { billing.consumeAndSave(
             finishTransactions = any(),
@@ -1453,15 +1092,7 @@ class PostReceiptHelperTest {
             customerInfoUpdateHandler.notifyListeners(defaultCustomerInfo, appUserID)
         } just Runs
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
-            receiptInfo = testReceiptInfo,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { },
-            onError = { fail("Should succeed") }
-        )
+        postToken()
 
         verify(exactly = 0) { subscriberAttributesManager.markAsSynced(any(), any(), any()) }
     }
@@ -1479,15 +1110,9 @@ class PostReceiptHelperTest {
         mockPostReceiptSuccess()
 
         paywallPresentedCache.receiveEvent(event)
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
+        postTransaction(
             isRestore = false,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.PURCHASE,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
+            initiationSource = PostReceiptInitiationSource.PURCHASE
         )
         verify(exactly = 1) {
             backend.postReceiptData(
@@ -1516,15 +1141,9 @@ class PostReceiptHelperTest {
         mockPostReceiptSuccess()
 
         paywallPresentedCache.receiveEvent(workflowEvent)
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
+        postTransaction(
             isRestore = false,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.PURCHASE,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
+            initiationSource = PostReceiptInitiationSource.PURCHASE
         )
         verify(exactly = 1) {
             backend.postReceiptData(
@@ -1552,15 +1171,9 @@ class PostReceiptHelperTest {
         mockPostReceiptSuccess()
 
         paywallPresentedCache.receiveEvent(event)
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
+        postTransaction(
             isRestore = false,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.PURCHASE,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
+            initiationSource = PostReceiptInitiationSource.PURCHASE
         )
         verify(exactly = 1) {
             backend.postReceiptData(
@@ -1602,15 +1215,10 @@ class PostReceiptHelperTest {
         )
         } just Runs
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
+        postTransaction(
             purchase = mockStoreTransaction2,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
             isRestore = false,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.PURCHASE,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
+            initiationSource = PostReceiptInitiationSource.PURCHASE
         )
         verify(exactly = 1) {
             backend.postReceiptData(
@@ -1655,15 +1263,10 @@ class PostReceiptHelperTest {
         )
         } just Runs
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
+        postTransaction(
             purchase = mockStoreTransaction2,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
             isRestore = false,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.PURCHASE,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
+            initiationSource = PostReceiptInitiationSource.PURCHASE
         )
         verify(exactly = 1) {
             backend.postReceiptData(
@@ -1695,14 +1298,9 @@ class PostReceiptHelperTest {
             postReceiptInitiationSource = PostReceiptInitiationSource.RESTORE,
         )
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
+        postToken(
             receiptInfo = receiptInfoWithoutContext,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.RESTORE,
-            onSuccess = { },
-            onError = { fail("Should succeed") }
+            initiationSource = PostReceiptInitiationSource.RESTORE
         )
 
         assertThat(postedReceiptInfoSlot.captured).isEqualTo(
@@ -1721,14 +1319,9 @@ class PostReceiptHelperTest {
             postReceiptInitiationSource = PostReceiptInitiationSource.RESTORE,
         )
 
-        postReceiptHelper.postTokenWithoutConsuming(
-            purchaseToken = postToken,
+        postToken(
             receiptInfo = receiptInfoWithContext,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.RESTORE,
-            onSuccess = { },
-            onError = { fail("Should succeed") }
+            initiationSource = PostReceiptInitiationSource.RESTORE
         )
 
         assertThat(postedReceiptInfoSlot.captured).isEqualTo(receiptInfoWithContext)
@@ -1748,15 +1341,9 @@ class PostReceiptHelperTest {
             storeTransaction = transactionWithoutContext,
         )
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
+        postTransaction(
             purchase = transactionWithoutContext,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
+            initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES
         )
 
         assertThat(postedReceiptInfoSlot.captured.presentedOfferingContext)
@@ -1774,16 +1361,7 @@ class PostReceiptHelperTest {
             purchasedProductsInfo = mapOf("lifetime_product" to true)
         )
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = false,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(isRestore = false)
 
         verify(exactly = 1) {
             billing.consumeAndSave(
@@ -1801,16 +1379,7 @@ class PostReceiptHelperTest {
             purchasedProductsInfo = mapOf("lifetime_product" to false)
         )
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = false,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(isRestore = false)
 
         verify(exactly = 1) {
             billing.consumeAndSave(
@@ -1828,16 +1397,7 @@ class PostReceiptHelperTest {
             purchasedProductsInfo = mapOf()
         )
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = false,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(isRestore = false)
 
         verify(exactly = 1) {
             billing.consumeAndSave(
@@ -1855,16 +1415,7 @@ class PostReceiptHelperTest {
             purchasedProductsInfo = mapOf("other_product" to false)
         )
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = false,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(isRestore = false)
 
         verify(exactly = 1) {
             billing.consumeAndSave(
@@ -1884,16 +1435,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded clears purchaseData after successful post`() {
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = null,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(storeProduct = null)
         verify(exactly = 1) {
             localTransactionMetadataStore.cacheLocalTransactionMetadata(mockStoreTransaction.purchaseToken, any())
         }
@@ -1906,13 +1448,8 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded does not clear purchaseData after failed post`() {
         mockPostReceiptError(PostReceiptErrorHandlingBehavior.SHOULD_NOT_CONSUME)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
+        postTransaction(
             storeProduct = null,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
             onSuccess = { _, _ -> fail("Should error") },
             onError = { _, _ -> }
         )
@@ -1937,16 +1474,7 @@ class PostReceiptHelperTest {
         paywallPresentedCache.receiveEvent(event)
         mockPostReceiptSuccess(storeTransaction = transaction)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = transaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(purchase = transaction)
         val expectedTransactionMetadata = LocalTransactionMetadata(
             token = transaction.purchaseToken,
             receiptInfo = ReceiptInfo.from(transaction, mockStoreProduct, emptyMap(), sdkOriginated = false),
@@ -1966,13 +1494,8 @@ class PostReceiptHelperTest {
         every {
             offlineEntitlementsManager.shouldCalculateOfflineCustomerInfoInPostReceipt(any())
         } returns false
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
+        postTransaction(
             purchase = mockPendingStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
             onSuccess = { _, _ -> fail("Should fail") },
             onError = { _, _ -> }
         )
@@ -2003,16 +1526,7 @@ class PostReceiptHelperTest {
 
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
 
         verify(exactly = 0) {
             localTransactionMetadataStore.cacheLocalTransactionMetadata(any(), any())
@@ -2026,13 +1540,8 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded clears cache on SHOULD_BE_MARKED_SYNCED error`() {
         mockPostReceiptError(PostReceiptErrorHandlingBehavior.SHOULD_BE_MARKED_SYNCED)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
+        postTransaction(
             storeProduct = null,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
             onSuccess = { _, _ -> fail("Should error") },
             onError = { _, _ -> }
         )
@@ -2058,13 +1567,7 @@ class PostReceiptHelperTest {
 
         mockPostReceiptError(PostReceiptErrorHandlingBehavior.SHOULD_BE_MARKED_SYNCED)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
+        postTransaction(
             onSuccess = { _, _ -> fail("Should error") },
             onError = { _, _ -> }
         )
@@ -2079,16 +1582,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded does not cache transaction metadata when initiationSource is RESTORE`() {
         mockPostReceiptSuccess(postReceiptInitiationSource = PostReceiptInitiationSource.RESTORE)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.RESTORE,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(initiationSource = PostReceiptInitiationSource.RESTORE)
 
         verify(exactly = 0) {
             localTransactionMetadataStore.cacheLocalTransactionMetadata(any(), any())
@@ -2102,16 +1596,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded does not cache transaction metadata when initiationSource is UNSYNCED_ACTIVE_PURCHASES`() {
         mockPostReceiptSuccess(postReceiptInitiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES)
 
         verify(exactly = 0) {
             localTransactionMetadataStore.cacheLocalTransactionMetadata(any(), any())
@@ -2134,16 +1619,7 @@ class PostReceiptHelperTest {
 
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
 
         verify(exactly = 1) {
             backend.postReceiptData(
@@ -2192,16 +1668,7 @@ class PostReceiptHelperTest {
 
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
 
         // Verify we have not removed presented cache event when using cached value
         assertThat(paywallPresentedCache.hasCachedPurchaseInitiatedData()).isTrue
@@ -2236,16 +1703,7 @@ class PostReceiptHelperTest {
 
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
 
         verify(exactly = 1) {
             backend.postReceiptData(
@@ -2287,16 +1745,7 @@ class PostReceiptHelperTest {
 
         mockPostReceiptSuccess(postReceiptInitiationSource = PostReceiptInitiationSource.RESTORE)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.RESTORE,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(initiationSource = PostReceiptInitiationSource.RESTORE)
 
         verify(exactly = 1) {
             backend.postReceiptData(
@@ -2327,16 +1776,7 @@ class PostReceiptHelperTest {
 
         mockPostReceiptSuccess(postReceiptInitiationSource = PostReceiptInitiationSource.RESTORE)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = PostReceiptInitiationSource.RESTORE,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(initiationSource = PostReceiptInitiationSource.RESTORE)
 
         verify(exactly = 1) {
             backend.postReceiptData(
@@ -2386,16 +1826,7 @@ class PostReceiptHelperTest {
         paywallPresentedCache.receiveEvent(paywallEvent)
         mockPostReceiptSuccess(storeTransaction = transactionWithoutContext)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = transactionWithoutContext,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(purchase = transactionWithoutContext)
 
         assertThat(postedReceiptInfoSlot.captured.presentedOfferingContext)
             .isEqualTo(paywallOfferingContext)
@@ -2425,16 +1856,7 @@ class PostReceiptHelperTest {
         // Don't add any paywall event to the cache (no paywall context available)
         mockPostReceiptSuccess(storeTransaction = transactionWithoutContext)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = transactionWithoutContext,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(purchase = transactionWithoutContext)
 
         // Verify that the cached transaction metadata has null presentedOfferingContext
         val capturedMetadata = slot<LocalTransactionMetadata>()
@@ -2479,16 +1901,7 @@ class PostReceiptHelperTest {
         paywallPresentedCache.receiveEvent(paywallEvent)
         mockPostReceiptSuccess(storeTransaction = transactionWithContext)
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = transactionWithContext,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction(purchase = transactionWithContext)
 
         // Verify that the cached transaction metadata preserves the transaction's presentedOfferingContext
         // (not overwritten by paywall's context)
@@ -2507,16 +1920,7 @@ class PostReceiptHelperTest {
     fun `postTransactionAndConsumeIfNeeded passes current PurchasesAreCompletedBy when no cached metadata`() {
         mockPostReceiptSuccess()
 
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
-            purchase = mockStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
-            onSuccess = { _, _ -> },
-            onError = { _, _ -> fail("Should succeed") }
-        )
+        postTransaction()
 
         verify(exactly = 1) {
             backend.postReceiptData(
@@ -2545,13 +1949,8 @@ class PostReceiptHelperTest {
         every {
             offlineEntitlementsManager.shouldCalculateOfflineCustomerInfoInPostReceipt(any())
         } returns false
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
+        postTransaction(
             purchase = mockPendingStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
             onSuccess = { _, _ -> fail("Should error") },
             onError = { _, error -> receivedError = error }
         )
@@ -2567,13 +1966,8 @@ class PostReceiptHelperTest {
         } returns false
 
         var errorCallCount = 0
-        postReceiptHelper.postTransactionAndConsumeIfNeeded(
+        postTransaction(
             purchase = mockPendingStoreTransaction,
-            storeProduct = mockStoreProduct,
-            subscriptionOptionForProductIDs = null,
-            isRestore = true,
-            appUserID = appUserID,
-            initiationSource = initiationSource,
             onSuccess = { _, _ -> fail("Should error") },
             onError = { _, _ -> errorCallCount++ }
         )
@@ -2589,6 +1983,40 @@ class PostReceiptHelperTest {
     // endregion pending transactions
 
     // region helpers
+
+    private fun postTransaction(
+        purchase: StoreTransaction = mockStoreTransaction,
+        storeProduct: StoreProduct? = mockStoreProduct,
+        isRestore: Boolean = true,
+        initiationSource: PostReceiptInitiationSource = this.initiationSource,
+        onSuccess: SuccessfulPurchaseCallback = { _, _ -> },
+        onError: ErrorPurchaseCallback = { _, _ -> fail("Should succeed") },
+    ) = postReceiptHelper.postTransactionAndConsumeIfNeeded(
+        purchase = purchase,
+        storeProduct = storeProduct,
+        subscriptionOptionForProductIDs = null,
+        isRestore = isRestore,
+        appUserID = appUserID,
+        initiationSource = initiationSource,
+        onSuccess = onSuccess,
+        onError = onError,
+    )
+
+    private fun postToken(
+        receiptInfo: ReceiptInfo = testReceiptInfo,
+        isRestore: Boolean = true,
+        initiationSource: PostReceiptInitiationSource = this.initiationSource,
+        onSuccess: (CustomerInfo) -> Unit = { },
+        onError: (PurchasesError) -> Unit = { fail("Should succeed") },
+    ) = postReceiptHelper.postTokenWithoutConsuming(
+        purchaseToken = postToken,
+        receiptInfo = receiptInfo,
+        isRestore = isRestore,
+        appUserID = appUserID,
+        initiationSource = initiationSource,
+        onSuccess = onSuccess,
+        onError = onError,
+    )
 
     private enum class PostType {
         TRANSACTION_AND_CONSUME,
