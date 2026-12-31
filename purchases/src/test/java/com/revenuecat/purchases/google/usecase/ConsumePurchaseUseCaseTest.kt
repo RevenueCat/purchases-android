@@ -363,46 +363,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `ITEM_NOT_OWNED when restoring  has special error message`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        var timesRetried = 0
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.RESTORE,
-                appInBackground = false,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                timesRetried++
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { _, request ->
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.ITEM_NOT_OWNED.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, timesRetried) = runExpectingError(
+            PostReceiptInitiationSource.RESTORE,
+            BillingClient.BillingResponseCode.ITEM_NOT_OWNED,
         )
-
-        useCase.run()
 
         assertThat(timesRetried).isEqualTo(1)
         assertThat(receivedError).isNotNull
@@ -414,54 +378,8 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service is disconnected, re-executeRequestOnUIThread for purchases`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedToken: String? = null
-        var timesExecutedInMainThread = 0
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.PURCHASE,
-                appInBackground = false,
-            ),
-            { received ->
-                receivedToken = received
-            },
-            { _ ->
-                Assertions.fail("shouldn't be an error")
-            },
-            withConnectedClient = {
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { _, request ->
-                timesExecutedInMainThread++
-
-                consumeStubbing answers {
-                    if (timesExecutedInMainThread == 1) {
-                        slot.captured.onConsumeResponse(
-                            billingClientDisconnectedResult,
-                            "purchaseToken"
-                        )
-                    } else {
-                        slot.captured.onConsumeResponse(
-                            billingClientOKResult,
-                            "purchaseToken"
-                        )
-                    }
-                }
-
-                request(null)
-            },
-        )
-
-        useCase.run()
+        val (receivedToken, timesExecutedInMainThread) =
+            runDisconnectedThenOk(PostReceiptInitiationSource.PURCHASE)
 
         assertThat(timesExecutedInMainThread).isEqualTo(2)
         assertThat(receivedToken).isNotNull
@@ -470,54 +388,8 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service is disconnected, re-executeRequestOnUIThread for restores`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedToken: String? = null
-        var timesExecutedInMainThread = 0
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.RESTORE,
-                appInBackground = false,
-            ),
-            { received ->
-                receivedToken = received
-            },
-            { _ ->
-                Assertions.fail("shouldn't be an error")
-            },
-            withConnectedClient = {
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { _, request ->
-                timesExecutedInMainThread++
-
-                consumeStubbing answers {
-                    if (timesExecutedInMainThread == 1) {
-                        slot.captured.onConsumeResponse(
-                            billingClientDisconnectedResult,
-                            "purchaseToken"
-                        )
-                    } else {
-                        slot.captured.onConsumeResponse(
-                            billingClientOKResult,
-                            "purchaseToken"
-                        )
-                    }
-                }
-
-                request(null)
-            },
-        )
-
-        useCase.run()
+        val (receivedToken, timesExecutedInMainThread) =
+            runDisconnectedThenOk(PostReceiptInitiationSource.RESTORE)
 
         assertThat(timesExecutedInMainThread).isEqualTo(2)
         assertThat(receivedToken).isNotNull
@@ -526,54 +398,8 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service is disconnected, re-executeRequestOnUIThread for unsynced active purchases`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedToken: String? = null
-        var timesExecutedInMainThread = 0
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
-                appInBackground = false,
-            ),
-            { received ->
-                receivedToken = received
-            },
-            { _ ->
-                Assertions.fail("shouldn't be an error")
-            },
-            withConnectedClient = {
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { _, request ->
-                timesExecutedInMainThread++
-
-                consumeStubbing answers {
-                    if (timesExecutedInMainThread == 1) {
-                        slot.captured.onConsumeResponse(
-                            billingClientDisconnectedResult,
-                            "purchaseToken"
-                        )
-                    } else {
-                        slot.captured.onConsumeResponse(
-                            billingClientOKResult,
-                            "purchaseToken"
-                        )
-                    }
-                }
-
-                request(null)
-            },
-        )
-
-        useCase.run()
+        val (receivedToken, timesExecutedInMainThread) =
+            runDisconnectedThenOk(PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES)
 
         assertThat(timesExecutedInMainThread).isEqualTo(2)
         assertThat(receivedToken).isNotNull
@@ -582,46 +408,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns NETWORK_ERROR, re-execute with backoff if source is unsynced active purchases`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        val capturedDelays = mutableListOf<Long>()
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
-                appInBackground = false,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { delay, request ->
-                capturedDelays.add(delay)
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.NETWORK_ERROR.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, _, capturedDelays) = runExpectingError(
+            PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
+            BillingClient.BillingResponseCode.NETWORK_ERROR,
         )
-
-        useCase.run()
 
         assertThat(capturedDelays.size).isEqualTo(12)
         assertThat(capturedDelays.last()).isCloseTo(RETRY_TIMER_MAX_TIME.inWholeMilliseconds, Offset.offset(1000L))
@@ -631,46 +421,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns NETWORK_ERROR, re-execute a max of 3 times if source is a purchase`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        var timesRetried = 0
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.PURCHASE,
-                appInBackground = false,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                timesRetried++
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { _, request ->
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.NETWORK_ERROR.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, timesRetried) = runExpectingError(
+            PostReceiptInitiationSource.PURCHASE,
+            BillingClient.BillingResponseCode.NETWORK_ERROR,
         )
-
-        useCase.run()
 
         assertThat(timesRetried).isEqualTo(4) // First attempt plus 3 retries
         assertThat(receivedError).isNotNull
@@ -679,46 +433,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns NETWORK_ERROR, re-execute a max of 3 times if source is a restore`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        var timesRetried = 0
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.RESTORE,
-                appInBackground = false,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                timesRetried++
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { _, request ->
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.NETWORK_ERROR.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, timesRetried) = runExpectingError(
+            PostReceiptInitiationSource.RESTORE,
+            BillingClient.BillingResponseCode.NETWORK_ERROR,
         )
-
-        useCase.run()
 
         assertThat(timesRetried).isEqualTo(4) // First attempt plus 3 retries
         assertThat(receivedError).isNotNull
@@ -727,46 +445,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns ERROR, re-execute with backoff if source is unsynced active purchases`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        val capturedDelays = mutableListOf<Long>()
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
-                appInBackground = false,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { delay, request ->
-                capturedDelays.add(delay)
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.ERROR.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, _, capturedDelays) = runExpectingError(
+            PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
+            BillingClient.BillingResponseCode.ERROR,
         )
-
-        useCase.run()
 
         assertThat(capturedDelays.size).isEqualTo(12)
         assertThat(capturedDelays.last()).isCloseTo(RETRY_TIMER_MAX_TIME.inWholeMilliseconds, Offset.offset(1000L))
@@ -776,46 +458,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns ERROR, re-execute a max of 3 times if source is a purchase`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        var timesRetried = 0
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.PURCHASE,
-                appInBackground = false,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                timesRetried++
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { _, request ->
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.ERROR.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, timesRetried) = runExpectingError(
+            PostReceiptInitiationSource.PURCHASE,
+            BillingClient.BillingResponseCode.ERROR,
         )
-
-        useCase.run()
 
         assertThat(timesRetried).isEqualTo(4) // First attempt plus 3 retries
         assertThat(receivedError).isNotNull
@@ -824,46 +470,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns ERROR, re-execute a max of 3 times if source is a restore`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        var timesRetried = 0
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.RESTORE,
-                appInBackground = false,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                timesRetried++
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { _, request ->
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.ERROR.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, timesRetried) = runExpectingError(
+            PostReceiptInitiationSource.RESTORE,
+            BillingClient.BillingResponseCode.ERROR,
         )
-
-        useCase.run()
 
         assertThat(timesRetried).isEqualTo(4) // First attempt plus 3 retries
         assertThat(receivedError).isNotNull
@@ -872,46 +482,11 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns SERVICE_UNAVAILABLE, re-execute with backoff for restores`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        val capturedDelays = mutableListOf<Long>()
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.RESTORE,
-                appInBackground = true,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { delay, request ->
-                capturedDelays.add(delay)
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, _, capturedDelays) = runExpectingError(
+            PostReceiptInitiationSource.RESTORE,
+            BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE,
+            appInBackground = true,
         )
-
-        useCase.run()
 
         assertThat(capturedDelays.size).isEqualTo(12)
         assertThat(capturedDelays.last()).isCloseTo(RETRY_TIMER_MAX_TIME.inWholeMilliseconds, Offset.offset(1000L))
@@ -921,48 +496,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns SERVICE_UNAVAILABLE, retry with backoff a few times then error if user in session for restores`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        var timesRetried = 0
-        val capturedDelays = mutableListOf<Long>()
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.RESTORE,
-                appInBackground = false,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                timesRetried++
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { delay, request ->
-                capturedDelays.add(delay)
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, timesRetried, capturedDelays) = runExpectingError(
+            PostReceiptInitiationSource.RESTORE,
+            BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE,
         )
-
-        useCase.run()
 
         assertThat(timesRetried).isEqualTo(4)
         assertThat(capturedDelays.last())
@@ -973,46 +510,11 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns SERVICE_UNAVAILABLE, re-execute with backoff for purchases`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        val capturedDelays = mutableListOf<Long>()
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.PURCHASE,
-                appInBackground = true,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { delay, request ->
-                capturedDelays.add(delay)
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, _, capturedDelays) = runExpectingError(
+            PostReceiptInitiationSource.PURCHASE,
+            BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE,
+            appInBackground = true,
         )
-
-        useCase.run()
 
         assertThat(capturedDelays.size).isEqualTo(12)
         assertThat(capturedDelays.last()).isCloseTo(RETRY_TIMER_MAX_TIME.inWholeMilliseconds, Offset.offset(1000L))
@@ -1022,48 +524,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns SERVICE_UNAVAILABLE, retry with backoff a few times then error if user in session for purchases`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        var timesRetried = 0
-        val capturedDelays = mutableListOf<Long>()
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.PURCHASE,
-                appInBackground = false,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                timesRetried++
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { delay, request ->
-                capturedDelays.add(delay)
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, timesRetried, capturedDelays) = runExpectingError(
+            PostReceiptInitiationSource.PURCHASE,
+            BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE,
         )
-
-        useCase.run()
 
         assertThat(timesRetried).isEqualTo(4)
         assertThat(capturedDelays.last())
@@ -1074,46 +538,11 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns SERVICE_UNAVAILABLE, re-execute with backoff for unsynced active purchases`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        val capturedDelays = mutableListOf<Long>()
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
-                appInBackground = true,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { delay, request ->
-                capturedDelays.add(delay)
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, _, capturedDelays) = runExpectingError(
+            PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
+            BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE,
+            appInBackground = true,
         )
-
-        useCase.run()
 
         assertThat(capturedDelays.size).isEqualTo(12)
         assertThat(capturedDelays.last()).isCloseTo(RETRY_TIMER_MAX_TIME.inWholeMilliseconds, Offset.offset(1000L))
@@ -1123,48 +552,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns SERVICE_UNAVAILABLE, retry with backoff a few times then error if user in session for unsynced active purchases`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        var timesRetried = 0
-        val capturedDelays = mutableListOf<Long>()
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
-                appInBackground = false,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                timesRetried++
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { delay, request ->
-                capturedDelays.add(delay)
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, timesRetried, capturedDelays) = runExpectingError(
+            PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
+            BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE,
         )
-
-        useCase.run()
 
         assertThat(timesRetried).isEqualTo(4)
         assertThat(capturedDelays.last())
@@ -1175,46 +566,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns ITEM_UNAVAILABLE, doesn't retry for restores`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        var timesRetried = 0
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.RESTORE,
-                appInBackground = false,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                timesRetried++
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { _, request ->
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.ITEM_UNAVAILABLE.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, timesRetried) = runExpectingError(
+            PostReceiptInitiationSource.RESTORE,
+            BillingClient.BillingResponseCode.ITEM_UNAVAILABLE,
         )
-
-        useCase.run()
 
         assertThat(timesRetried).isEqualTo(1)
         assertThat(receivedError).isNotNull
@@ -1223,46 +578,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns ITEM_UNAVAILABLE, doesn't retry for purchases`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        var timesRetried = 0
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.PURCHASE,
-                appInBackground = false,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                timesRetried++
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { _, request ->
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.ITEM_UNAVAILABLE.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, timesRetried) = runExpectingError(
+            PostReceiptInitiationSource.PURCHASE,
+            BillingClient.BillingResponseCode.ITEM_UNAVAILABLE,
         )
-
-        useCase.run()
 
         assertThat(timesRetried).isEqualTo(1)
         assertThat(receivedError).isNotNull
@@ -1271,46 +590,10 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
 
     @Test
     fun `If service returns ITEM_UNAVAILABLE, doesn't retry for unsynced active purchases`() {
-        val slot = slot<ConsumeResponseListener>()
-        val consumeStubbing = every {
-            mockClient.consumeAsync(
-                any(),
-                capture(slot),
-            )
-        }
-        var receivedError: PurchasesError? = null
-        var timesRetried = 0
-        val useCase = ConsumePurchaseUseCase(
-            ConsumePurchaseUseCaseParams(
-                dateProvider = mockDateProvider,
-                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
-                purchaseToken = "purchaseToken",
-                initiationSource = PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
-                appInBackground = false,
-            ),
-            { _ ->
-                Assertions.fail("shouldn't be success")
-            },
-            { error ->
-                receivedError = error
-            },
-            withConnectedClient = {
-                timesRetried++
-                it.invoke(mockClient)
-            },
-            executeRequestOnUIThread = { _, request ->
-                consumeStubbing answers {
-                    slot.captured.onConsumeResponse(
-                        BillingClient.BillingResponseCode.ITEM_UNAVAILABLE.buildResult(),
-                        "purchaseToken"
-                    )
-                }
-
-                request(null)
-            },
+        val (receivedError, timesRetried) = runExpectingError(
+            PostReceiptInitiationSource.UNSYNCED_ACTIVE_PURCHASES,
+            BillingClient.BillingResponseCode.ITEM_UNAVAILABLE,
         )
-
-        useCase.run()
 
         assertThat(timesRetried).isEqualTo(1)
         assertThat(receivedError).isNotNull
@@ -1419,6 +702,75 @@ internal class ConsumePurchaseUseCaseTest : BaseBillingUseCaseTest() {
     }
 
     // endregion diagnostics tracking
+
+    /**
+     * Runs the use case with a client that always answers [responseCode].
+     * Returns the error, how many times the client was used and the delay of each attempt.
+     */
+    private fun runExpectingError(
+        initiationSource: PostReceiptInitiationSource,
+        @BillingClient.BillingResponseCode responseCode: Int,
+        appInBackground: Boolean = false,
+    ): Triple<PurchasesError?, Int, List<Long>> {
+        every { mockClient.consumeAsync(any(), any()) } answers {
+            secondArg<ConsumeResponseListener>().onConsumeResponse(responseCode.buildResult(), "purchaseToken")
+        }
+        var receivedError: PurchasesError? = null
+        var timesRetried = 0
+        val capturedDelays = mutableListOf<Long>()
+        ConsumePurchaseUseCase(
+            ConsumePurchaseUseCaseParams(
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = initiationSource,
+                appInBackground = appInBackground,
+            ),
+            { _ -> Assertions.fail("shouldn't be success") },
+            { error -> receivedError = error },
+            withConnectedClient = {
+                timesRetried++
+                it.invoke(mockClient)
+            },
+            executeRequestOnUIThread = { delay, request ->
+                capturedDelays.add(delay)
+                request(null)
+            },
+        ).run()
+        return Triple(receivedError, timesRetried, capturedDelays)
+    }
+
+    /**
+     * Runs the use case with a client that is disconnected on the first attempt and works on the next one.
+     * Returns the received token and how many times the request was executed.
+     */
+    private fun runDisconnectedThenOk(initiationSource: PostReceiptInitiationSource): Pair<String?, Int> {
+        var receivedToken: String? = null
+        var timesExecutedInMainThread = 0
+        every { mockClient.consumeAsync(any(), any()) } answers {
+            secondArg<ConsumeResponseListener>().onConsumeResponse(
+                if (timesExecutedInMainThread == 1) billingClientDisconnectedResult else billingClientOKResult,
+                "purchaseToken",
+            )
+        }
+        ConsumePurchaseUseCase(
+            ConsumePurchaseUseCaseParams(
+                dateProvider = mockDateProvider,
+                diagnosticsTrackerIfEnabled = mockDiagnosticsTracker,
+                purchaseToken = "purchaseToken",
+                initiationSource = initiationSource,
+                appInBackground = false,
+            ),
+            { received -> receivedToken = received },
+            { _ -> Assertions.fail("shouldn't be an error") },
+            withConnectedClient = { it.invoke(mockClient) },
+            executeRequestOnUIThread = { _, request ->
+                timesExecutedInMainThread++
+                request(null)
+            },
+        ).run()
+        return Pair(receivedToken, timesExecutedInMainThread)
+    }
 
     private fun getMockedPurchaseWrapper(
         productId: String,
