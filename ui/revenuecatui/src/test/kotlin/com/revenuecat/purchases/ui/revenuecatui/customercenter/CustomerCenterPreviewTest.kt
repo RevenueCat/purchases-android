@@ -5,6 +5,7 @@
 package com.revenuecat.purchases.ui.revenuecatui.customercenter
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
@@ -209,6 +210,23 @@ class CustomerCenterPreviewTest {
         verify(exactly = 1) { newModel.onActivityStopped(any()) }
         verify(exactly = 1) { newModel.onActivityStarted() }
         verify(exactly = 1) { newModel.onActivityResumed() }
+    }
+
+    @Test
+    fun `customer center uses the host app theme instead of system theme`() {
+        val model = mockk<CustomerCenterViewModel>(relaxed = true)
+        every { model.state } returns MutableStateFlow(CustomerCenterState.Loading)
+        every { model.actionError } returns mutableStateOf(null)
+
+        composeTestRule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                InternalCustomerCenter(viewModel = model, onDismiss = {})
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        verify { model.refreshColors(any(), true) }
     }
 
     @Test
