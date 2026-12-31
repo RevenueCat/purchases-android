@@ -255,29 +255,7 @@ class EntitlementInfosTests {
 
     @Test
     fun `creates entitlement infos`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription()
 
         verifySubscriberInfo()
         verifyEntitlementActive()
@@ -348,29 +326,7 @@ class EntitlementInfosTests {
 
     @Test
     fun `subscription will renew`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription()
 
         verifySubscriberInfo()
         verifyEntitlementActive()
@@ -383,29 +339,7 @@ class EntitlementInfosTests {
 
     @Test
     fun `subscription wont renew billing error`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at","2019-07-27T23:30:41Z")
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("billing_issues_detected_at" to "2019-07-27T23:30:41Z")
 
         verifySubscriberInfo()
         verifyEntitlementActive()
@@ -418,29 +352,7 @@ class EntitlementInfosTests {
 
     @Test
     fun `subscription wont renew cancelled`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", "2019-07-27T23:30:41Z")
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("unsubscribe_detected_at" to "2019-07-27T23:30:41Z")
 
         verifySubscriberInfo()
         verifyEntitlementActive()
@@ -453,28 +365,9 @@ class EntitlementInfosTests {
 
     @Test
     fun `subscription wont renew billing error and cancelled`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", "2019-07-27T22:30:41Z")
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", "2019-07-27T23:30:41Z")
-                    put("product_plan_identifier", "monthly")
-                })
-            }
+        stubProSubscription(
+            "billing_issues_detected_at" to "2019-07-27T22:30:41Z",
+            "unsubscribe_detected_at" to "2019-07-27T23:30:41Z",
         )
 
         verifySubscriberInfo()
@@ -493,29 +386,7 @@ class EntitlementInfosTests {
 
     @Test
     fun `subscription is sandbox`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", true)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date", "1999-07-26T23:30:41Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("is_sandbox" to true, "purchase_date" to "1999-07-26T23:30:41Z")
 
         verifySubscriberInfo()
         verifyEntitlementActive()
@@ -528,33 +399,7 @@ class EntitlementInfosTests {
 
     @Test
     fun `non subscription`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", JSONObject.NULL)
-                    put("product_identifier", "lifetime")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            nonSubscriptions = JSONObject().apply {
-                put("lifetime", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("id", "5b9ba226bc")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T22:10:27Z")
-                        put("purchase_date", "2019-07-26T22:10:27Z")
-                        put("store", "app_store")
-                    })
-                    put(JSONObject().apply {
-                        put("id", "ea820afcc4")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T23:45:40Z")
-                        put("purchase_date", "2019-07-26T23:45:40Z")
-                        put("store", "app_store")
-                    })
-                })
-            }
-        )
+        stubLifetime()
 
         verifySubscriberInfo()
         verifyEntitlementActive()
@@ -572,638 +417,104 @@ class EntitlementInfosTests {
 
     @Test
     fun `store from subscription`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription()
 
         verifyStore(Store.APP_STORE)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "mac_app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("store" to "mac_app_store")
 
         verifyStore(Store.MAC_APP_STORE)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "play_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("store" to "play_store")
 
         verifyStore(Store.PLAY_STORE)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "promotional")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                })
-            }
-        )
+        stubProSubscription("store" to "promotional", "product_plan_identifier" to null)
 
         verifyStore(Store.PROMOTIONAL)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "stripe")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                })
-            }
-        )
+        stubProSubscription("store" to "stripe", "product_plan_identifier" to null)
 
         verifyStore(Store.STRIPE)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "tienda")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                })
-            }
-        )
+        stubProSubscription("store" to "tienda", "product_plan_identifier" to null)
 
         verifyStore(Store.UNKNOWN_STORE)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "rc_billing")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                })
-            }
-        )
+        stubProSubscription("store" to "rc_billing", "product_plan_identifier" to null)
 
         verifyStore(Store.RC_BILLING)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "external")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                })
-            }
-        )
+        stubProSubscription("store" to "external", "product_plan_identifier" to null)
 
         verifyStore(Store.EXTERNAL)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "paddle")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                })
-            }
-        )
+        stubProSubscription("store" to "paddle", "product_plan_identifier" to null)
 
         verifyStore(Store.PADDLE)
     }
 
     @Test
     fun `store from non subscription`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", JSONObject.NULL)
-                    put("product_identifier", "lifetime")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            nonSubscriptions = JSONObject().apply {
-                put("lifetime", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("id", "5b9ba226bc")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T22:10:27Z")
-                        put("purchase_date", "2019-07-26T22:10:27Z")
-                        put("store", "app_store")
-                    })
-                    put(JSONObject().apply {
-                        put("id", "ea820afcc4")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T23:45:40Z")
-                        put("purchase_date", "2019-07-26T23:45:40Z")
-                        put("store", "app_store")
-                    })
-                })
-            }
-        )
+        stubLifetime()
 
         verifyStore(Store.APP_STORE)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "lifetime")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            nonSubscriptions = JSONObject().apply {
-                put("lifetime", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("id", "5b9ba226bc")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T22:10:27Z")
-                        put("purchase_date", "2019-07-26T22:10:27Z")
-                        put("store", "app_store")
-                    })
-                    put(JSONObject().apply {
-                        put("id", "ea820afcc4")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T23:45:40Z")
-                        put("purchase_date", "2019-07-26T23:45:40Z")
-                        put("store", "mac_app_store")
-                    })
-                })
-            }
-        )
+        stubLifetime(store = "mac_app_store", expiresDate = "2200-07-26T23:50:40Z")
 
         verifyStore(Store.MAC_APP_STORE)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "lifetime")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            nonSubscriptions = JSONObject().apply {
-                put("lifetime", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("id", "5b9ba226bc")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T22:10:27Z")
-                        put("purchase_date", "2019-07-26T22:10:27Z")
-                        put("store", "app_store")
-                    })
-                    put(JSONObject().apply {
-                        put("id", "ea820afcc4")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T23:45:40Z")
-                        put("purchase_date", "2019-07-26T23:45:40Z")
-                        put("store", "play_store")
-                    })
-                })
-            }
-        )
+        stubLifetime(store = "play_store", expiresDate = "2200-07-26T23:50:40Z")
 
         verifyStore(Store.PLAY_STORE)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "lifetime")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            nonSubscriptions = JSONObject().apply {
-                put("lifetime", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("id", "5b9ba226bc")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T22:10:27Z")
-                        put("purchase_date", "2019-07-26T22:10:27Z")
-                        put("store", "app_store")
-                    })
-                    put(JSONObject().apply {
-                        put("id", "ea820afcc4")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T23:45:40Z")
-                        put("purchase_date", "2019-07-26T23:45:40Z")
-                        put("store", "promotional")
-                    })
-                })
-            }
-        )
+        stubLifetime(store = "promotional", expiresDate = "2200-07-26T23:50:40Z")
 
         verifyStore(Store.PROMOTIONAL)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "lifetime")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            nonSubscriptions = JSONObject().apply {
-                put("lifetime", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("id", "5b9ba226bc")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T22:10:27Z")
-                        put("purchase_date", "2019-07-26T22:10:27Z")
-                        put("store", "app_store")
-                    })
-                    put(JSONObject().apply {
-                        put("id", "ea820afcc4")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T23:45:40Z")
-                        put("purchase_date", "2019-07-26T23:45:40Z")
-                        put("store", "stripe")
-                    })
-                })
-            }
-        )
+        stubLifetime(store = "stripe", expiresDate = "2200-07-26T23:50:40Z")
 
         verifyStore(Store.STRIPE)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "lifetime")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            nonSubscriptions = JSONObject().apply {
-                put("lifetime", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("id", "5b9ba226bc")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T22:10:27Z")
-                        put("purchase_date", "2019-07-26T22:10:27Z")
-                        put("store", "app_store")
-                    })
-                    put(JSONObject().apply {
-                        put("id", "ea820afcc4")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T23:45:40Z")
-                        put("purchase_date", "2019-07-26T23:45:40Z")
-                        put("store", "tienda")
-                    })
-                })
-            }
-        )
+        stubLifetime(store = "tienda", expiresDate = "2200-07-26T23:50:40Z")
 
         verifyStore(Store.UNKNOWN_STORE)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "lifetime")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            nonSubscriptions = JSONObject().apply {
-                put("lifetime", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("id", "5b9ba226bc")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T22:10:27Z")
-                        put("purchase_date", "2019-07-26T22:10:27Z")
-                        put("store", "app_store")
-                    })
-                    put(JSONObject().apply {
-                        put("id", "ea820afcc4")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T23:45:40Z")
-                        put("purchase_date", "2019-07-26T23:45:40Z")
-                        put("store", "paddle")
-                    })
-                })
-            }
-        )
+        stubLifetime(store = "paddle", expiresDate = "2200-07-26T23:50:40Z")
 
         verifyStore(Store.PADDLE)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "lifetime")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            nonSubscriptions = JSONObject().apply {
-                put("lifetime", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("id", "5b9ba226bc")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T22:10:27Z")
-                        put("purchase_date", "2019-07-26T22:10:27Z")
-                        put("store", "app_store")
-                    })
-                    put(JSONObject().apply {
-                        put("id", "ea820afcc4")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T23:45:40Z")
-                        put("purchase_date", "2019-07-26T23:45:40Z")
-                        put("store", "galaxy")
-                    })
-                })
-            }
-        )
+        stubLifetime(store = "galaxy", expiresDate = "2200-07-26T23:50:40Z")
 
         verifyStore(Store.GALAXY)
     }
 
     @Test
     fun `period from subscription`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription()
 
         verifyPeriodType(PeriodType.NORMAL)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "intro")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("period_type" to "intro")
 
         verifyPeriodType(PeriodType.INTRO)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "trial")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("period_type" to "trial")
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "prepaid")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "play_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        verifyPeriodType(PeriodType.TRIAL)
+
+        stubProSubscription("period_type" to "prepaid", "store" to "play_store")
 
         verifyPeriodType(PeriodType.PREPAID)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "period")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("period_type" to "period")
 
         verifyPeriodType(PeriodType.NORMAL)
     }
 
     @Test
     fun `period from non subscription`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", JSONObject.NULL)
-                    put("product_identifier", "lifetime")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            nonSubscriptions = JSONObject().apply {
-                put("lifetime", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("id", "5b9ba226bc")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T22:10:27Z")
-                        put("purchase_date", "2019-07-26T22:10:27Z")
-                        put("store", "app_store")
-                    })
-                    put(JSONObject().apply {
-                        put("id", "ea820afcc4")
-                        put("is_sandbox", false)
-                        put("original_purchase_date", "2019-07-26T23:45:40Z")
-                        put("purchase_date", "2019-07-26T23:45:40Z")
-                        put("store", "app_store")
-                    })
-                })
-            }
-        )
+        stubLifetime()
 
         verifyPeriodType(PeriodType.NORMAL)
     }
@@ -1256,29 +567,7 @@ class EntitlementInfosTests {
 
     @Test
     fun `prepaid won't renew`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "prepaid")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "play_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("period_type" to "prepaid", "store" to "play_store")
 
         verifyRenewal(willRenew = false)
     }
@@ -1286,141 +575,26 @@ class EntitlementInfosTests {
 
     @Test
     fun `ownershipType from subscription`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("ownership_type", "PURCHASED")
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("ownership_type" to "PURCHASED")
 
         verifyOwnershipType(OwnershipType.PURCHASED)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "intro")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("ownership_type", "FAMILY_SHARED")
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("period_type" to "intro", "ownership_type" to "FAMILY_SHARED")
 
         verifyOwnershipType(OwnershipType.FAMILY_SHARED)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "trial")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("ownership_type", "UNKNOWN")
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("period_type" to "trial", "ownership_type" to "UNKNOWN")
 
         verifyOwnershipType(OwnershipType.UNKNOWN)
 
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date",  "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("ownership_type", "ASSIGNED")
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("ownership_type" to "ASSIGNED")
 
         verifyOwnershipType(OwnershipType.ASSIGNED)
     }
 
     @Test
     fun `ASSIGNED ownershipType is parsed in both EntitlementInfo and SubscriptionInfo`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("ownership_type", "ASSIGNED")
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("ownership_type" to "ASSIGNED")
 
         verifyOwnershipType(OwnershipType.ASSIGNED)
 
@@ -1431,59 +605,14 @@ class EntitlementInfosTests {
 
     @Test
     fun `unknown ownershipType from subscription`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("ownership_type", "AN_UNKNOWN_OWNERSHIP_TYPE")
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription("ownership_type" to "AN_UNKNOWN_OWNERSHIP_TYPE")
 
         verifyOwnershipType(OwnershipType.UNKNOWN)
     }
 
     @Test
     fun `missing ownershipType from subscription maps to UNKNOWN`() {
-        stubResponse(
-            entitlements = JSONObject().apply {
-                put("pro_cat", JSONObject().apply {
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("product_identifier", "pro")
-                    put("product_plan_identifier", "monthly")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                })
-            },
-            subscriptions = JSONObject().apply {
-                put("pro", JSONObject().apply {
-                    put("billing_issues_detected_at", JSONObject.NULL)
-                    put("expires_date", "2200-07-26T23:50:40Z")
-                    put("is_sandbox", false)
-                    put("original_purchase_date", "2019-07-26T23:30:41Z")
-                    put("period_type", "normal")
-                    put("purchase_date", "2019-07-26T23:45:40Z")
-                    put("store", "app_store")
-                    put("unsubscribe_detected_at", JSONObject.NULL)
-                    put("product_plan_identifier", "monthly")
-                })
-            }
-        )
+        stubProSubscription()
 
         verifyOwnershipType(OwnershipType.UNKNOWN)
     }
@@ -1814,6 +943,70 @@ class EntitlementInfosTests {
         val customerInfo = createCustomerInfo(response)
         assertThat(customerInfo.allExpirationDatesByProduct).containsOnlyKeys("rc_promo_pro_cat_monthly:monthly")
         assertThat(customerInfo.activeSubscriptions).isEmpty()
+    }
+
+    /**
+     * Stubs an active "pro" subscription. [overrides] change fields of the subscription, not of the entitlement.
+     * A null value removes the field, use [JSONObject.NULL] to send an explicit null.
+     */
+    private fun stubProSubscription(vararg overrides: Pair<String, Any?>) {
+        stubResponse(
+            entitlements = JSONObject().apply {
+                put("pro_cat", JSONObject().apply {
+                    put("expires_date", "2200-07-26T23:50:40Z")
+                    put("product_identifier", "pro")
+                    put("product_plan_identifier", "monthly")
+                    put("purchase_date", "2019-07-26T23:45:40Z")
+                })
+            },
+            subscriptions = JSONObject().apply {
+                put("pro", JSONObject().apply {
+                    put("billing_issues_detected_at", JSONObject.NULL)
+                    put("expires_date", "2200-07-26T23:50:40Z")
+                    put("is_sandbox", false)
+                    put("original_purchase_date", "2019-07-26T23:30:41Z")
+                    put("period_type", "normal")
+                    put("purchase_date", "2019-07-26T23:45:40Z")
+                    put("store", "app_store")
+                    put("unsubscribe_detected_at", JSONObject.NULL)
+                    put("product_plan_identifier", "monthly")
+                    overrides.forEach { (key, value) -> put(key, value) }
+                })
+            }
+        )
+    }
+
+    /**
+     * Stubs a "lifetime" product bought twice. [store] is the store of the latest purchase.
+     */
+    private fun stubLifetime(store: String = "app_store", expiresDate: Any = JSONObject.NULL) {
+        stubResponse(
+            entitlements = JSONObject().apply {
+                put("pro_cat", JSONObject().apply {
+                    put("expires_date", expiresDate)
+                    put("product_identifier", "lifetime")
+                    put("purchase_date", "2019-07-26T23:45:40Z")
+                })
+            },
+            nonSubscriptions = JSONObject().apply {
+                put("lifetime", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("id", "5b9ba226bc")
+                        put("is_sandbox", false)
+                        put("original_purchase_date", "2019-07-26T22:10:27Z")
+                        put("purchase_date", "2019-07-26T22:10:27Z")
+                        put("store", "app_store")
+                    })
+                    put(JSONObject().apply {
+                        put("id", "ea820afcc4")
+                        put("is_sandbox", false)
+                        put("original_purchase_date", "2019-07-26T23:45:40Z")
+                        put("purchase_date", "2019-07-26T23:45:40Z")
+                        put("store", store)
+                    })
+                })
+            }
+        )
     }
 
     private fun stubPromotionalResponse(expirationDate: Date, requestDate: Date) {
